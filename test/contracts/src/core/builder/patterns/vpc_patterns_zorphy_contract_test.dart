@@ -487,6 +487,87 @@ void main() {
     });
   });
   group('RouterSpec generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = RouterSpec.fromTrusted(
+        functionName: 'functionName-alpha-0',
+        routes: <RouteSpec>[
+          RouteSpec.fromTrusted(
+            className: 'className-alpha-3',
+            path: 'path-alpha-4',
+            pathParameters: <String, String>{
+              'pathParametersKey-alpha-6': 'pathParametersValue-alpha-7',
+            },
+            queryParameters: <String, String>{
+              'queryParametersKey-alpha-7': 'queryParametersValue-alpha-8',
+            },
+            guards: <String>['guardsItem-alpha-8'],
+            guardImports: <String, String>{
+              'guardImportsKey-alpha-9': 'guardImportsValue-alpha-10',
+            },
+            tabs: <RouteSpec>[],
+          ),
+        ],
+        notFoundRoute: 'notFoundRoute-alpha-2',
+      );
+      final clone = RouterSpec.fromTrusted(
+        functionName: 'functionName-alpha-0',
+        routes: <RouteSpec>[
+          RouteSpec.fromTrusted(
+            className: 'className-alpha-3',
+            path: 'path-alpha-4',
+            pathParameters: <String, String>{
+              'pathParametersKey-alpha-6': 'pathParametersValue-alpha-7',
+            },
+            queryParameters: <String, String>{
+              'queryParametersKey-alpha-7': 'queryParametersValue-alpha-8',
+            },
+            guards: <String>['guardsItem-alpha-8'],
+            guardImports: <String, String>{
+              'guardImportsKey-alpha-9': 'guardImportsValue-alpha-10',
+            },
+            tabs: <RouteSpec>[],
+          ),
+        ],
+        notFoundRoute: 'notFoundRoute-alpha-2',
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = RouterSpec.fromWire(Map<String, Object?>.of(wire));
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = RouterSpec.fromTrusted(
+        functionName: 'functionName-alpha-0',
+        routes: <RouteSpec>[
+          RouteSpec.fromTrusted(
+            className: 'className-alpha-2',
+            path: 'path-alpha-3',
+            pathParameters: <String, String>{
+              'pathParametersKey-alpha-5': 'pathParametersValue-alpha-6',
+            },
+            queryParameters: <String, String>{
+              'queryParametersKey-alpha-6': 'queryParametersValue-alpha-7',
+            },
+            guards: <String>['guardsItem-alpha-7'],
+            guardImports: <String, String>{
+              'guardImportsKey-alpha-8': 'guardImportsValue-alpha-9',
+            },
+            tabs: <RouteSpec>[],
+          ),
+        ],
+        notFoundRoute: 'notFoundRoute-alpha-0',
+      );
+      expect(trusted, isA<RouterSpec>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('RouterSpec'));
+      expect(rendered, contains('functionName'));
+      expect(rendered, contains('routes'));
+      expect(rendered, contains('notFoundRoute'));
+    });
     test('resolves every declared JSON pointer', () {
       final lensFunctionName = RouterSpec.resolvePath('/functionName');
       expect(lensFunctionName, isNotNull);
@@ -498,14 +579,147 @@ void main() {
       expect(lensNotFoundRoute, isNotNull);
       expect(lensNotFoundRoute!.path, equals('/notFoundRoute'));
     });
-    test('rejects a wire missing a required field', () {
-      final emptyWire = <String, Object?>{};
-      final emptyResultWire = Map<String, Object?>.of(emptyWire);
-      final emptyResult = RouterSpec.fromWire(emptyResultWire);
-      expect(emptyResult.isOk, isFalse);
-      expect(emptyResult, isA<BoundaryErr<RouterSpec>>());
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = RouterSpec.fromTrusted(
+        functionName: 'functionName-alpha-0',
+        routes: <RouteSpec>[
+          RouteSpec.fromTrusted(
+            className: 'className-alpha-3',
+            path: 'path-alpha-4',
+            pathParameters: <String, String>{
+              'pathParametersKey-alpha-6': 'pathParametersValue-alpha-7',
+            },
+            queryParameters: <String, String>{
+              'queryParametersKey-alpha-7': 'queryParametersValue-alpha-8',
+            },
+            guards: <String>['guardsItem-alpha-8'],
+            guardImports: <String, String>{
+              'guardImportsKey-alpha-9': 'guardImportsValue-alpha-10',
+            },
+            tabs: <RouteSpec>[],
+          ),
+        ],
+        notFoundRoute: 'notFoundRoute-alpha-2',
+      );
+      final updated0 = baseline.copyWith(functionName: 'functionName-beta-1');
+      expect(updated0.functionName, equals('functionName-beta-1'));
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(
+        routes: <RouteSpec>[
+          RouteSpec.fromTrusted(
+            className: 'className-alpha-3',
+            path: 'path-alpha-4',
+            pathParameters: <String, String>{
+              'pathParametersKey-alpha-6': 'pathParametersValue-alpha-7',
+            },
+            queryParameters: <String, String>{
+              'queryParametersKey-alpha-7': 'queryParametersValue-alpha-8',
+            },
+            guards: <String>['guardsItem-alpha-8'],
+            guardImports: <String, String>{
+              'guardImportsKey-alpha-9': 'guardImportsValue-alpha-10',
+            },
+            tabs: <RouteSpec>[],
+          ),
+          RouteSpec.fromTrusted(
+            className: 'className-beta-6',
+            path: 'path-beta-7',
+            pathParameters: <String, String>{
+              'pathParametersKey-alpha-8': 'pathParametersValue-beta-10',
+            },
+            queryParameters: <String, String>{
+              'queryParametersKey-alpha-9': 'queryParametersValue-beta-11',
+            },
+            guards: <String>['guardsItem-alpha-10', 'guardsItem-beta-11'],
+            guardImports: <String, String>{
+              'guardImportsKey-alpha-11': 'guardImportsValue-beta-13',
+            },
+            tabs: <RouteSpec>[],
+          ),
+        ],
+      );
       expect(
-        (emptyResult as BoundaryErr<RouterSpec>).violations.any(
+        updated1.routes,
+        equals(<RouteSpec>[
+          RouteSpec.fromTrusted(
+            className: 'className-alpha-3',
+            path: 'path-alpha-4',
+            pathParameters: <String, String>{
+              'pathParametersKey-alpha-6': 'pathParametersValue-alpha-7',
+            },
+            queryParameters: <String, String>{
+              'queryParametersKey-alpha-7': 'queryParametersValue-alpha-8',
+            },
+            guards: <String>['guardsItem-alpha-8'],
+            guardImports: <String, String>{
+              'guardImportsKey-alpha-9': 'guardImportsValue-alpha-10',
+            },
+            tabs: <RouteSpec>[],
+          ),
+          RouteSpec.fromTrusted(
+            className: 'className-beta-6',
+            path: 'path-beta-7',
+            pathParameters: <String, String>{
+              'pathParametersKey-alpha-8': 'pathParametersValue-beta-10',
+            },
+            queryParameters: <String, String>{
+              'queryParametersKey-alpha-9': 'queryParametersValue-beta-11',
+            },
+            guards: <String>['guardsItem-alpha-10', 'guardsItem-beta-11'],
+            guardImports: <String, String>{
+              'guardImportsKey-alpha-11': 'guardImportsValue-beta-13',
+            },
+            tabs: <RouteSpec>[],
+          ),
+        ]),
+      );
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+      final updated2 = baseline.copyWith(notFoundRoute: 'notFoundRoute-beta-3');
+      expect(updated2.notFoundRoute, equals('notFoundRoute-beta-3'));
+      expect(updated2, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated2)));
+      expect(updated2 != baseline, isTrue);
+      expect(baseline != updated2, isTrue);
+      expect(updated2.hashCode, isNot(equals(baseline.hashCode)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = RouterSpec.fromTrusted(
+        functionName: 'functionName-alpha-0',
+        routes: <RouteSpec>[
+          RouteSpec.fromTrusted(
+            className: 'className-alpha-3',
+            path: 'path-alpha-4',
+            pathParameters: <String, String>{
+              'pathParametersKey-alpha-6': 'pathParametersValue-alpha-7',
+            },
+            queryParameters: <String, String>{
+              'queryParametersKey-alpha-7': 'queryParametersValue-alpha-8',
+            },
+            guards: <String>['guardsItem-alpha-8'],
+            guardImports: <String, String>{
+              'guardImportsKey-alpha-9': 'guardImportsValue-alpha-10',
+            },
+            tabs: <RouteSpec>[],
+          ),
+        ],
+        notFoundRoute: 'notFoundRoute-alpha-2',
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['functionName'] = Object();
+      final bad0 = RouterSpec.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<RouterSpec>>());
+      expect(
+        (bad0 as BoundaryErr<RouterSpec>).violations.any(
           (FieldViolation v) =>
               v.path == '/functionName' &&
               v.expected.isNotEmpty &&
@@ -513,7 +727,80 @@ void main() {
         ),
         isTrue,
       );
-      expect(() => emptyResult.getOrThrow(), throwsStateError);
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['routes'] = Object();
+      final bad1 = RouterSpec.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<RouterSpec>>());
+      expect(
+        (bad1 as BoundaryErr<RouterSpec>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/routes' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+      final bad2Wire = Map<String, Object?>.of(validWire);
+      bad2Wire['notFoundRoute'] = Object();
+      final bad2 = RouterSpec.fromWire(bad2Wire);
+      expect(bad2.isOk, isFalse);
+      expect(bad2, isA<BoundaryErr<RouterSpec>>());
+      expect(
+        (bad2 as BoundaryErr<RouterSpec>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/notFoundRoute' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad2.getOrThrow(), throwsStateError);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(RouterSpecFields.functionName.name, equals('functionName'));
+      expect(RouterSpecFields.functionName.jsonKey, equals('functionName'));
+      expect(RouterSpecFields.functionName.pointer, equals('/functionName'));
+      expect(RouterSpecFields.routes.name, equals('routes'));
+      expect(RouterSpecFields.routes.jsonKey, equals('routes'));
+      expect(RouterSpecFields.routes.pointer, equals('/routes'));
+      expect(RouterSpecFields.notFoundRoute.name, equals('notFoundRoute'));
+      expect(RouterSpecFields.notFoundRoute.jsonKey, equals('notFoundRoute'));
+      expect(RouterSpecFields.notFoundRoute.pointer, equals('/notFoundRoute'));
+      expect(RouterSpecFields.all.length, 3);
+      expect(RouterSpecFields.all.first.name, equals('functionName'));
+      expect(
+        RouterSpecFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'functionName', 'routes', 'notFoundRoute'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = RouterSpecMockData.single(seed: 3);
+      expect(seededOnce, equals(RouterSpecMockData.single(seed: 3)));
+      final seededList = RouterSpecMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(RouterSpecMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(RouterSpecMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(RouterSpecMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(RouterSpecMockData.single(seed: 3)),
+      );
+      expect(
+        RouterSpecMockData.single(seed: 3),
+        isNot(equals(RouterSpecMockData.single(seed: 9))),
+      );
     });
   });
 }

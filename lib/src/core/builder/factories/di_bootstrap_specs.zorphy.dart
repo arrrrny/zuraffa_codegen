@@ -335,6 +335,27 @@ class DurableUseCaseBindingSpecMockData {
   }
 }
 
+class DurableUseCaseBindingSpecWireFixtures {
+  DurableUseCaseBindingSpecWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return DurableUseCaseBindingSpecMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('useCaseName'));
+    maps.add(Map<String, Object?>.of(base)..['useCaseName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('fieldName'));
+    maps.add(Map<String, Object?>.of(base)..['fieldName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('importUri'));
+    maps.add(Map<String, Object?>.of(base)..['importUri'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['constructorArgs'] = 'not-a-map');
+    return maps;
+  }
+}
+
 final class SupervisedIntentBindingSpec
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -714,6 +735,31 @@ class SupervisedIntentBindingSpecMockData {
   }
 }
 
+class SupervisedIntentBindingSpecWireFixtures {
+  SupervisedIntentBindingSpecWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SupervisedIntentBindingSpecMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('intentName'));
+    maps.add(Map<String, Object?>.of(base)..['intentName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('intentType'));
+    maps.add(Map<String, Object?>.of(base)..['intentType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('outputType'));
+    maps.add(Map<String, Object?>.of(base)..['outputType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('useCaseParamName'));
+    maps.add(Map<String, Object?>.of(base)..['useCaseParamName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('useCaseType'));
+    maps.add(Map<String, Object?>.of(base)..['useCaseType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['importUris'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class ReactionBindingSpec
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -1090,6 +1136,32 @@ class ReactionBindingSpecMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class ReactionBindingSpecWireFixtures {
+  ReactionBindingSpecWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ReactionBindingSpecMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('inputType'));
+    maps.add(Map<String, Object?>.of(base)..['inputType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('outputType'));
+    maps.add(Map<String, Object?>.of(base)..['outputType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('reactionId'));
+    maps.add(Map<String, Object?>.of(base)..['reactionId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('toIntent'));
+    maps.add(Map<String, Object?>.of(base)..['toIntent'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('importUri'));
+    maps.add(Map<String, Object?>.of(base)..['importUri'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['maxDepth'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['retryKey'] = 12345);
+    return maps;
   }
 }
 
@@ -1769,28 +1841,67 @@ final class _DurableUseCaseBindingSpecDescriptor
     implements ZorphyValueDescriptor<DurableUseCaseBindingSpec> {
   const _DurableUseCaseBindingSpecDescriptor._();
 
+  static final List<ZorphyDescriptorField<DurableUseCaseBindingSpec, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<DurableUseCaseBindingSpec, Object?>(
+      'useCaseName',
+      (entity) => entity.useCaseName,
+      (entity, value) => entity.copyWith(useCaseName: value as String),
+    )),
+    (ZorphyDescriptorField<DurableUseCaseBindingSpec, Object?>(
+      'fieldName',
+      (entity) => entity.fieldName,
+      (entity, value) => entity.copyWith(fieldName: value as String),
+    )),
+    (ZorphyDescriptorField<DurableUseCaseBindingSpec, Object?>(
+      'importUri',
+      (entity) => entity.importUri,
+      (entity, value) => entity.copyWith(importUri: value as String),
+    )),
+    (ZorphyDescriptorField<DurableUseCaseBindingSpec, Object?>(
+      'constructorArgs',
+      (entity) => entity.constructorArgs,
+      (entity, value) =>
+          entity.copyWith(constructorArgs: value as Map<String, String>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    DurableUseCaseBindingSpec.useCaseNamePointer,
+    DurableUseCaseBindingSpec.fieldNamePointer,
+    DurableUseCaseBindingSpec.importUriPointer,
+    DurableUseCaseBindingSpec.constructorArgsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    DurableUseCaseBindingSpec.useCaseNamePointer,
+    DurableUseCaseBindingSpec.fieldNamePointer,
+    DurableUseCaseBindingSpec.importUriPointer,
+    DurableUseCaseBindingSpec.constructorArgsPointer,
+  ];
+
   String get typeName {
     return 'DurableUseCaseBindingSpec';
   }
 
-  List<Field<DurableUseCaseBindingSpec, Object?>> get fields {
+  List<ZorphyDescriptorField<DurableUseCaseBindingSpec, Object?>> get fields {
     return [
-      Field<DurableUseCaseBindingSpec, Object?>(
+      ZorphyDescriptorField<DurableUseCaseBindingSpec, Object?>(
         'useCaseName',
         (entity) => entity.useCaseName,
         (entity, value) => entity.copyWith(useCaseName: value as String),
       ),
-      Field<DurableUseCaseBindingSpec, Object?>(
+      ZorphyDescriptorField<DurableUseCaseBindingSpec, Object?>(
         'fieldName',
         (entity) => entity.fieldName,
         (entity, value) => entity.copyWith(fieldName: value as String),
       ),
-      Field<DurableUseCaseBindingSpec, Object?>(
+      ZorphyDescriptorField<DurableUseCaseBindingSpec, Object?>(
         'importUri',
         (entity) => entity.importUri,
         (entity, value) => entity.copyWith(importUri: value as String),
       ),
-      Field<DurableUseCaseBindingSpec, Object?>(
+      ZorphyDescriptorField<DurableUseCaseBindingSpec, Object?>(
         'constructorArgs',
         (entity) => entity.constructorArgs,
         (entity, value) =>
@@ -1810,12 +1921,25 @@ final class _DurableUseCaseBindingSpecDescriptor
     return DurableUseCaseBindingSpec.fromWire(raw, mode: mode);
   }
 
-  Field<DurableUseCaseBindingSpec, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<DurableUseCaseBindingSpec, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<DurableUseCaseBindingSpec, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1826,38 +1950,90 @@ final class _SupervisedIntentBindingSpecDescriptor
     implements ZorphyValueDescriptor<SupervisedIntentBindingSpec> {
   const _SupervisedIntentBindingSpecDescriptor._();
 
+  static final List<ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>(
+      'intentName',
+      (entity) => entity.intentName,
+      (entity, value) => entity.copyWith(intentName: value as String),
+    )),
+    (ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>(
+      'intentType',
+      (entity) => entity.intentType,
+      (entity, value) => entity.copyWith(intentType: value as String),
+    )),
+    (ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>(
+      'outputType',
+      (entity) => entity.outputType,
+      (entity, value) => entity.copyWith(outputType: value as String),
+    )),
+    (ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>(
+      'useCaseParamName',
+      (entity) => entity.useCaseParamName,
+      (entity, value) => entity.copyWith(useCaseParamName: value as String),
+    )),
+    (ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>(
+      'useCaseType',
+      (entity) => entity.useCaseType,
+      (entity, value) => entity.copyWith(useCaseType: value as String),
+    )),
+    (ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>(
+      'importUris',
+      (entity) => entity.importUris,
+      (entity, value) => entity.copyWith(importUris: value as List<String>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SupervisedIntentBindingSpec.intentNamePointer,
+    SupervisedIntentBindingSpec.intentTypePointer,
+    SupervisedIntentBindingSpec.outputTypePointer,
+    SupervisedIntentBindingSpec.useCaseParamNamePointer,
+    SupervisedIntentBindingSpec.useCaseTypePointer,
+    SupervisedIntentBindingSpec.importUrisPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SupervisedIntentBindingSpec.intentNamePointer,
+    SupervisedIntentBindingSpec.intentTypePointer,
+    SupervisedIntentBindingSpec.outputTypePointer,
+    SupervisedIntentBindingSpec.useCaseParamNamePointer,
+    SupervisedIntentBindingSpec.useCaseTypePointer,
+    SupervisedIntentBindingSpec.importUrisPointer,
+  ];
+
   String get typeName {
     return 'SupervisedIntentBindingSpec';
   }
 
-  List<Field<SupervisedIntentBindingSpec, Object?>> get fields {
+  List<ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>> get fields {
     return [
-      Field<SupervisedIntentBindingSpec, Object?>(
+      ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>(
         'intentName',
         (entity) => entity.intentName,
         (entity, value) => entity.copyWith(intentName: value as String),
       ),
-      Field<SupervisedIntentBindingSpec, Object?>(
+      ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>(
         'intentType',
         (entity) => entity.intentType,
         (entity, value) => entity.copyWith(intentType: value as String),
       ),
-      Field<SupervisedIntentBindingSpec, Object?>(
+      ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>(
         'outputType',
         (entity) => entity.outputType,
         (entity, value) => entity.copyWith(outputType: value as String),
       ),
-      Field<SupervisedIntentBindingSpec, Object?>(
+      ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>(
         'useCaseParamName',
         (entity) => entity.useCaseParamName,
         (entity, value) => entity.copyWith(useCaseParamName: value as String),
       ),
-      Field<SupervisedIntentBindingSpec, Object?>(
+      ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>(
         'useCaseType',
         (entity) => entity.useCaseType,
         (entity, value) => entity.copyWith(useCaseType: value as String),
       ),
-      Field<SupervisedIntentBindingSpec, Object?>(
+      ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>(
         'importUris',
         (entity) => entity.importUris,
         (entity, value) => entity.copyWith(importUris: value as List<String>),
@@ -1876,12 +2052,25 @@ final class _SupervisedIntentBindingSpecDescriptor
     return SupervisedIntentBindingSpec.fromWire(raw, mode: mode);
   }
 
-  Field<SupervisedIntentBindingSpec, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SupervisedIntentBindingSpec, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1892,43 +2081,102 @@ final class _ReactionBindingSpecDescriptor
     implements ZorphyValueDescriptor<ReactionBindingSpec> {
   const _ReactionBindingSpecDescriptor._();
 
+  static final List<ZorphyDescriptorField<ReactionBindingSpec, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ReactionBindingSpec, Object?>(
+      'inputType',
+      (entity) => entity.inputType,
+      (entity, value) => entity.copyWith(inputType: value as String),
+    )),
+    (ZorphyDescriptorField<ReactionBindingSpec, Object?>(
+      'outputType',
+      (entity) => entity.outputType,
+      (entity, value) => entity.copyWith(outputType: value as String),
+    )),
+    (ZorphyDescriptorField<ReactionBindingSpec, Object?>(
+      'reactionId',
+      (entity) => entity.reactionId,
+      (entity, value) => entity.copyWith(reactionId: value as String),
+    )),
+    (ZorphyDescriptorField<ReactionBindingSpec, Object?>(
+      'toIntent',
+      (entity) => entity.toIntent,
+      (entity, value) => entity.copyWith(toIntent: value as String),
+    )),
+    (ZorphyDescriptorField<ReactionBindingSpec, Object?>(
+      'importUri',
+      (entity) => entity.importUri,
+      (entity, value) => entity.copyWith(importUri: value as String),
+    )),
+    (ZorphyDescriptorField<ReactionBindingSpec, Object?>(
+      'maxDepth',
+      (entity) => entity.maxDepth,
+      (entity, value) => entity.copyWith(maxDepth: value as int?),
+    )),
+    (ZorphyDescriptorField<ReactionBindingSpec, Object?>(
+      'retryKey',
+      (entity) => entity.retryKey,
+      (entity, value) => entity.copyWith(retryKey: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ReactionBindingSpec.inputTypePointer,
+    ReactionBindingSpec.outputTypePointer,
+    ReactionBindingSpec.reactionIdPointer,
+    ReactionBindingSpec.toIntentPointer,
+    ReactionBindingSpec.importUriPointer,
+    ReactionBindingSpec.maxDepthPointer,
+    ReactionBindingSpec.retryKeyPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ReactionBindingSpec.inputTypePointer,
+    ReactionBindingSpec.outputTypePointer,
+    ReactionBindingSpec.reactionIdPointer,
+    ReactionBindingSpec.toIntentPointer,
+    ReactionBindingSpec.importUriPointer,
+    ReactionBindingSpec.maxDepthPointer,
+    ReactionBindingSpec.retryKeyPointer,
+  ];
+
   String get typeName {
     return 'ReactionBindingSpec';
   }
 
-  List<Field<ReactionBindingSpec, Object?>> get fields {
+  List<ZorphyDescriptorField<ReactionBindingSpec, Object?>> get fields {
     return [
-      Field<ReactionBindingSpec, Object?>(
+      ZorphyDescriptorField<ReactionBindingSpec, Object?>(
         'inputType',
         (entity) => entity.inputType,
         (entity, value) => entity.copyWith(inputType: value as String),
       ),
-      Field<ReactionBindingSpec, Object?>(
+      ZorphyDescriptorField<ReactionBindingSpec, Object?>(
         'outputType',
         (entity) => entity.outputType,
         (entity, value) => entity.copyWith(outputType: value as String),
       ),
-      Field<ReactionBindingSpec, Object?>(
+      ZorphyDescriptorField<ReactionBindingSpec, Object?>(
         'reactionId',
         (entity) => entity.reactionId,
         (entity, value) => entity.copyWith(reactionId: value as String),
       ),
-      Field<ReactionBindingSpec, Object?>(
+      ZorphyDescriptorField<ReactionBindingSpec, Object?>(
         'toIntent',
         (entity) => entity.toIntent,
         (entity, value) => entity.copyWith(toIntent: value as String),
       ),
-      Field<ReactionBindingSpec, Object?>(
+      ZorphyDescriptorField<ReactionBindingSpec, Object?>(
         'importUri',
         (entity) => entity.importUri,
         (entity, value) => entity.copyWith(importUri: value as String),
       ),
-      Field<ReactionBindingSpec, Object?>(
+      ZorphyDescriptorField<ReactionBindingSpec, Object?>(
         'maxDepth',
         (entity) => entity.maxDepth,
         (entity, value) => entity.copyWith(maxDepth: value as int?),
       ),
-      Field<ReactionBindingSpec, Object?>(
+      ZorphyDescriptorField<ReactionBindingSpec, Object?>(
         'retryKey',
         (entity) => entity.retryKey,
         (entity, value) => entity.copyWith(retryKey: value as String?),
@@ -1947,12 +2195,25 @@ final class _ReactionBindingSpecDescriptor
     return ReactionBindingSpec.fromWire(raw, mode: mode);
   }
 
-  Field<ReactionBindingSpec, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ReactionBindingSpec, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ReactionBindingSpec, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

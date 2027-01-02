@@ -700,10 +700,6 @@ final class UserPatch implements ZorphyPatch<User> {
     return target.copyWith(
       authenticationMethods: this.authenticationMethods.isUnchanged
           ? target.authenticationMethods
-          : this.authenticationMethods.isDelta
-          ? this.authenticationMethods.deltaOrNull!.apply(
-              target.authenticationMethods,
-            )
           : this.authenticationMethods.valueOrNull,
       createdAt: this.createdAt.isUnchanged
           ? target.createdAt
@@ -718,11 +714,7 @@ final class UserPatch implements ZorphyPatch<User> {
       lastLogin: this.lastLogin.isUnchanged
           ? target.lastLogin
           : this.lastLogin.valueOrNull,
-      roles: this.roles.isUnchanged
-          ? target.roles
-          : this.roles.isDelta
-          ? this.roles.deltaOrNull!.apply(target.roles)
-          : this.roles.valueOrNull,
+      roles: this.roles.isUnchanged ? target.roles : this.roles.valueOrNull,
       updatedAt: this.updatedAt.isUnchanged
           ? target.updatedAt
           : this.updatedAt.valueOrNull,
@@ -746,21 +738,7 @@ final class UserPatch implements ZorphyPatch<User> {
     return UserPatch(
       authenticationMethods: next.authenticationMethods.isUnchanged
           ? this.authenticationMethods
-          : next.authenticationMethods.isSet
-          ? next.authenticationMethods
-          : this.authenticationMethods.isUnchanged
-          ? next.authenticationMethods
-          : this.authenticationMethods.isDelta
-          ? PatchValue.delta(
-              this.authenticationMethods.deltaOrNull!.compose(
-                next.authenticationMethods.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.authenticationMethods.deltaOrNull!.apply(
-                this.authenticationMethods.valueOrNull!,
-              ),
-            ),
+          : next.authenticationMethods,
       createdAt: next.createdAt.isUnchanged ? this.createdAt : next.createdAt,
       customFields: next.customFields.isUnchanged
           ? this.customFields
@@ -770,19 +748,7 @@ final class UserPatch implements ZorphyPatch<User> {
           ? this.identifier
           : next.identifier,
       lastLogin: next.lastLogin.isUnchanged ? this.lastLogin : next.lastLogin,
-      roles: next.roles.isUnchanged
-          ? this.roles
-          : next.roles.isSet
-          ? next.roles
-          : this.roles.isUnchanged
-          ? next.roles
-          : this.roles.isDelta
-          ? PatchValue.delta(
-              this.roles.deltaOrNull!.compose(next.roles.deltaOrNull!),
-            )
-          : PatchValue.set(
-              next.roles.deltaOrNull!.apply(this.roles.valueOrNull!),
-            ),
+      roles: next.roles.isUnchanged ? this.roles : next.roles,
       updatedAt: next.updatedAt.isUnchanged ? this.updatedAt : next.updatedAt,
       verified: next.verified.isUnchanged ? this.verified : next.verified,
     );
@@ -793,12 +759,6 @@ final class UserPatch implements ZorphyPatch<User> {
     return UserPatch(
       authenticationMethods: this.authenticationMethods.isUnchanged
           ? const PatchValue.unchanged()
-          : this.authenticationMethods.isDelta
-          ? PatchValue.delta(
-              this.authenticationMethods.deltaOrNull!.invert(
-                before.authenticationMethods,
-              ),
-            )
           : PatchValue.set(before.authenticationMethods),
       createdAt: this.createdAt.isUnchanged
           ? const PatchValue.unchanged()
@@ -817,8 +777,6 @@ final class UserPatch implements ZorphyPatch<User> {
           : PatchValue.set(before.lastLogin),
       roles: this.roles.isUnchanged
           ? const PatchValue.unchanged()
-          : this.roles.isDelta
-          ? PatchValue.delta(this.roles.deltaOrNull!.invert(before.roles))
           : PatchValue.set(before.roles),
       updatedAt: this.updatedAt.isUnchanged
           ? const PatchValue.unchanged()
@@ -836,12 +794,6 @@ final class UserPatch implements ZorphyPatch<User> {
       wire['authenticationMethods'] = this.authenticationMethods.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.authenticationMethods.isDelta)
-      wire['authenticationMethods'] =
-          (this.authenticationMethods.deltaOrNull!
-                  as ListPatchDelta<AuthenticationMethod>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.createdAt.isSet)
       wire['createdAt'] = this.createdAt.valueOrNull?.toIso8601String();
     if (this.customFields.isSet)
@@ -854,10 +806,6 @@ final class UserPatch implements ZorphyPatch<User> {
       wire['roles'] = this.roles.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.roles.isDelta)
-      wire['roles'] = (this.roles.deltaOrNull! as ListPatchDelta<Role>)
-          .mapElements((element) => element.toWire())
-          .toWire();
     if (this.updatedAt.isSet)
       wire['updatedAt'] = this.updatedAt.valueOrNull?.toIso8601String();
     if (this.verified.isSet) wire['verified'] = this.verified.valueOrNull;
@@ -880,13 +828,7 @@ final class UserPatch implements ZorphyPatch<User> {
           previous.authenticationMethods,
           next.authenticationMethods,
         )
-        ? PatchValue<List<AuthenticationMethod>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.authenticationMethods,
-              next.authenticationMethods,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<AuthenticationMethod>>.set(next.authenticationMethods)
         : const PatchValue<List<AuthenticationMethod>>.unchanged();
     final patch_createdAt = previous.createdAt != next.createdAt
         ? PatchValue<DateTime>.set(next.createdAt)
@@ -904,13 +846,7 @@ final class UserPatch implements ZorphyPatch<User> {
         ? PatchValue<DateTime?>.set(next.lastLogin)
         : const PatchValue<DateTime?>.unchanged();
     final patch_roles = !zorphyCollectionEquals(previous.roles, next.roles)
-        ? PatchValue<List<Role>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.roles,
-              next.roles,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<Role>>.set(next.roles)
         : const PatchValue<List<Role>>.unchanged();
     final patch_updatedAt = previous.updatedAt != next.updatedAt
         ? PatchValue<DateTime>.set(next.updatedAt)
@@ -931,7 +867,12 @@ final class UserPatch implements ZorphyPatch<User> {
     );
   }
 
-  static ZorphyBoundaryResult<UserPatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<UserPatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -943,72 +884,39 @@ final class UserPatch implements ZorphyPatch<User> {
         violations,
       );
       authenticationMethodsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<AuthenticationMethod>(
-            rawValue,
-            '$prefix/authenticationMethods',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
+        final authenticationMethodsDecoded =
+            ZorphyPatchWire.listValue<AuthenticationMethod>(
+              rawValue,
+              '$prefix/authenticationMethods',
+              violations,
+              (element, elementPath, violations) => (() {
+                final map = ZorphyPatchWire.asObject(
+                  element,
+                  elementPath,
+                  violations,
+                );
+                return map == null
+                    ? null
+                    : AuthenticationMethod.fromWire(
+                        map,
+                        mode: mode,
+                        maxDepth: maxDepth,
+                        depth: (depth) + 1,
+                      ).fold<AuthenticationMethod?>((decoded) => decoded, (
+                        error,
+                      ) {
+                        violations.addAll(
+                          ZorphyPatchWire.prefix(error.violations, elementPath),
+                        );
+                        return null;
+                      });
+              })(),
+            );
+        return authenticationMethodsDecoded == null
+            ? null
+            : PatchValue<List<AuthenticationMethod>>.set(
+                authenticationMethodsDecoded,
               );
-              return map == null
-                  ? null
-                  : AuthenticationMethod.fromWire(
-                      map,
-                    ).fold<AuthenticationMethod?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<AuthenticationMethod>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<AuthenticationMethod>(
-            rawValue,
-            '$prefix/authenticationMethods',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : AuthenticationMethod.fromWire(
-                      map,
-                    ).fold<AuthenticationMethod?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<AuthenticationMethod>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/authenticationMethods',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
-        );
-        return null;
       })();
     }
     PatchValue<DateTime>? createdAtValue;
@@ -1109,64 +1017,34 @@ final class UserPatch implements ZorphyPatch<User> {
         violations,
       );
       rolesValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<Role>(
-            rawValue,
-            '$prefix/roles',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Role.fromWire(map).fold<Role?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null ? null : PatchValue<List<Role>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<Role>(
-            rawValue,
-            '$prefix/roles',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Role.fromWire(map).fold<Role?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null ? null : PatchValue<List<Role>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/roles',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+        final rolesDecoded = ZorphyPatchWire.listValue<Role>(
+          rawValue,
+          '$prefix/roles',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : Role.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Role?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return rolesDecoded == null
+            ? null
+            : PatchValue<List<Role>>.set(rolesDecoded);
       })();
     }
     PatchValue<DateTime>? updatedAtValue;
@@ -1682,6 +1560,81 @@ final class _UserDescriptor
         ZorphySingleKeyDigestible<User> {
   const _UserDescriptor._();
 
+  static final List<ZorphyDescriptorField<User, Object?>> _descriptorAllFields =
+      [
+        (ZorphyDescriptorField<User, Object?>(
+          'authenticationMethods',
+          (entity) => entity.authenticationMethods,
+          (entity, value) => entity.copyWith(
+            authenticationMethods: value as List<AuthenticationMethod>,
+          ),
+        )),
+        (ZorphyDescriptorField<User, Object?>(
+          'createdAt',
+          (entity) => entity.createdAt,
+          (entity, value) => entity.copyWith(createdAt: value as DateTime),
+        )),
+        (ZorphyDescriptorField<User, Object?>(
+          'customFields',
+          (entity) => entity.customFields,
+          (entity, value) => entity.copyWith(customFields: value),
+        )),
+        (ZorphyDescriptorField<User, Object?>(
+          'id',
+          (entity) => entity.id,
+          (entity, value) => entity.copyWith(id: value as String),
+        )),
+        (ZorphyDescriptorField<User, Object?>(
+          'identifier',
+          (entity) => entity.identifier,
+          (entity, value) => entity.copyWith(identifier: value as String),
+        )),
+        (ZorphyDescriptorField<User, Object?>(
+          'lastLogin',
+          (entity) => entity.lastLogin,
+          (entity, value) => entity.copyWith(lastLogin: value as DateTime?),
+        )),
+        (ZorphyDescriptorField<User, Object?>(
+          'roles',
+          (entity) => entity.roles,
+          (entity, value) => entity.copyWith(roles: value as List<Role>),
+        )),
+        (ZorphyDescriptorField<User, Object?>(
+          'updatedAt',
+          (entity) => entity.updatedAt,
+          (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+        )),
+        (ZorphyDescriptorField<User, Object?>(
+          'verified',
+          (entity) => entity.verified,
+          (entity, value) => entity.copyWith(verified: value as bool),
+        )),
+      ];
+
+  static final List<String> _descriptorPointers = [
+    User.authenticationMethodsPointer,
+    User.createdAtPointer,
+    User.customFieldsPointer,
+    User.idPointer,
+    User.identifierPointer,
+    User.lastLoginPointer,
+    User.rolesPointer,
+    User.updatedAtPointer,
+    User.verifiedPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    User.authenticationMethodsPointer,
+    User.createdAtPointer,
+    User.customFieldsPointer,
+    User.idPointer,
+    User.identifierPointer,
+    User.lastLoginPointer,
+    User.rolesPointer,
+    User.updatedAtPointer,
+    User.verifiedPointer,
+  ];
+
   String get typeName {
     return 'User';
   }
@@ -1695,9 +1648,9 @@ final class _UserDescriptor
     return null;
   }
 
-  List<Field<User, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<User, Object?>> get principalKeyFields {
     return [
-      Field<User, Object?>(
+      ZorphyDescriptorField<User, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1705,7 +1658,7 @@ final class _UserDescriptor
     ];
   }
 
-  Field<User, Object?> get principalKeyField {
+  ZorphyDescriptorField<User, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1769,51 +1722,51 @@ final class _UserDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<User, Object?>> get fields {
+  List<ZorphyDescriptorField<User, Object?>> get fields {
     return [
-      Field<User, Object?>(
+      ZorphyDescriptorField<User, Object?>(
         'authenticationMethods',
         (entity) => entity.authenticationMethods,
         (entity, value) => entity.copyWith(
           authenticationMethods: value as List<AuthenticationMethod>,
         ),
       ),
-      Field<User, Object?>(
+      ZorphyDescriptorField<User, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<User, Object?>(
+      ZorphyDescriptorField<User, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<User, Object?>(
+      ZorphyDescriptorField<User, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<User, Object?>(
+      ZorphyDescriptorField<User, Object?>(
         'identifier',
         (entity) => entity.identifier,
         (entity, value) => entity.copyWith(identifier: value as String),
       ),
-      Field<User, Object?>(
+      ZorphyDescriptorField<User, Object?>(
         'lastLogin',
         (entity) => entity.lastLogin,
         (entity, value) => entity.copyWith(lastLogin: value as DateTime?),
       ),
-      Field<User, Object?>(
+      ZorphyDescriptorField<User, Object?>(
         'roles',
         (entity) => entity.roles,
         (entity, value) => entity.copyWith(roles: value as List<Role>),
       ),
-      Field<User, Object?>(
+      ZorphyDescriptorField<User, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<User, Object?>(
+      ZorphyDescriptorField<User, Object?>(
         'verified',
         (entity) => entity.verified,
         (entity, value) => entity.copyWith(verified: value as bool),
@@ -1872,20 +1825,12 @@ final class _UserDescriptor
     return entity.id;
   }
 
-  Field<User, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<User, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<User> a, ZorphyPatch<User> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<User> composePatches(
@@ -1893,5 +1838,23 @@ final class _UserDescriptor
     ZorphyPatch<User> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<User, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

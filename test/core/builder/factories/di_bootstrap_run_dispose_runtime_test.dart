@@ -154,135 +154,133 @@ Future<void> main() async {
 ''';
 
 void main() {
-  group(
-    'DiBootstrapFactory run emitter — runner disposal on module.start failure '
-    '(runtime, #2094)',
-    () {
-      test(
-        'a module.start failure disposes the runner and detaches its '
-        'connectivity listener',
-        () async {
-          final coreRoot = _packageRoot('zuraffa_core');
-          final zuraffaRoot = _packageRoot('zuraffa');
-          if (coreRoot == null || zuraffaRoot == null) {
-            markTestSkipped(
-              'zuraffa_core/zuraffa package root not resolvable from '
-              'package_config.json — the runtime gate needs the resolved '
-              'runtime dependencies',
+  group('DiBootstrapFactory run emitter — runner disposal on module.start failure '
+      '(runtime, #2094)', () {
+    test(
+      'a module.start failure disposes the runner and detaches its '
+      'connectivity listener',
+      () async {
+        final coreRoot = _packageRoot('zuraffa_core');
+        final zuraffaRoot = _packageRoot('zuraffa');
+        if (coreRoot == null || zuraffaRoot == null) {
+          markTestSkipped(
+            'zuraffa_core/zuraffa package root not resolvable from '
+            'package_config.json — the runtime gate needs the resolved '
+            'runtime dependencies',
+          );
+          return;
+        }
+        final temp = await Directory.systemTemp.createTemp(
+          'zcg_di_bootstrap_dispose_listener_',
+        );
+        addTearDown(() {
+          if (temp.existsSync()) temp.deleteSync(recursive: true);
+        });
+
+        for (final op in const DiBootstrapFactory().emit(
+          spec: _spec(),
+          coreVersion: resolvedCoreVersion(),
+        )) {
+          final file = File('${temp.path}/${op.path}');
+          await file.parent.create(recursive: true);
+          await file.writeAsString(op.content!);
+        }
+        final provider = const CapabilityFactory()
+            .emit(coreVersion: resolvedCoreVersion())
+            .firstWhere(
+              (op) =>
+                  op.path.endsWith('process_idempotency_owner_provider.dart'),
             );
-            return;
-          }
-          final temp = await Directory.systemTemp.createTemp(
-            'zcg_di_bootstrap_dispose_listener_',
-          );
-          addTearDown(() {
-            if (temp.existsSync()) temp.deleteSync(recursive: true);
-          });
+        final providerFile = File('${temp.path}/${provider.path}');
+        await providerFile.parent.create(recursive: true);
+        await providerFile.writeAsString(provider.content!);
 
-          for (final op in const DiBootstrapFactory().emit(
-            spec: _spec(),
-            coreVersion: resolvedCoreVersion(),
-          )) {
-            final file = File('${temp.path}/${op.path}');
-            await file.parent.create(recursive: true);
-            await file.writeAsString(op.content!);
-          }
-          final provider = const CapabilityFactory()
-              .emit(coreVersion: resolvedCoreVersion())
-              .firstWhere(
-                (op) =>
-                    op.path.endsWith('process_idempotency_owner_provider.dart'),
-              );
-          final providerFile = File('${temp.path}/${provider.path}');
-          await providerFile.parent.create(recursive: true);
-          await providerFile.writeAsString(provider.content!);
+        final bin = File('${temp.path}/bin/dispose_listener_run.dart');
+        await bin.parent.create(recursive: true);
+        await bin.writeAsString(_disposeListenerScript);
 
-          final bin = File('${temp.path}/bin/dispose_listener_run.dart');
-          await bin.parent.create(recursive: true);
-          await bin.writeAsString(_disposeListenerScript);
+        File('${temp.path}/pubspec.yaml').writeAsStringSync(
+          'name: di_bootstrap_compiles\n'
+          'environment:\n'
+          '  sdk: ^3.9.0\n'
+          'dependencies:\n'
+          '  zuraffa_core: any\n'
+          '  zuraffa: any\n'
+          '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
+          'dependency_overrides:\n'
+          '  zuraffa_core:\n'
+          '    path: ${coreRoot.path}\n'
+          '  zuraffa:\n'
+          '    path: ${zuraffaRoot.path}\n'
+          // The zorphy-5 migration shim (issue #2682): the path-overridden
+          // zuraffa fixture (8.0.0-dev.72) still declares the zorphy-3
+          // annotation line while the scratch pins the locked 5.0.0 — force
+          // the annotation package graph-wide, matching the root pubspec shim.
+          '  zorphy_annotation: ^5.0.1\n',
+        );
 
-          File('${temp.path}/pubspec.yaml').writeAsStringSync(
-            'name: di_bootstrap_compiles\n'
-            'environment:\n'
-            '  sdk: ^3.9.0\n'
-            'dependencies:\n'
-            '  zuraffa_core: any\n'
-            '  zuraffa: any\n'
-            '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
-            'dependency_overrides:\n'
-            '  zuraffa_core:\n'
-            '    path: ${coreRoot.path}\n'
-            '  zuraffa:\n'
-            '    path: ${zuraffaRoot.path}\n',
-          );
+        final pubCache = Platform.environment['PUB_CACHE'];
+        final env = {
+          if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+        };
+        final get = await Process.run(
+          Platform.resolvedExecutable,
+          ['pub', 'get'],
+          workingDirectory: temp.path,
+          environment: env,
+        );
+        expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
 
-          final pubCache = Platform.environment['PUB_CACHE'];
-          final env = {
-            if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
-          };
-          final get = await Process.run(
-            Platform.resolvedExecutable,
-            ['pub', 'get'],
-            workingDirectory: temp.path,
-            environment: env,
-          );
-          expect(
-            get.exitCode,
-            0,
-            reason: 'dart pub get failed:\n${get.stderr}',
-          );
+        final analyze = await Process.run(
+          Platform.resolvedExecutable,
+          ['analyze', '--fatal-infos'],
+          workingDirectory: temp.path,
+          environment: env,
+        );
+        // The emitted lifecycle.dart carries a pre-existing
+        // `invalid_null_aware_operator` warning (lifecycle.dart:191) that is
+        // OUT OF SCOPE for #2094: this fix is the run emitter's inner catch
+        // (the static test and the repo analyze cover that as clean). Fail
+        // on errors/infos and on any OTHER warning, but tolerate that one
+        // pre-existing warning.
+        final lines = analyze.stdout.split('\n');
+        final blocking = lines
+            .where(
+              (String l) =>
+                  (l.contains(' error -') ||
+                  l.contains(' info -') ||
+                  (l.contains(' warning -') &&
+                      !l.contains('zuraffa_bootstrap/lifecycle.dart:191'))),
+            )
+            .toList();
+        expect(
+          blocking.isEmpty,
+          true,
+          reason:
+              'the emitted bootstrap does not analyze clean:\n'
+              '${analyze.stdout}',
+        );
 
-          final analyze = await Process.run(
-            Platform.resolvedExecutable,
-            ['analyze', '--fatal-infos'],
-            workingDirectory: temp.path,
-            environment: env,
-          );
-          // The emitted lifecycle.dart carries a pre-existing
-          // `invalid_null_aware_operator` warning (lifecycle.dart:191) that is
-          // OUT OF SCOPE for #2094: this fix is the run emitter's inner catch
-          // (the static test and the repo analyze cover that as clean). Fail
-          // on errors/infos and on any OTHER warning, but tolerate that one
-          // pre-existing warning.
-          final lines = analyze.stdout.split('\n');
-          final blocking = lines
-              .where(
-                (String l) =>
-                    (l.contains(' error -') ||
-                    l.contains(' info -') ||
-                    (l.contains(' warning -') &&
-                        !l.contains('zuraffa_bootstrap/lifecycle.dart:191'))),
-              )
-              .toList();
-          expect(
-            blocking.isEmpty,
-            true,
-            reason:
-                'the emitted bootstrap does not analyze clean:\n'
-                '${analyze.stdout}',
-          );
-
-          final run = await Process.run(
-            Platform.resolvedExecutable,
-            ['run', 'bin/dispose_listener_run.dart'],
-            workingDirectory: temp.path,
-            environment: env,
-          );
-          expect(
-            run.exitCode,
-            0,
-            reason:
-                'emitted bootstrap leaked the task runner connectivity '
-                'listener on a module.start failure (paused drive flushed '
-                'after reconnect):\n${run.stdout}\n${run.stderr}',
-          );
-          expect(run.stdout, contains('DISPOSE_LISTENER_PROOF_OK'));
-        },
-        // The compile-and-spawn gate resolves a throwaway package, analyzes
-        // the emitted tree and runs the emitted bootstrap: ~90s idle, and
-        // over the suite's 120s default under a loaded shared host (#1407).
-        timeout: const Timeout(Duration(minutes: 5)),
-      );
-    },
-  );
+        final run = await Process.run(
+          Platform.resolvedExecutable,
+          ['run', 'bin/dispose_listener_run.dart'],
+          workingDirectory: temp.path,
+          environment: env,
+        );
+        expect(
+          run.exitCode,
+          0,
+          reason:
+              'emitted bootstrap leaked the task runner connectivity '
+              'listener on a module.start failure (paused drive flushed '
+              'after reconnect):\n${run.stdout}\n${run.stderr}',
+        );
+        expect(run.stdout, contains('DISPOSE_LISTENER_PROOF_OK'));
+      },
+      // The compile-and-spawn gate resolves a throwaway package, analyzes
+      // the emitted tree and runs the emitted bootstrap: ~90s idle, and
+      // over the suite's 120s default under a loaded shared host (#1407).
+      timeout: const Timeout(Duration(minutes: 5)),
+    );
+  });
 }

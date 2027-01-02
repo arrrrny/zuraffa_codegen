@@ -9,6 +9,9 @@ sealed class NativeAuthenticationResult
         NativeAuthenticationResultGraphqlWire {
   const NativeAuthenticationResult();
 
+  static const ZorphyValueDescriptor<NativeAuthenticationResult> descriptor =
+      _NativeAuthenticationResultDescriptor._();
+
   static const String currentUserPointer = '/currentUser';
 
   static const String invalidCredentialsErrorPointer =
@@ -341,19 +344,6 @@ final class NativeAuthenticationResultCurrentUser
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<NativeAuthenticationResultCurrentUser, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/currentUser/')) {
-        final nested = CurrentUser.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<NativeAuthenticationResultCurrentUser, CurrentUser>(
-          path: currentUserPointer,
-          get: (root) => root.currentUser,
-          set: (root, value) => root.copyWith(currentUser: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       currentUserPointer =>
         ZorphyLens<NativeAuthenticationResultCurrentUser, Object?>(
@@ -553,24 +543,6 @@ final class NativeAuthenticationResultInvalidCredentialsError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<NativeAuthenticationResultInvalidCredentialsError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/invalidCredentialsError/')) {
-        final nested = InvalidCredentialsError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              NativeAuthenticationResultInvalidCredentialsError,
-              InvalidCredentialsError
-            >(
-              path: invalidCredentialsErrorPointer,
-              get: (root) => root.invalidCredentialsError,
-              set: (root, value) =>
-                  root.copyWith(invalidCredentialsError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       invalidCredentialsErrorPointer =>
         ZorphyLens<NativeAuthenticationResultInvalidCredentialsError, Object?>(
@@ -775,24 +747,6 @@ final class NativeAuthenticationResultNativeAuthStrategyError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<NativeAuthenticationResultNativeAuthStrategyError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/nativeAuthStrategyError/')) {
-        final nested = NativeAuthStrategyError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              NativeAuthenticationResultNativeAuthStrategyError,
-              NativeAuthStrategyError
-            >(
-              path: nativeAuthStrategyErrorPointer,
-              get: (root) => root.nativeAuthStrategyError,
-              set: (root, value) =>
-                  root.copyWith(nativeAuthStrategyError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       nativeAuthStrategyErrorPointer =>
         ZorphyLens<NativeAuthenticationResultNativeAuthStrategyError, Object?>(
@@ -993,23 +947,6 @@ final class NativeAuthenticationResultNotVerifiedError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<NativeAuthenticationResultNotVerifiedError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/notVerifiedError/')) {
-        final nested = NotVerifiedError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              NativeAuthenticationResultNotVerifiedError,
-              NotVerifiedError
-            >(
-              path: notVerifiedErrorPointer,
-              get: (root) => root.notVerifiedError,
-              set: (root, value) => root.copyWith(notVerifiedError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       notVerifiedErrorPointer =>
         ZorphyLens<NativeAuthenticationResultNotVerifiedError, Object?>(
@@ -1090,6 +1027,33 @@ class NativeAuthenticationResultMockData {
   }
 }
 
+class NativeAuthenticationResultWireFixtures {
+  NativeAuthenticationResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return NativeAuthenticationResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(Map<String, Object?>.of(base)..remove('currentUser'));
+    final base1 = validMap(seed: 1);
+    maps.add(Map<String, Object?>.of(base1)..remove('invalidCredentialsError'));
+    final base2 = validMap(seed: 2);
+    maps.add(Map<String, Object?>.of(base2)..remove('nativeAuthStrategyError'));
+    final base3 = validMap(seed: 3);
+    maps.add(Map<String, Object?>.of(base3)..remove('notVerifiedError'));
+    return maps;
+  }
+}
+
 class NativeAuthenticationResultCurrentUserMockData {
   NativeAuthenticationResultCurrentUserMockData._();
 
@@ -1123,6 +1087,22 @@ class NativeAuthenticationResultCurrentUserMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class NativeAuthenticationResultCurrentUserWireFixtures {
+  NativeAuthenticationResultCurrentUserWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return NativeAuthenticationResultCurrentUserMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('currentUser'));
+    return maps;
   }
 }
 
@@ -1167,6 +1147,23 @@ class NativeAuthenticationResultInvalidCredentialsErrorMockData {
   }
 }
 
+class NativeAuthenticationResultInvalidCredentialsErrorWireFixtures {
+  NativeAuthenticationResultInvalidCredentialsErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return NativeAuthenticationResultInvalidCredentialsErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('invalidCredentialsError'));
+    return maps;
+  }
+}
+
 class NativeAuthenticationResultNativeAuthStrategyErrorMockData {
   NativeAuthenticationResultNativeAuthStrategyErrorMockData._();
 
@@ -1208,6 +1205,23 @@ class NativeAuthenticationResultNativeAuthStrategyErrorMockData {
   }
 }
 
+class NativeAuthenticationResultNativeAuthStrategyErrorWireFixtures {
+  NativeAuthenticationResultNativeAuthStrategyErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return NativeAuthenticationResultNativeAuthStrategyErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('nativeAuthStrategyError'));
+    return maps;
+  }
+}
+
 class NativeAuthenticationResultNotVerifiedErrorMockData {
   NativeAuthenticationResultNotVerifiedErrorMockData._();
 
@@ -1246,6 +1260,22 @@ class NativeAuthenticationResultNotVerifiedErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class NativeAuthenticationResultNotVerifiedErrorWireFixtures {
+  NativeAuthenticationResultNotVerifiedErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return NativeAuthenticationResultNotVerifiedErrorMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('notVerifiedError'));
+    return maps;
   }
 }
 
@@ -1566,13 +1596,33 @@ final class _NativeAuthenticationResultCurrentUserDescriptor
     implements ZorphyValueDescriptor<NativeAuthenticationResultCurrentUser> {
   const _NativeAuthenticationResultCurrentUserDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<NativeAuthenticationResultCurrentUser, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<NativeAuthenticationResultCurrentUser, Object?>(
+      'currentUser',
+      (entity) => entity.currentUser,
+      (entity, value) => entity.copyWith(currentUser: value as CurrentUser),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    NativeAuthenticationResultCurrentUser.currentUserPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    NativeAuthenticationResultCurrentUser.currentUserPointer,
+  ];
+
   String get typeName {
     return 'NativeAuthenticationResultCurrentUser';
   }
 
-  List<Field<NativeAuthenticationResultCurrentUser, Object?>> get fields {
+  List<ZorphyDescriptorField<NativeAuthenticationResultCurrentUser, Object?>>
+  get fields {
     return [
-      Field<NativeAuthenticationResultCurrentUser, Object?>(
+      ZorphyDescriptorField<NativeAuthenticationResultCurrentUser, Object?>(
         'currentUser',
         (entity) => entity.currentUser,
         (entity, value) => entity.copyWith(currentUser: value as CurrentUser),
@@ -1591,14 +1641,24 @@ final class _NativeAuthenticationResultCurrentUserDescriptor
     return NativeAuthenticationResultCurrentUser.fromWire(raw, mode: mode);
   }
 
-  Field<NativeAuthenticationResultCurrentUser, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<NativeAuthenticationResultCurrentUser, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<NativeAuthenticationResultCurrentUser, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1612,14 +1672,51 @@ final class _NativeAuthenticationResultInvalidCredentialsErrorDescriptor
         > {
   const _NativeAuthenticationResultInvalidCredentialsErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      NativeAuthenticationResultInvalidCredentialsError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      NativeAuthenticationResultInvalidCredentialsError,
+      Object?
+    >(
+      'invalidCredentialsError',
+      (entity) => entity.invalidCredentialsError,
+      (entity, value) => entity.copyWith(
+        invalidCredentialsError: value as InvalidCredentialsError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    NativeAuthenticationResultInvalidCredentialsError
+        .invalidCredentialsErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    NativeAuthenticationResultInvalidCredentialsError
+        .invalidCredentialsErrorPointer,
+  ];
+
   String get typeName {
     return 'NativeAuthenticationResultInvalidCredentialsError';
   }
 
-  List<Field<NativeAuthenticationResultInvalidCredentialsError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      NativeAuthenticationResultInvalidCredentialsError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<NativeAuthenticationResultInvalidCredentialsError, Object?>(
+      ZorphyDescriptorField<
+        NativeAuthenticationResultInvalidCredentialsError,
+        Object?
+      >(
         'invalidCredentialsError',
         (entity) => entity.invalidCredentialsError,
         (entity, value) => entity.copyWith(
@@ -1646,13 +1743,30 @@ final class _NativeAuthenticationResultInvalidCredentialsErrorDescriptor
     );
   }
 
-  Field<NativeAuthenticationResultInvalidCredentialsError, Object?>?
+  ZorphyDescriptorField<
+    NativeAuthenticationResultInvalidCredentialsError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    NativeAuthenticationResultInvalidCredentialsError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1666,14 +1780,51 @@ final class _NativeAuthenticationResultNativeAuthStrategyErrorDescriptor
         > {
   const _NativeAuthenticationResultNativeAuthStrategyErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      NativeAuthenticationResultNativeAuthStrategyError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      NativeAuthenticationResultNativeAuthStrategyError,
+      Object?
+    >(
+      'nativeAuthStrategyError',
+      (entity) => entity.nativeAuthStrategyError,
+      (entity, value) => entity.copyWith(
+        nativeAuthStrategyError: value as NativeAuthStrategyError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    NativeAuthenticationResultNativeAuthStrategyError
+        .nativeAuthStrategyErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    NativeAuthenticationResultNativeAuthStrategyError
+        .nativeAuthStrategyErrorPointer,
+  ];
+
   String get typeName {
     return 'NativeAuthenticationResultNativeAuthStrategyError';
   }
 
-  List<Field<NativeAuthenticationResultNativeAuthStrategyError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      NativeAuthenticationResultNativeAuthStrategyError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<NativeAuthenticationResultNativeAuthStrategyError, Object?>(
+      ZorphyDescriptorField<
+        NativeAuthenticationResultNativeAuthStrategyError,
+        Object?
+      >(
         'nativeAuthStrategyError',
         (entity) => entity.nativeAuthStrategyError,
         (entity, value) => entity.copyWith(
@@ -1700,13 +1851,30 @@ final class _NativeAuthenticationResultNativeAuthStrategyErrorDescriptor
     );
   }
 
-  Field<NativeAuthenticationResultNativeAuthStrategyError, Object?>?
+  ZorphyDescriptorField<
+    NativeAuthenticationResultNativeAuthStrategyError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    NativeAuthenticationResultNativeAuthStrategyError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1718,13 +1886,39 @@ final class _NativeAuthenticationResultNotVerifiedErrorDescriptor
         ZorphyValueDescriptor<NativeAuthenticationResultNotVerifiedError> {
   const _NativeAuthenticationResultNotVerifiedErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<NativeAuthenticationResultNotVerifiedError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<NativeAuthenticationResultNotVerifiedError, Object?>(
+      'notVerifiedError',
+      (entity) => entity.notVerifiedError,
+      (entity, value) =>
+          entity.copyWith(notVerifiedError: value as NotVerifiedError),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    NativeAuthenticationResultNotVerifiedError.notVerifiedErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    NativeAuthenticationResultNotVerifiedError.notVerifiedErrorPointer,
+  ];
+
   String get typeName {
     return 'NativeAuthenticationResultNotVerifiedError';
   }
 
-  List<Field<NativeAuthenticationResultNotVerifiedError, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<NativeAuthenticationResultNotVerifiedError, Object?>
+  >
+  get fields {
     return [
-      Field<NativeAuthenticationResultNotVerifiedError, Object?>(
+      ZorphyDescriptorField<
+        NativeAuthenticationResultNotVerifiedError,
+        Object?
+      >(
         'notVerifiedError',
         (entity) => entity.notVerifiedError,
         (entity, value) =>
@@ -1746,14 +1940,82 @@ final class _NativeAuthenticationResultNotVerifiedErrorDescriptor
     return NativeAuthenticationResultNotVerifiedError.fromWire(raw, mode: mode);
   }
 
-  Field<NativeAuthenticationResultNotVerifiedError, Object?>? fieldByPath(
+  ZorphyDescriptorField<NativeAuthenticationResultNotVerifiedError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    NativeAuthenticationResultNotVerifiedError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [NativeAuthenticationResult] (arrrrny/zorphy#1167).
+final class _NativeAuthenticationResultDescriptor
+    implements ZorphyValueDescriptor<NativeAuthenticationResult> {
+  const _NativeAuthenticationResultDescriptor._();
+
+  static final List<ZorphyDescriptorField<NativeAuthenticationResult, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'NativeAuthenticationResult';
+  }
+
+  List<ZorphyDescriptorField<NativeAuthenticationResult, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(NativeAuthenticationResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<NativeAuthenticationResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return NativeAuthenticationResult.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<NativeAuthenticationResult, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<NativeAuthenticationResult, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1937,45 +2199,71 @@ extension NativeAuthenticationResultNotVerifiedErrorMorphing
 final class NativeAuthenticationResultWireCodecs {
   NativeAuthenticationResultWireCodecs._();
 
-  static final ZorphyWireCodecTable<NativeAuthenticationResult> table =
-      ZorphyWireCodecTable<NativeAuthenticationResult>(
-        <ZorphyWireCodecEntry<NativeAuthenticationResult>>[
-          ZorphyWireCodecEntry<NativeAuthenticationResult>(
-            typeName: 'native_authentication_result_current_user',
-            matches: (Object? value) =>
-                value is NativeAuthenticationResultCurrentUser,
-            encode: (NativeAuthenticationResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                NativeAuthenticationResultCurrentUser.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<NativeAuthenticationResult>(
-            typeName: 'native_authentication_result_invalid_credentials_error',
-            matches: (Object? value) =>
-                value is NativeAuthenticationResultInvalidCredentialsError,
-            encode: (NativeAuthenticationResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                NativeAuthenticationResultInvalidCredentialsError.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<NativeAuthenticationResult>(
-            typeName: 'native_authentication_result_native_auth_strategy_error',
-            matches: (Object? value) =>
-                value is NativeAuthenticationResultNativeAuthStrategyError,
-            encode: (NativeAuthenticationResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                NativeAuthenticationResultNativeAuthStrategyError.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<NativeAuthenticationResult>(
-            typeName: 'native_authentication_result_not_verified_error',
-            matches: (Object? value) =>
-                value is NativeAuthenticationResultNotVerifiedError,
-            encode: (NativeAuthenticationResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                NativeAuthenticationResultNotVerifiedError.fromWire(wire)
-                    .valueOrNull,
-          ),
-        ],
-      );
+  static final ZorphyWireCodecTable<NativeAuthenticationResult>
+  table = ZorphyWireCodecTable<NativeAuthenticationResult>(<
+    ZorphyWireCodecEntry<NativeAuthenticationResult>
+  >[
+    ZorphyWireCodecEntry<NativeAuthenticationResult>(
+      typeName: 'native_authentication_result_current_user',
+      matches: (Object? value) =>
+          value is NativeAuthenticationResultCurrentUser,
+      encode: (NativeAuthenticationResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          NativeAuthenticationResultCurrentUser.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              NativeAuthenticationResultCurrentUser.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<NativeAuthenticationResult>(
+      typeName: 'native_authentication_result_invalid_credentials_error',
+      matches: (Object? value) =>
+          value is NativeAuthenticationResultInvalidCredentialsError,
+      encode: (NativeAuthenticationResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          NativeAuthenticationResultInvalidCredentialsError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              NativeAuthenticationResultInvalidCredentialsError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<NativeAuthenticationResult>(
+      typeName: 'native_authentication_result_native_auth_strategy_error',
+      matches: (Object? value) =>
+          value is NativeAuthenticationResultNativeAuthStrategyError,
+      encode: (NativeAuthenticationResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          NativeAuthenticationResultNativeAuthStrategyError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              NativeAuthenticationResultNativeAuthStrategyError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<NativeAuthenticationResult>(
+      typeName: 'native_authentication_result_not_verified_error',
+      matches: (Object? value) =>
+          value is NativeAuthenticationResultNotVerifiedError,
+      encode: (NativeAuthenticationResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          NativeAuthenticationResultNotVerifiedError.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              NativeAuthenticationResultNotVerifiedError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+  ]);
 }

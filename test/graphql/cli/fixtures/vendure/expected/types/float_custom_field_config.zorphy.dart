@@ -590,6 +590,34 @@ class FloatCustomFieldConfigMockData {
   }
 }
 
+class FloatCustomFieldConfigWireFixtures {
+  FloatCustomFieldConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return FloatCustomFieldConfigMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['description'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['internal'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['label'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('list'));
+    maps.add(Map<String, Object?>.of(base)..['list'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['max'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..['min'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['nullable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['readonly'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['step'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..['type'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -1092,70 +1120,166 @@ final class _FloatCustomFieldConfigDescriptor
     implements ZorphyValueDescriptor<FloatCustomFieldConfig> {
   const _FloatCustomFieldConfigDescriptor._();
 
+  static final List<ZorphyDescriptorField<FloatCustomFieldConfig, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) =>
+          entity.copyWith(description: value as List<LocalizedString>?),
+    )),
+    (ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
+      'internal',
+      (entity) => entity.internal,
+      (entity, value) => entity.copyWith(internal: value as bool?),
+    )),
+    (ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
+      'label',
+      (entity) => entity.label,
+      (entity, value) =>
+          entity.copyWith(label: value as List<LocalizedString>?),
+    )),
+    (ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
+      'list\$',
+      (entity) => entity.list$,
+      (entity, value) => entity.copyWith(list$: value as bool),
+    )),
+    (ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
+      'max',
+      (entity) => entity.max,
+      (entity, value) => entity.copyWith(max: value as double?),
+    )),
+    (ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
+      'min',
+      (entity) => entity.min,
+      (entity, value) => entity.copyWith(min: value as double?),
+    )),
+    (ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
+      'nullable',
+      (entity) => entity.nullable,
+      (entity, value) => entity.copyWith(nullable: value as bool?),
+    )),
+    (ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
+      'readonly',
+      (entity) => entity.readonly,
+      (entity, value) => entity.copyWith(readonly: value as bool?),
+    )),
+    (ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
+      'step',
+      (entity) => entity.step,
+      (entity, value) => entity.copyWith(step: value as double?),
+    )),
+    (ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as String),
+    )),
+    (ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
+      'ui',
+      (entity) => entity.ui,
+      (entity, value) => entity.copyWith(ui: value),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    FloatCustomFieldConfig.descriptionPointer,
+    FloatCustomFieldConfig.internalPointer,
+    FloatCustomFieldConfig.labelPointer,
+    FloatCustomFieldConfig.list$Pointer,
+    FloatCustomFieldConfig.maxPointer,
+    FloatCustomFieldConfig.minPointer,
+    FloatCustomFieldConfig.namePointer,
+    FloatCustomFieldConfig.nullablePointer,
+    FloatCustomFieldConfig.readonlyPointer,
+    FloatCustomFieldConfig.stepPointer,
+    FloatCustomFieldConfig.typePointer,
+    FloatCustomFieldConfig.uiPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    FloatCustomFieldConfig.descriptionPointer,
+    FloatCustomFieldConfig.internalPointer,
+    FloatCustomFieldConfig.labelPointer,
+    '/list',
+    FloatCustomFieldConfig.maxPointer,
+    FloatCustomFieldConfig.minPointer,
+    FloatCustomFieldConfig.namePointer,
+    FloatCustomFieldConfig.nullablePointer,
+    FloatCustomFieldConfig.readonlyPointer,
+    FloatCustomFieldConfig.stepPointer,
+    FloatCustomFieldConfig.typePointer,
+    FloatCustomFieldConfig.uiPointer,
+  ];
+
   String get typeName {
     return 'FloatCustomFieldConfig';
   }
 
-  List<Field<FloatCustomFieldConfig, Object?>> get fields {
+  List<ZorphyDescriptorField<FloatCustomFieldConfig, Object?>> get fields {
     return [
-      Field<FloatCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) =>
             entity.copyWith(description: value as List<LocalizedString>?),
       ),
-      Field<FloatCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
         'internal',
         (entity) => entity.internal,
         (entity, value) => entity.copyWith(internal: value as bool?),
       ),
-      Field<FloatCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
         'label',
         (entity) => entity.label,
         (entity, value) =>
             entity.copyWith(label: value as List<LocalizedString>?),
       ),
-      Field<FloatCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
         'list\$',
         (entity) => entity.list$,
         (entity, value) => entity.copyWith(list$: value as bool),
       ),
-      Field<FloatCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
         'max',
         (entity) => entity.max,
         (entity, value) => entity.copyWith(max: value as double?),
       ),
-      Field<FloatCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
         'min',
         (entity) => entity.min,
         (entity, value) => entity.copyWith(min: value as double?),
       ),
-      Field<FloatCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<FloatCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
         'nullable',
         (entity) => entity.nullable,
         (entity, value) => entity.copyWith(nullable: value as bool?),
       ),
-      Field<FloatCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
         'readonly',
         (entity) => entity.readonly,
         (entity, value) => entity.copyWith(readonly: value as bool?),
       ),
-      Field<FloatCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
         'step',
         (entity) => entity.step,
         (entity, value) => entity.copyWith(step: value as double?),
       ),
-      Field<FloatCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as String),
       ),
-      Field<FloatCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<FloatCustomFieldConfig, Object?>(
         'ui',
         (entity) => entity.ui,
         (entity, value) => entity.copyWith(ui: value),
@@ -1174,12 +1298,25 @@ final class _FloatCustomFieldConfigDescriptor
     return FloatCustomFieldConfig.fromWire(raw, mode: mode);
   }
 
-  Field<FloatCustomFieldConfig, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<FloatCustomFieldConfig, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<FloatCustomFieldConfig, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

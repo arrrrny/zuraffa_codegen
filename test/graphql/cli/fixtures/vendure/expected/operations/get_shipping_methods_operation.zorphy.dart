@@ -268,6 +268,24 @@ class GetShippingMethodsDataMockData {
   }
 }
 
+class GetShippingMethodsDataWireFixtures {
+  GetShippingMethodsDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetShippingMethodsDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('eligibleShippingMethods'));
+    maps.add(
+      Map<String, Object?>.of(base)..['eligibleShippingMethods'] = 'not-a-list',
+    );
+    return maps;
+  }
+}
+
 final class GetShippingMethodsDataEligibleShippingMethods
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetShippingMethodsDataEligibleShippingMethods.fromTrusted({
@@ -637,6 +655,34 @@ class GetShippingMethodsDataEligibleShippingMethodsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetShippingMethodsDataEligibleShippingMethodsWireFixtures {
+  GetShippingMethodsDataEligibleShippingMethodsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetShippingMethodsDataEligibleShippingMethodsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('price'));
+    maps.add(Map<String, Object?>.of(base)..['price'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('priceWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['priceWithTax'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    return maps;
   }
 }
 
@@ -1101,13 +1147,33 @@ final class _GetShippingMethodsDataDescriptor
     implements ZorphyValueDescriptor<GetShippingMethodsData> {
   const _GetShippingMethodsDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetShippingMethodsData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetShippingMethodsData, Object?>(
+      'eligibleShippingMethods',
+      (entity) => entity.eligibleShippingMethods,
+      (entity, value) => entity.copyWith(
+        eligibleShippingMethods:
+            value as List<GetShippingMethodsDataEligibleShippingMethods>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetShippingMethodsData.eligibleShippingMethodsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetShippingMethodsData.eligibleShippingMethodsPointer,
+  ];
+
   String get typeName {
     return 'GetShippingMethodsData';
   }
 
-  List<Field<GetShippingMethodsData, Object?>> get fields {
+  List<ZorphyDescriptorField<GetShippingMethodsData, Object?>> get fields {
     return [
-      Field<GetShippingMethodsData, Object?>(
+      ZorphyDescriptorField<GetShippingMethodsData, Object?>(
         'eligibleShippingMethods',
         (entity) => entity.eligibleShippingMethods,
         (entity, value) => entity.copyWith(
@@ -1129,12 +1195,25 @@ final class _GetShippingMethodsDataDescriptor
     return GetShippingMethodsData.fromWire(raw, mode: mode);
   }
 
-  Field<GetShippingMethodsData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetShippingMethodsData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetShippingMethodsData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1146,44 +1225,155 @@ final class _GetShippingMethodsDataEligibleShippingMethodsDescriptor
         ZorphyValueDescriptor<GetShippingMethodsDataEligibleShippingMethods> {
   const _GetShippingMethodsDataEligibleShippingMethodsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetShippingMethodsDataEligibleShippingMethods,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetShippingMethodsDataEligibleShippingMethods,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetShippingMethodsDataEligibleShippingMethods,
+      Object?
+    >(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetShippingMethodsDataEligibleShippingMethods,
+      Object?
+    >(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) => entity.copyWith(priceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetShippingMethodsDataEligibleShippingMethods,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetShippingMethodsDataEligibleShippingMethods,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetShippingMethodsDataEligibleShippingMethods,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetShippingMethodsDataEligibleShippingMethods,
+      Object?
+    >(
+      'metadata',
+      (entity) => entity.metadata,
+      (entity, value) => entity.copyWith(metadata: value),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetShippingMethodsDataEligibleShippingMethods.idPointer,
+    GetShippingMethodsDataEligibleShippingMethods.pricePointer,
+    GetShippingMethodsDataEligibleShippingMethods.priceWithTaxPointer,
+    GetShippingMethodsDataEligibleShippingMethods.codePointer,
+    GetShippingMethodsDataEligibleShippingMethods.namePointer,
+    GetShippingMethodsDataEligibleShippingMethods.descriptionPointer,
+    GetShippingMethodsDataEligibleShippingMethods.metadataPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetShippingMethodsDataEligibleShippingMethods.idPointer,
+    GetShippingMethodsDataEligibleShippingMethods.pricePointer,
+    GetShippingMethodsDataEligibleShippingMethods.priceWithTaxPointer,
+    GetShippingMethodsDataEligibleShippingMethods.codePointer,
+    GetShippingMethodsDataEligibleShippingMethods.namePointer,
+    GetShippingMethodsDataEligibleShippingMethods.descriptionPointer,
+    GetShippingMethodsDataEligibleShippingMethods.metadataPointer,
+  ];
+
   String get typeName {
     return 'GetShippingMethodsDataEligibleShippingMethods';
   }
 
-  List<Field<GetShippingMethodsDataEligibleShippingMethods, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetShippingMethodsDataEligibleShippingMethods,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetShippingMethodsDataEligibleShippingMethods, Object?>(
+      ZorphyDescriptorField<
+        GetShippingMethodsDataEligibleShippingMethods,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetShippingMethodsDataEligibleShippingMethods, Object?>(
+      ZorphyDescriptorField<
+        GetShippingMethodsDataEligibleShippingMethods,
+        Object?
+      >(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as double),
       ),
-      Field<GetShippingMethodsDataEligibleShippingMethods, Object?>(
+      ZorphyDescriptorField<
+        GetShippingMethodsDataEligibleShippingMethods,
+        Object?
+      >(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) => entity.copyWith(priceWithTax: value as double),
       ),
-      Field<GetShippingMethodsDataEligibleShippingMethods, Object?>(
+      ZorphyDescriptorField<
+        GetShippingMethodsDataEligibleShippingMethods,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetShippingMethodsDataEligibleShippingMethods, Object?>(
+      ZorphyDescriptorField<
+        GetShippingMethodsDataEligibleShippingMethods,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetShippingMethodsDataEligibleShippingMethods, Object?>(
+      ZorphyDescriptorField<
+        GetShippingMethodsDataEligibleShippingMethods,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<GetShippingMethodsDataEligibleShippingMethods, Object?>(
+      ZorphyDescriptorField<
+        GetShippingMethodsDataEligibleShippingMethods,
+        Object?
+      >(
         'metadata',
         (entity) => entity.metadata,
         (entity, value) => entity.copyWith(metadata: value),
@@ -1207,14 +1397,27 @@ final class _GetShippingMethodsDataEligibleShippingMethodsDescriptor
     );
   }
 
-  Field<GetShippingMethodsDataEligibleShippingMethods, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetShippingMethodsDataEligibleShippingMethods, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetShippingMethodsDataEligibleShippingMethods,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

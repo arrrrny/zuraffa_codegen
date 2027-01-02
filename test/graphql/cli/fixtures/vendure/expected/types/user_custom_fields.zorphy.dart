@@ -496,6 +496,30 @@ class UserCustomFieldsMockData {
   }
 }
 
+class UserCustomFieldsWireFixtures {
+  UserCustomFieldsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UserCustomFieldsMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['city'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['deviceToken'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['email'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['fullName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['neighborhood'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['os'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['osVersion'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['phoneBrand'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['phoneModel'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['town'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -831,58 +855,138 @@ final class _UserCustomFieldsDescriptor
     implements ZorphyValueDescriptor<UserCustomFields> {
   const _UserCustomFieldsDescriptor._();
 
+  static final List<ZorphyDescriptorField<UserCustomFields, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UserCustomFields, Object?>(
+      'city',
+      (entity) => entity.city,
+      (entity, value) => entity.copyWith(city: value as String?),
+    )),
+    (ZorphyDescriptorField<UserCustomFields, Object?>(
+      'deviceToken',
+      (entity) => entity.deviceToken,
+      (entity, value) => entity.copyWith(deviceToken: value as String?),
+    )),
+    (ZorphyDescriptorField<UserCustomFields, Object?>(
+      'email',
+      (entity) => entity.email,
+      (entity, value) => entity.copyWith(email: value as String?),
+    )),
+    (ZorphyDescriptorField<UserCustomFields, Object?>(
+      'fullName',
+      (entity) => entity.fullName,
+      (entity, value) => entity.copyWith(fullName: value as String?),
+    )),
+    (ZorphyDescriptorField<UserCustomFields, Object?>(
+      'neighborhood',
+      (entity) => entity.neighborhood,
+      (entity, value) => entity.copyWith(neighborhood: value as String?),
+    )),
+    (ZorphyDescriptorField<UserCustomFields, Object?>(
+      'os',
+      (entity) => entity.os,
+      (entity, value) => entity.copyWith(os: value as String?),
+    )),
+    (ZorphyDescriptorField<UserCustomFields, Object?>(
+      'osVersion',
+      (entity) => entity.osVersion,
+      (entity, value) => entity.copyWith(osVersion: value as String?),
+    )),
+    (ZorphyDescriptorField<UserCustomFields, Object?>(
+      'phoneBrand',
+      (entity) => entity.phoneBrand,
+      (entity, value) => entity.copyWith(phoneBrand: value as String?),
+    )),
+    (ZorphyDescriptorField<UserCustomFields, Object?>(
+      'phoneModel',
+      (entity) => entity.phoneModel,
+      (entity, value) => entity.copyWith(phoneModel: value as String?),
+    )),
+    (ZorphyDescriptorField<UserCustomFields, Object?>(
+      'town',
+      (entity) => entity.town,
+      (entity, value) => entity.copyWith(town: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UserCustomFields.cityPointer,
+    UserCustomFields.deviceTokenPointer,
+    UserCustomFields.emailPointer,
+    UserCustomFields.fullNamePointer,
+    UserCustomFields.neighborhoodPointer,
+    UserCustomFields.osPointer,
+    UserCustomFields.osVersionPointer,
+    UserCustomFields.phoneBrandPointer,
+    UserCustomFields.phoneModelPointer,
+    UserCustomFields.townPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UserCustomFields.cityPointer,
+    UserCustomFields.deviceTokenPointer,
+    UserCustomFields.emailPointer,
+    UserCustomFields.fullNamePointer,
+    UserCustomFields.neighborhoodPointer,
+    UserCustomFields.osPointer,
+    UserCustomFields.osVersionPointer,
+    UserCustomFields.phoneBrandPointer,
+    UserCustomFields.phoneModelPointer,
+    UserCustomFields.townPointer,
+  ];
+
   String get typeName {
     return 'UserCustomFields';
   }
 
-  List<Field<UserCustomFields, Object?>> get fields {
+  List<ZorphyDescriptorField<UserCustomFields, Object?>> get fields {
     return [
-      Field<UserCustomFields, Object?>(
+      ZorphyDescriptorField<UserCustomFields, Object?>(
         'city',
         (entity) => entity.city,
         (entity, value) => entity.copyWith(city: value as String?),
       ),
-      Field<UserCustomFields, Object?>(
+      ZorphyDescriptorField<UserCustomFields, Object?>(
         'deviceToken',
         (entity) => entity.deviceToken,
         (entity, value) => entity.copyWith(deviceToken: value as String?),
       ),
-      Field<UserCustomFields, Object?>(
+      ZorphyDescriptorField<UserCustomFields, Object?>(
         'email',
         (entity) => entity.email,
         (entity, value) => entity.copyWith(email: value as String?),
       ),
-      Field<UserCustomFields, Object?>(
+      ZorphyDescriptorField<UserCustomFields, Object?>(
         'fullName',
         (entity) => entity.fullName,
         (entity, value) => entity.copyWith(fullName: value as String?),
       ),
-      Field<UserCustomFields, Object?>(
+      ZorphyDescriptorField<UserCustomFields, Object?>(
         'neighborhood',
         (entity) => entity.neighborhood,
         (entity, value) => entity.copyWith(neighborhood: value as String?),
       ),
-      Field<UserCustomFields, Object?>(
+      ZorphyDescriptorField<UserCustomFields, Object?>(
         'os',
         (entity) => entity.os,
         (entity, value) => entity.copyWith(os: value as String?),
       ),
-      Field<UserCustomFields, Object?>(
+      ZorphyDescriptorField<UserCustomFields, Object?>(
         'osVersion',
         (entity) => entity.osVersion,
         (entity, value) => entity.copyWith(osVersion: value as String?),
       ),
-      Field<UserCustomFields, Object?>(
+      ZorphyDescriptorField<UserCustomFields, Object?>(
         'phoneBrand',
         (entity) => entity.phoneBrand,
         (entity, value) => entity.copyWith(phoneBrand: value as String?),
       ),
-      Field<UserCustomFields, Object?>(
+      ZorphyDescriptorField<UserCustomFields, Object?>(
         'phoneModel',
         (entity) => entity.phoneModel,
         (entity, value) => entity.copyWith(phoneModel: value as String?),
       ),
-      Field<UserCustomFields, Object?>(
+      ZorphyDescriptorField<UserCustomFields, Object?>(
         'town',
         (entity) => entity.town,
         (entity, value) => entity.copyWith(town: value as String?),
@@ -901,12 +1005,26 @@ final class _UserCustomFieldsDescriptor
     return UserCustomFields.fromWire(raw, mode: mode);
   }
 
-  Field<UserCustomFields, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UserCustomFields, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UserCustomFields, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

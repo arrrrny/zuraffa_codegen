@@ -1,3 +1,21 @@
+## [8.0.0-dev.80] - 2027-01-02
+
+### Changed
+
+- Upgraded to `zorphy`/`zorphy_annotation ^5.0.1` (`ZorphyDescriptorField`, `grouped_part_threshold: 0`, regenerated all `*.zorphy.dart` parts and golden fixtures), `zuraffa_core ^8.0.0-dev.80`, `zuraffa_ci ^1.5.16`, `zuraffa_mutation_gate ^0.20.7`, `zuraffa_mutation_test ^2.0.13`, and `zuraffa_graphql ^8.0.0-dev.76` (#2682, #2696, #2607, #2738).
+
+### Added
+
+- Conditional web/native platform barrel split for `zuraffa_core >= 8.0.0-dev.77` (`lib/zuraffa.dart` → `io.dart` / `zuraffa_web.dart`, #2760 / zuraffa#2757), plus sync coordinator regression tests (#909).
+
+### Fixed
+
+- Split `zuraffa_package_smoke_emitter.dart` below 600 LOC (#2761).
+- Removed redundant `dynamic?` guard in `browser_rpc_plugin.dart` (#2762).
+- Braced single-statement `if` in `persistence_adapter_reconcile_emitters.dart` (#2668).
+- Emitted `@ZorphyField(wireName: ...)` without double-nullable in GraphQL custom fields (#2194).
+- Avoided `FakeAsync` `dart:io` deadlocks in emitted `ZfaAppLifecycleBridge` widget tests by using synchronous temp-dir ops and `tester.runAsync(() => bootstrap.dispose())` inside `try`/`finally` (zuraffa#2761).
+
 ## [8.0.0-dev.75] - 2027-01-01
 
 ### Fixed

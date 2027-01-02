@@ -158,7 +158,7 @@ final class ZfaDiagnostic
       );
     }
     final map = <String, Object?>{};
-    map['code'] = this.code.name;
+    map['code'] = EnumName(this.code).name;
     map['nodePath'] = this.nodePath;
     map['message'] = this.message;
     return map;
@@ -247,6 +247,25 @@ class ZfaDiagnosticMockData {
 
   static List<ZfaDiagnostic> list({int count = 10}) {
     return List<ZfaDiagnostic>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class ZfaDiagnosticWireFixtures {
+  ZfaDiagnosticWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ZfaDiagnosticMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..remove('nodePath'));
+    maps.add(Map<String, Object?>.of(base)..['nodePath'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    return maps;
   }
 }
 
@@ -376,23 +395,54 @@ final class _ZfaDiagnosticDescriptor
     implements ZorphyValueDescriptor<ZfaDiagnostic> {
   const _ZfaDiagnosticDescriptor._();
 
+  static final List<ZorphyDescriptorField<ZfaDiagnostic, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ZfaDiagnostic, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as ZfaDiagnosticCode),
+    )),
+    (ZorphyDescriptorField<ZfaDiagnostic, Object?>(
+      'nodePath',
+      (entity) => entity.nodePath,
+      (entity, value) => entity.copyWith(nodePath: value as String),
+    )),
+    (ZorphyDescriptorField<ZfaDiagnostic, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ZfaDiagnostic.codePointer,
+    ZfaDiagnostic.nodePathPointer,
+    ZfaDiagnostic.messagePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ZfaDiagnostic.codePointer,
+    ZfaDiagnostic.nodePathPointer,
+    ZfaDiagnostic.messagePointer,
+  ];
+
   String get typeName {
     return 'ZfaDiagnostic';
   }
 
-  List<Field<ZfaDiagnostic, Object?>> get fields {
+  List<ZorphyDescriptorField<ZfaDiagnostic, Object?>> get fields {
     return [
-      Field<ZfaDiagnostic, Object?>(
+      ZorphyDescriptorField<ZfaDiagnostic, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as ZfaDiagnosticCode),
       ),
-      Field<ZfaDiagnostic, Object?>(
+      ZorphyDescriptorField<ZfaDiagnostic, Object?>(
         'nodePath',
         (entity) => entity.nodePath,
         (entity, value) => entity.copyWith(nodePath: value as String),
       ),
-      Field<ZfaDiagnostic, Object?>(
+      ZorphyDescriptorField<ZfaDiagnostic, Object?>(
         'message',
         (entity) => entity.message,
         (entity, value) => entity.copyWith(message: value as String),
@@ -411,12 +461,26 @@ final class _ZfaDiagnosticDescriptor
     return ZfaDiagnostic.fromWire(raw, mode: mode);
   }
 
-  Field<ZfaDiagnostic, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ZfaDiagnostic, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ZfaDiagnostic, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

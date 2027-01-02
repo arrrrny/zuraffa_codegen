@@ -100,11 +100,13 @@ final class IneligibleShippingMethodError
       }
     }
     final Object? raw_errorCode = rawMap['errorCode'];
-    final ErrorCode? _errorCode = ZorphyPatchWire.enumByName<ErrorCode>(
+    final ErrorCode? _errorCode = _boundaryEnumFromWire<ErrorCode>(
       ErrorCode.values,
       raw_errorCode,
+      (v) => ErrorCode.fromWire(v),
       errorCodePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
@@ -133,7 +135,7 @@ final class IneligibleShippingMethodError
       );
     }
     final map = <String, Object?>{};
-    map['errorCode'] = this.errorCode.name;
+    map['errorCode'] = this.errorCode.toWire();
     map['message'] = this.message;
     return map;
   }
@@ -222,6 +224,23 @@ class IneligibleShippingMethodErrorMockData {
   }
 }
 
+class IneligibleShippingMethodErrorWireFixtures {
+  IneligibleShippingMethodErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return IneligibleShippingMethodErrorMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('errorCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -243,6 +262,42 @@ T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [IneligibleShippingMethodError] — one per writable field.
@@ -332,18 +387,45 @@ final class _IneligibleShippingMethodErrorDescriptor
     implements ZorphyValueDescriptor<IneligibleShippingMethodError> {
   const _IneligibleShippingMethodErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<IneligibleShippingMethodError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<IneligibleShippingMethodError, Object?>(
+      'errorCode',
+      (entity) => entity.errorCode,
+      (entity, value) => entity.copyWith(errorCode: value as ErrorCode),
+    )),
+    (ZorphyDescriptorField<IneligibleShippingMethodError, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    IneligibleShippingMethodError.errorCodePointer,
+    IneligibleShippingMethodError.messagePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    IneligibleShippingMethodError.errorCodePointer,
+    IneligibleShippingMethodError.messagePointer,
+  ];
+
   String get typeName {
     return 'IneligibleShippingMethodError';
   }
 
-  List<Field<IneligibleShippingMethodError, Object?>> get fields {
+  List<ZorphyDescriptorField<IneligibleShippingMethodError, Object?>>
+  get fields {
     return [
-      Field<IneligibleShippingMethodError, Object?>(
+      ZorphyDescriptorField<IneligibleShippingMethodError, Object?>(
         'errorCode',
         (entity) => entity.errorCode,
         (entity, value) => entity.copyWith(errorCode: value as ErrorCode),
       ),
-      Field<IneligibleShippingMethodError, Object?>(
+      ZorphyDescriptorField<IneligibleShippingMethodError, Object?>(
         'message',
         (entity) => entity.message,
         (entity, value) => entity.copyWith(message: value as String),
@@ -362,14 +444,25 @@ final class _IneligibleShippingMethodErrorDescriptor
     return IneligibleShippingMethodError.fromWire(raw, mode: mode);
   }
 
-  Field<IneligibleShippingMethodError, Object?>? fieldByPath(
+  ZorphyDescriptorField<IneligibleShippingMethodError, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<IneligibleShippingMethodError, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

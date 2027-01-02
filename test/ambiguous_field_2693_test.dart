@@ -47,11 +47,11 @@ environment:
 dependencies:
   zuraffa_codegen:
     path: $root
-  zuraffa_core: 8.0.0-dev.74
-  zorphy_annotation: ^3.11.8
+  zuraffa_core: 8.0.0-dev.80
+  zorphy_annotation: ^5.0.1
   code_builder: ^4.12.0
 dependency_overrides:
-  zuraffa_core: 8.0.0-dev.74
+  zuraffa_core: 8.0.0-dev.80
 ''');
       Directory('${pkg.path}/bin').createSync();
       File('${pkg.path}/bin/bin.dart').writeAsStringSync('''

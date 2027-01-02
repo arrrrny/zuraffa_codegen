@@ -1270,8 +1270,6 @@ final class ChannelConfigPatch implements ZorphyPatch<ChannelConfig> {
           : this.metadata.valueOrNull,
       urlTemplates: this.urlTemplates.isUnchanged
           ? target.urlTemplates
-          : this.urlTemplates.isDelta
-          ? this.urlTemplates.deltaOrNull!.apply(target.urlTemplates)
           : this.urlTemplates.valueOrNull,
       slug: this.slug.isUnchanged ? target.slug : this.slug.valueOrNull,
       countryCode: this.countryCode.isUnchanged
@@ -1279,8 +1277,6 @@ final class ChannelConfigPatch implements ZorphyPatch<ChannelConfig> {
           : this.countryCode.valueOrNull,
       channels: this.channels.isUnchanged
           ? target.channels
-          : this.channels.isDelta
-          ? this.channels.deltaOrNull!.apply(target.channels)
           : this.channels.valueOrNull,
     );
   }
@@ -1321,38 +1317,12 @@ final class ChannelConfigPatch implements ZorphyPatch<ChannelConfig> {
       metadata: next.metadata.isUnchanged ? this.metadata : next.metadata,
       urlTemplates: next.urlTemplates.isUnchanged
           ? this.urlTemplates
-          : next.urlTemplates.isSet
-          ? next.urlTemplates
-          : this.urlTemplates.isUnchanged
-          ? next.urlTemplates
-          : this.urlTemplates.isDelta
-          ? PatchValue.delta(
-              this.urlTemplates.deltaOrNull!.compose(
-                next.urlTemplates.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.urlTemplates.deltaOrNull!.apply(
-                this.urlTemplates.valueOrNull!,
-              ),
-            ),
+          : next.urlTemplates,
       slug: next.slug.isUnchanged ? this.slug : next.slug,
       countryCode: next.countryCode.isUnchanged
           ? this.countryCode
           : next.countryCode,
-      channels: next.channels.isUnchanged
-          ? this.channels
-          : next.channels.isSet
-          ? next.channels
-          : this.channels.isUnchanged
-          ? next.channels
-          : this.channels.isDelta
-          ? PatchValue.delta(
-              this.channels.deltaOrNull!.compose(next.channels.deltaOrNull!),
-            )
-          : PatchValue.set(
-              next.channels.deltaOrNull!.apply(this.channels.valueOrNull!),
-            ),
+      channels: next.channels.isUnchanged ? this.channels : next.channels,
     );
   }
 
@@ -1397,10 +1367,6 @@ final class ChannelConfigPatch implements ZorphyPatch<ChannelConfig> {
           : PatchValue.set(before.metadata),
       urlTemplates: this.urlTemplates.isUnchanged
           ? const PatchValue.unchanged()
-          : this.urlTemplates.isDelta
-          ? PatchValue.delta(
-              this.urlTemplates.deltaOrNull!.invert(before.urlTemplates),
-            )
           : PatchValue.set(before.urlTemplates),
       slug: this.slug.isUnchanged
           ? const PatchValue.unchanged()
@@ -1410,8 +1376,6 @@ final class ChannelConfigPatch implements ZorphyPatch<ChannelConfig> {
           : PatchValue.set(before.countryCode),
       channels: this.channels.isUnchanged
           ? const PatchValue.unchanged()
-          : this.channels.isDelta
-          ? PatchValue.delta(this.channels.deltaOrNull!.invert(before.channels))
           : PatchValue.set(before.channels),
     );
   }
@@ -1443,11 +1407,6 @@ final class ChannelConfigPatch implements ZorphyPatch<ChannelConfig> {
       wire['urlTemplates'] = this.urlTemplates.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.urlTemplates.isDelta)
-      wire['urlTemplates'] =
-          (this.urlTemplates.deltaOrNull! as ListPatchDelta<UrlTemplate>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.slug.isSet) wire['slug'] = this.slug.valueOrNull;
     if (this.countryCode.isSet)
       wire['countryCode'] = this.countryCode.valueOrNull;
@@ -1455,10 +1414,6 @@ final class ChannelConfigPatch implements ZorphyPatch<ChannelConfig> {
       wire['channels'] = this.channels.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.channels.isDelta)
-      wire['channels'] = (this.channels.deltaOrNull! as ListPatchDelta<Channel>)
-          .mapElements((element) => element.toWire())
-          .toWire();
     return wire;
   }
 
@@ -1517,13 +1472,7 @@ final class ChannelConfigPatch implements ZorphyPatch<ChannelConfig> {
         : const PatchValue<Object?>.unchanged();
     final patch_urlTemplates =
         !zorphyCollectionEquals(previous.urlTemplates, next.urlTemplates)
-        ? PatchValue<List<UrlTemplate>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.urlTemplates,
-              next.urlTemplates,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<UrlTemplate>>.set(next.urlTemplates)
         : const PatchValue<List<UrlTemplate>>.unchanged();
     final patch_slug = previous.slug != next.slug
         ? PatchValue<String?>.set(next.slug)
@@ -1533,13 +1482,7 @@ final class ChannelConfigPatch implements ZorphyPatch<ChannelConfig> {
         : const PatchValue<String?>.unchanged();
     final patch_channels =
         !zorphyCollectionEquals(previous.channels, next.channels)
-        ? PatchValue<List<Channel>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.channels,
-              next.channels,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<Channel>>.set(next.channels)
         : const PatchValue<List<Channel>>.unchanged();
     return ChannelConfigPatch(
       id: patch_id,
@@ -1562,8 +1505,11 @@ final class ChannelConfigPatch implements ZorphyPatch<ChannelConfig> {
   }
 
   static ZorphyBoundaryResult<ChannelConfigPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1797,70 +1743,34 @@ final class ChannelConfigPatch implements ZorphyPatch<ChannelConfig> {
         violations,
       );
       urlTemplatesValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<UrlTemplate>(
-            rawValue,
-            '$prefix/urlTemplates',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : UrlTemplate.fromWire(map).fold<UrlTemplate?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
+        final urlTemplatesDecoded = ZorphyPatchWire.listValue<UrlTemplate>(
+          rawValue,
+          '$prefix/urlTemplates',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : UrlTemplate.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<UrlTemplate?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
                     );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<UrlTemplate>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<UrlTemplate>(
-            rawValue,
-            '$prefix/urlTemplates',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : UrlTemplate.fromWire(map).fold<UrlTemplate?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<UrlTemplate>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/urlTemplates',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return urlTemplatesDecoded == null
+            ? null
+            : PatchValue<List<UrlTemplate>>.set(urlTemplatesDecoded);
       })();
     }
     PatchValue<String?>? slugValue;
@@ -1909,68 +1819,34 @@ final class ChannelConfigPatch implements ZorphyPatch<ChannelConfig> {
         violations,
       );
       channelsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<Channel>(
-            rawValue,
-            '$prefix/channels',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Channel.fromWire(map).fold<Channel?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Channel>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<Channel>(
-            rawValue,
-            '$prefix/channels',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Channel.fromWire(map).fold<Channel?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Channel>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/channels',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+        final channelsDecoded = ZorphyPatchWire.listValue<Channel>(
+          rawValue,
+          '$prefix/channels',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : Channel.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Channel?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return channelsDecoded == null
+            ? null
+            : PatchValue<List<Channel>>.set(channelsDecoded);
       })();
     }
     if (violations.isNotEmpty) {
@@ -2676,6 +2552,131 @@ final class _ChannelConfigDescriptor
         ZorphySingleKeyDigestible<ChannelConfig> {
   const _ChannelConfigDescriptor._();
 
+  static final List<ZorphyDescriptorField<ChannelConfig, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'categoryConfigId',
+      (entity) => entity.categoryConfigId,
+      (entity, value) => entity.copyWith(categoryConfigId: value as String?),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'website',
+      (entity) => entity.website,
+      (entity, value) => entity.copyWith(website: value as String),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'websiteDomain',
+      (entity) => entity.websiteDomain,
+      (entity, value) => entity.copyWith(websiteDomain: value as String),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'channelListingWebsiteId',
+      (entity) => entity.channelListingWebsiteId,
+      (entity, value) =>
+          entity.copyWith(channelListingWebsiteId: value as String?),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'displayName',
+      (entity) => entity.displayName,
+      (entity, value) => entity.copyWith(displayName: value as String?),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'priority',
+      (entity) => entity.priority,
+      (entity, value) => entity.copyWith(priority: value as int),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'isCore',
+      (entity) => entity.isCore,
+      (entity, value) => entity.copyWith(isCore: value as bool),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'isEnabled',
+      (entity) => entity.isEnabled,
+      (entity, value) => entity.copyWith(isEnabled: value as bool),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'inAppLinkDomains',
+      (entity) => entity.inAppLinkDomains,
+      (entity, value) =>
+          entity.copyWith(inAppLinkDomains: value as List<String>?),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'logoUrl',
+      (entity) => entity.logoUrl,
+      (entity, value) => entity.copyWith(logoUrl: value as String?),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'metadata',
+      (entity) => entity.metadata,
+      (entity, value) => entity.copyWith(metadata: value),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'urlTemplates',
+      (entity) => entity.urlTemplates,
+      (entity, value) =>
+          entity.copyWith(urlTemplates: value as List<UrlTemplate>),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'slug',
+      (entity) => entity.slug,
+      (entity, value) => entity.copyWith(slug: value as String?),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'countryCode',
+      (entity) => entity.countryCode,
+      (entity, value) => entity.copyWith(countryCode: value as String?),
+    )),
+    (ZorphyDescriptorField<ChannelConfig, Object?>(
+      'channels',
+      (entity) => entity.channels,
+      (entity, value) => entity.copyWith(channels: value as List<Channel>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ChannelConfig.idPointer,
+    ChannelConfig.categoryConfigIdPointer,
+    ChannelConfig.websitePointer,
+    ChannelConfig.websiteDomainPointer,
+    ChannelConfig.channelListingWebsiteIdPointer,
+    ChannelConfig.displayNamePointer,
+    ChannelConfig.priorityPointer,
+    ChannelConfig.isCorePointer,
+    ChannelConfig.isEnabledPointer,
+    ChannelConfig.inAppLinkDomainsPointer,
+    ChannelConfig.logoUrlPointer,
+    ChannelConfig.metadataPointer,
+    ChannelConfig.urlTemplatesPointer,
+    ChannelConfig.slugPointer,
+    ChannelConfig.countryCodePointer,
+    ChannelConfig.channelsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ChannelConfig.idPointer,
+    ChannelConfig.categoryConfigIdPointer,
+    ChannelConfig.websitePointer,
+    ChannelConfig.websiteDomainPointer,
+    ChannelConfig.channelListingWebsiteIdPointer,
+    ChannelConfig.displayNamePointer,
+    ChannelConfig.priorityPointer,
+    ChannelConfig.isCorePointer,
+    ChannelConfig.isEnabledPointer,
+    ChannelConfig.inAppLinkDomainsPointer,
+    ChannelConfig.logoUrlPointer,
+    ChannelConfig.metadataPointer,
+    ChannelConfig.urlTemplatesPointer,
+    ChannelConfig.slugPointer,
+    ChannelConfig.countryCodePointer,
+    ChannelConfig.channelsPointer,
+  ];
+
   String get typeName {
     return 'ChannelConfig';
   }
@@ -2689,9 +2690,9 @@ final class _ChannelConfigDescriptor
     return null;
   }
 
-  List<Field<ChannelConfig, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<ChannelConfig, Object?>> get principalKeyFields {
     return [
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -2699,7 +2700,7 @@ final class _ChannelConfigDescriptor
     ];
   }
 
-  Field<ChannelConfig, Object?> get principalKeyField {
+  ZorphyDescriptorField<ChannelConfig, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -2763,87 +2764,87 @@ final class _ChannelConfigDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<ChannelConfig, Object?>> get fields {
+  List<ZorphyDescriptorField<ChannelConfig, Object?>> get fields {
     return [
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'categoryConfigId',
         (entity) => entity.categoryConfigId,
         (entity, value) => entity.copyWith(categoryConfigId: value as String?),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'website',
         (entity) => entity.website,
         (entity, value) => entity.copyWith(website: value as String),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'websiteDomain',
         (entity) => entity.websiteDomain,
         (entity, value) => entity.copyWith(websiteDomain: value as String),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'channelListingWebsiteId',
         (entity) => entity.channelListingWebsiteId,
         (entity, value) =>
             entity.copyWith(channelListingWebsiteId: value as String?),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'displayName',
         (entity) => entity.displayName,
         (entity, value) => entity.copyWith(displayName: value as String?),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'priority',
         (entity) => entity.priority,
         (entity, value) => entity.copyWith(priority: value as int),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'isCore',
         (entity) => entity.isCore,
         (entity, value) => entity.copyWith(isCore: value as bool),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'isEnabled',
         (entity) => entity.isEnabled,
         (entity, value) => entity.copyWith(isEnabled: value as bool),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'inAppLinkDomains',
         (entity) => entity.inAppLinkDomains,
         (entity, value) =>
             entity.copyWith(inAppLinkDomains: value as List<String>?),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'logoUrl',
         (entity) => entity.logoUrl,
         (entity, value) => entity.copyWith(logoUrl: value as String?),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'metadata',
         (entity) => entity.metadata,
         (entity, value) => entity.copyWith(metadata: value),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'urlTemplates',
         (entity) => entity.urlTemplates,
         (entity, value) =>
             entity.copyWith(urlTemplates: value as List<UrlTemplate>),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'slug',
         (entity) => entity.slug,
         (entity, value) => entity.copyWith(slug: value as String?),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'countryCode',
         (entity) => entity.countryCode,
         (entity, value) => entity.copyWith(countryCode: value as String?),
       ),
-      Field<ChannelConfig, Object?>(
+      ZorphyDescriptorField<ChannelConfig, Object?>(
         'channels',
         (entity) => entity.channels,
         (entity, value) => entity.copyWith(channels: value as List<Channel>),
@@ -2905,23 +2906,17 @@ final class _ChannelConfigDescriptor
     return entity.id;
   }
 
-  Field<ChannelConfig, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<ChannelConfig, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<ChannelConfig> a,
     ZorphyPatch<ChannelConfig> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<ChannelConfig> composePatches(
@@ -2929,5 +2924,23 @@ final class _ChannelConfigDescriptor
     ZorphyPatch<ChannelConfig> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<ChannelConfig, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

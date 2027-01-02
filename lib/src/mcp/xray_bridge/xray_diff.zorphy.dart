@@ -287,6 +287,25 @@ class XrayTreeNodeMockData {
   }
 }
 
+class XrayTreeNodeWireFixtures {
+  XrayTreeNodeWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return XrayTreeNodeMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['children'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class XrayNodeChange
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -518,6 +537,26 @@ class XrayNodeChangeMockData {
 
   static List<XrayNodeChange> list({int count = 10}) {
     return List<XrayNodeChange>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class XrayNodeChangeWireFixtures {
+  XrayNodeChangeWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return XrayNodeChangeMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('before'));
+    maps.add(Map<String, Object?>.of(base)..['before'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('after'));
+    maps.add(Map<String, Object?>.of(base)..['after'] = 12345);
+    return maps;
   }
 }
 
@@ -825,6 +864,26 @@ class XrayDiffMockData {
 
   static List<XrayDiff> list({int count = 10}) {
     return List<XrayDiff>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class XrayDiffWireFixtures {
+  XrayDiffWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return XrayDiffMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('added'));
+    maps.add(Map<String, Object?>.of(base)..['added'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('removed'));
+    maps.add(Map<String, Object?>.of(base)..['removed'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('changed'));
+    maps.add(Map<String, Object?>.of(base)..['changed'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -1213,23 +1272,54 @@ final class _XrayTreeNodeDescriptor
     implements ZorphyValueDescriptor<XrayTreeNode> {
   const _XrayTreeNodeDescriptor._();
 
+  static final List<ZorphyDescriptorField<XrayTreeNode, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<XrayTreeNode, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<XrayTreeNode, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<XrayTreeNode, Object?>(
+      'children',
+      (entity) => entity.children,
+      (entity, value) => entity.copyWith(children: value as List<XrayTreeNode>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    XrayTreeNode.idPointer,
+    XrayTreeNode.namePointer,
+    XrayTreeNode.childrenPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    XrayTreeNode.idPointer,
+    XrayTreeNode.namePointer,
+    XrayTreeNode.childrenPointer,
+  ];
+
   String get typeName {
     return 'XrayTreeNode';
   }
 
-  List<Field<XrayTreeNode, Object?>> get fields {
+  List<ZorphyDescriptorField<XrayTreeNode, Object?>> get fields {
     return [
-      Field<XrayTreeNode, Object?>(
+      ZorphyDescriptorField<XrayTreeNode, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<XrayTreeNode, Object?>(
+      ZorphyDescriptorField<XrayTreeNode, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<XrayTreeNode, Object?>(
+      ZorphyDescriptorField<XrayTreeNode, Object?>(
         'children',
         (entity) => entity.children,
         (entity, value) =>
@@ -1249,12 +1339,26 @@ final class _XrayTreeNodeDescriptor
     return XrayTreeNode.fromWire(raw, mode: mode);
   }
 
-  Field<XrayTreeNode, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<XrayTreeNode, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<XrayTreeNode, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1265,23 +1369,54 @@ final class _XrayNodeChangeDescriptor
     implements ZorphyValueDescriptor<XrayNodeChange> {
   const _XrayNodeChangeDescriptor._();
 
+  static final List<ZorphyDescriptorField<XrayNodeChange, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<XrayNodeChange, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<XrayNodeChange, Object?>(
+      'before',
+      (entity) => entity.before,
+      (entity, value) => entity.copyWith(before: value as String),
+    )),
+    (ZorphyDescriptorField<XrayNodeChange, Object?>(
+      'after',
+      (entity) => entity.after,
+      (entity, value) => entity.copyWith(after: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    XrayNodeChange.idPointer,
+    XrayNodeChange.beforePointer,
+    XrayNodeChange.afterPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    XrayNodeChange.idPointer,
+    XrayNodeChange.beforePointer,
+    XrayNodeChange.afterPointer,
+  ];
+
   String get typeName {
     return 'XrayNodeChange';
   }
 
-  List<Field<XrayNodeChange, Object?>> get fields {
+  List<ZorphyDescriptorField<XrayNodeChange, Object?>> get fields {
     return [
-      Field<XrayNodeChange, Object?>(
+      ZorphyDescriptorField<XrayNodeChange, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<XrayNodeChange, Object?>(
+      ZorphyDescriptorField<XrayNodeChange, Object?>(
         'before',
         (entity) => entity.before,
         (entity, value) => entity.copyWith(before: value as String),
       ),
-      Field<XrayNodeChange, Object?>(
+      ZorphyDescriptorField<XrayNodeChange, Object?>(
         'after',
         (entity) => entity.after,
         (entity, value) => entity.copyWith(after: value as String),
@@ -1300,12 +1435,26 @@ final class _XrayNodeChangeDescriptor
     return XrayNodeChange.fromWire(raw, mode: mode);
   }
 
-  Field<XrayNodeChange, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<XrayNodeChange, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<XrayNodeChange, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1315,23 +1464,55 @@ final class _XrayNodeChangeDescriptor
 final class _XrayDiffDescriptor implements ZorphyValueDescriptor<XrayDiff> {
   const _XrayDiffDescriptor._();
 
+  static final List<ZorphyDescriptorField<XrayDiff, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<XrayDiff, Object?>(
+      'added',
+      (entity) => entity.added,
+      (entity, value) => entity.copyWith(added: value as List<String>),
+    )),
+    (ZorphyDescriptorField<XrayDiff, Object?>(
+      'removed',
+      (entity) => entity.removed,
+      (entity, value) => entity.copyWith(removed: value as List<String>),
+    )),
+    (ZorphyDescriptorField<XrayDiff, Object?>(
+      'changed',
+      (entity) => entity.changed,
+      (entity, value) =>
+          entity.copyWith(changed: value as List<XrayNodeChange>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    XrayDiff.addedPointer,
+    XrayDiff.removedPointer,
+    XrayDiff.changedPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    XrayDiff.addedPointer,
+    XrayDiff.removedPointer,
+    XrayDiff.changedPointer,
+  ];
+
   String get typeName {
     return 'XrayDiff';
   }
 
-  List<Field<XrayDiff, Object?>> get fields {
+  List<ZorphyDescriptorField<XrayDiff, Object?>> get fields {
     return [
-      Field<XrayDiff, Object?>(
+      ZorphyDescriptorField<XrayDiff, Object?>(
         'added',
         (entity) => entity.added,
         (entity, value) => entity.copyWith(added: value as List<String>),
       ),
-      Field<XrayDiff, Object?>(
+      ZorphyDescriptorField<XrayDiff, Object?>(
         'removed',
         (entity) => entity.removed,
         (entity, value) => entity.copyWith(removed: value as List<String>),
       ),
-      Field<XrayDiff, Object?>(
+      ZorphyDescriptorField<XrayDiff, Object?>(
         'changed',
         (entity) => entity.changed,
         (entity, value) =>
@@ -1351,12 +1532,24 @@ final class _XrayDiffDescriptor implements ZorphyValueDescriptor<XrayDiff> {
     return XrayDiff.fromWire(raw, mode: mode);
   }
 
-  Field<XrayDiff, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<XrayDiff, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<XrayDiff, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

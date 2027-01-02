@@ -315,11 +315,13 @@ final class Asset
       _tags = decoded_tags;
     }
     final Object? raw_type = rawMap['type'];
-    final AssetType? _type = ZorphyPatchWire.enumByName<AssetType>(
+    final AssetType? _type = _boundaryEnumFromWire<AssetType>(
       AssetType.values,
       raw_type,
+      (v) => AssetType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_updatedAt = rawMap['updatedAt'];
     final DateTime? _updatedAt = _boundaryDateTime(
@@ -381,7 +383,7 @@ final class Asset
     map['tags'] = this.tags
         .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
         .toList();
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['width'] = this.width;
     return map;
@@ -1011,11 +1013,7 @@ final class AssetPatch implements ZorphyPatch<Asset> {
           ? target.preview
           : this.preview.valueOrNull,
       source: this.source.isUnchanged ? target.source : this.source.valueOrNull,
-      tags: this.tags.isUnchanged
-          ? target.tags
-          : this.tags.isDelta
-          ? this.tags.deltaOrNull!.apply(target.tags)
-          : this.tags.valueOrNull,
+      tags: this.tags.isUnchanged ? target.tags : this.tags.valueOrNull,
       type: this.type.isUnchanged ? target.type : this.type.valueOrNull,
       updatedAt: this.updatedAt.isUnchanged
           ? target.updatedAt
@@ -1050,19 +1048,7 @@ final class AssetPatch implements ZorphyPatch<Asset> {
       name: next.name.isUnchanged ? this.name : next.name,
       preview: next.preview.isUnchanged ? this.preview : next.preview,
       source: next.source.isUnchanged ? this.source : next.source,
-      tags: next.tags.isUnchanged
-          ? this.tags
-          : next.tags.isSet
-          ? next.tags
-          : this.tags.isUnchanged
-          ? next.tags
-          : this.tags.isDelta
-          ? PatchValue.delta(
-              this.tags.deltaOrNull!.compose(next.tags.deltaOrNull!),
-            )
-          : PatchValue.set(
-              next.tags.deltaOrNull!.apply(this.tags.valueOrNull!),
-            ),
+      tags: next.tags.isUnchanged ? this.tags : next.tags,
       type: next.type.isUnchanged ? this.type : next.type,
       updatedAt: next.updatedAt.isUnchanged ? this.updatedAt : next.updatedAt,
       width: next.width.isUnchanged ? this.width : next.width,
@@ -1104,8 +1090,6 @@ final class AssetPatch implements ZorphyPatch<Asset> {
           : PatchValue.set(before.source),
       tags: this.tags.isUnchanged
           ? const PatchValue.unchanged()
-          : this.tags.isDelta
-          ? PatchValue.delta(this.tags.deltaOrNull!.invert(before.tags))
           : PatchValue.set(before.tags),
       type: this.type.isUnchanged
           ? const PatchValue.unchanged()
@@ -1139,10 +1123,6 @@ final class AssetPatch implements ZorphyPatch<Asset> {
       wire['tags'] = this.tags.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.tags.isDelta)
-      wire['tags'] = (this.tags.deltaOrNull! as ListPatchDelta<Tag>)
-          .mapElements((element) => element.toWire())
-          .toWire();
     if (this.type.isSet)
       wire['type'] = this.type.valueOrNull == null
           ? null
@@ -1195,13 +1175,7 @@ final class AssetPatch implements ZorphyPatch<Asset> {
         ? PatchValue<String>.set(next.source)
         : const PatchValue<String>.unchanged();
     final patch_tags = !zorphyCollectionEquals(previous.tags, next.tags)
-        ? PatchValue<List<Tag>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.tags,
-              next.tags,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<Tag>>.set(next.tags)
         : const PatchValue<List<Tag>>.unchanged();
     final patch_type = previous.type != next.type
         ? PatchValue<AssetType>.set(next.type)
@@ -1230,7 +1204,12 @@ final class AssetPatch implements ZorphyPatch<Asset> {
     );
   }
 
-  static ZorphyBoundaryResult<AssetPatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<AssetPatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1306,16 +1285,20 @@ final class AssetPatch implements ZorphyPatch<Asset> {
           );
           return map == null
               ? null
-              : Coordinate.fromWire(map)
-                    .fold<Coordinate?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/focalPoint',
-                        ),
-                      );
-                      return null;
-                    });
+              : Coordinate.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Coordinate?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/focalPoint',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return focalPointDecoded == null
             ? null
@@ -1434,60 +1417,34 @@ final class AssetPatch implements ZorphyPatch<Asset> {
         violations,
       );
       tagsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<Tag>(
-            rawValue,
-            '$prefix/tags',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Tag.fromWire(map).fold<Tag?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null ? null : PatchValue<List<Tag>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<Tag>(
-            rawValue,
-            '$prefix/tags',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Tag.fromWire(map).fold<Tag?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null ? null : PatchValue<List<Tag>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/tags',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+        final tagsDecoded = ZorphyPatchWire.listValue<Tag>(
+          rawValue,
+          '$prefix/tags',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : Tag.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Tag?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return tagsDecoded == null
+            ? null
+            : PatchValue<List<Tag>>.set(tagsDecoded);
       })();
     }
     PatchValue<AssetType>? typeValue;
@@ -1503,6 +1460,7 @@ final class AssetPatch implements ZorphyPatch<Asset> {
           rawValue,
           '$prefix/type',
           violations,
+          mode: mode,
         );
         return typeDecoded == null
             ? null
@@ -1768,6 +1726,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [Asset] — one per writable field.
@@ -2153,6 +2147,114 @@ final class _AssetDescriptor
         ZorphySingleKeyDigestible<Asset> {
   const _AssetDescriptor._();
 
+  static final List<ZorphyDescriptorField<Asset, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Asset, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Asset, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<Asset, Object?>(
+      'fileSize',
+      (entity) => entity.fileSize,
+      (entity, value) => entity.copyWith(fileSize: value as int),
+    )),
+    (ZorphyDescriptorField<Asset, Object?>(
+      'focalPoint',
+      (entity) => entity.focalPoint,
+      (entity, value) => entity.copyWith(focalPoint: value as Coordinate?),
+    )),
+    (ZorphyDescriptorField<Asset, Object?>(
+      'height',
+      (entity) => entity.height,
+      (entity, value) => entity.copyWith(height: value as int),
+    )),
+    (ZorphyDescriptorField<Asset, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<Asset, Object?>(
+      'mimeType',
+      (entity) => entity.mimeType,
+      (entity, value) => entity.copyWith(mimeType: value as String),
+    )),
+    (ZorphyDescriptorField<Asset, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<Asset, Object?>(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+    (ZorphyDescriptorField<Asset, Object?>(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<Asset, Object?>(
+      'tags',
+      (entity) => entity.tags,
+      (entity, value) => entity.copyWith(tags: value as List<Tag>),
+    )),
+    (ZorphyDescriptorField<Asset, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AssetType),
+    )),
+    (ZorphyDescriptorField<Asset, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Asset, Object?>(
+      'width',
+      (entity) => entity.width,
+      (entity, value) => entity.copyWith(width: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Asset.createdAtPointer,
+    Asset.customFieldsPointer,
+    Asset.fileSizePointer,
+    Asset.focalPointPointer,
+    Asset.heightPointer,
+    Asset.idPointer,
+    Asset.mimeTypePointer,
+    Asset.namePointer,
+    Asset.previewPointer,
+    Asset.sourcePointer,
+    Asset.tagsPointer,
+    Asset.typePointer,
+    Asset.updatedAtPointer,
+    Asset.widthPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Asset.createdAtPointer,
+    Asset.customFieldsPointer,
+    Asset.fileSizePointer,
+    Asset.focalPointPointer,
+    Asset.heightPointer,
+    Asset.idPointer,
+    Asset.mimeTypePointer,
+    Asset.namePointer,
+    Asset.previewPointer,
+    Asset.sourcePointer,
+    Asset.tagsPointer,
+    Asset.typePointer,
+    Asset.updatedAtPointer,
+    Asset.widthPointer,
+  ];
+
   String get typeName {
     return 'Asset';
   }
@@ -2166,9 +2268,9 @@ final class _AssetDescriptor
     return null;
   }
 
-  List<Field<Asset, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Asset, Object?>> get principalKeyFields {
     return [
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -2176,7 +2278,7 @@ final class _AssetDescriptor
     ];
   }
 
-  Field<Asset, Object?> get principalKeyField {
+  ZorphyDescriptorField<Asset, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -2240,74 +2342,74 @@ final class _AssetDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Asset, Object?>> get fields {
+  List<ZorphyDescriptorField<Asset, Object?>> get fields {
     return [
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'fileSize',
         (entity) => entity.fileSize,
         (entity, value) => entity.copyWith(fileSize: value as int),
       ),
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'focalPoint',
         (entity) => entity.focalPoint,
         (entity, value) => entity.copyWith(focalPoint: value as Coordinate?),
       ),
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'height',
         (entity) => entity.height,
         (entity, value) => entity.copyWith(height: value as int),
       ),
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'mimeType',
         (entity) => entity.mimeType,
         (entity, value) => entity.copyWith(mimeType: value as String),
       ),
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'preview',
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
       ),
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'source',
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'tags',
         (entity) => entity.tags,
         (entity, value) => entity.copyWith(tags: value as List<Tag>),
       ),
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AssetType),
       ),
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<Asset, Object?>(
+      ZorphyDescriptorField<Asset, Object?>(
         'width',
         (entity) => entity.width,
         (entity, value) => entity.copyWith(width: value as int),
@@ -2366,20 +2468,12 @@ final class _AssetDescriptor
     return entity.id;
   }
 
-  Field<Asset, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Asset, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<Asset> a, ZorphyPatch<Asset> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Asset> composePatches(
@@ -2387,5 +2481,23 @@ final class _AssetDescriptor
     ZorphyPatch<Asset> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Asset, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

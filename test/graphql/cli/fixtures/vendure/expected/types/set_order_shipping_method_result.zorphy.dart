@@ -9,6 +9,9 @@ sealed class SetOrderShippingMethodResult
         SetOrderShippingMethodResultGraphqlWire {
   const SetOrderShippingMethodResult();
 
+  static const ZorphyValueDescriptor<SetOrderShippingMethodResult> descriptor =
+      _SetOrderShippingMethodResultDescriptor._();
+
   static const String ineligibleShippingMethodErrorPointer =
       '/ineligibleShippingMethodError';
 
@@ -364,24 +367,6 @@ final class SetOrderShippingMethodResultIneligibleShippingMethodError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/ineligibleShippingMethodError/')) {
-        final nested = IneligibleShippingMethodError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              SetOrderShippingMethodResultIneligibleShippingMethodError,
-              IneligibleShippingMethodError
-            >(
-              path: ineligibleShippingMethodErrorPointer,
-              get: (root) => root.ineligibleShippingMethodError,
-              set: (root, value) =>
-                  root.copyWith(ineligibleShippingMethodError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       ineligibleShippingMethodErrorPointer =>
         ZorphyLens<
@@ -591,23 +576,6 @@ final class SetOrderShippingMethodResultNoActiveOrderError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<SetOrderShippingMethodResultNoActiveOrderError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/noActiveOrderError/')) {
-        final nested = NoActiveOrderError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              SetOrderShippingMethodResultNoActiveOrderError,
-              NoActiveOrderError
-            >(
-              path: noActiveOrderErrorPointer,
-              get: (root) => root.noActiveOrderError,
-              set: (root, value) => root.copyWith(noActiveOrderError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       noActiveOrderErrorPointer =>
         ZorphyLens<SetOrderShippingMethodResultNoActiveOrderError, Object?>(
@@ -795,19 +763,6 @@ final class SetOrderShippingMethodResultOrder
   static ZorphyLens<SetOrderShippingMethodResultOrder, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/order/')) {
-        final nested = Order.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<SetOrderShippingMethodResultOrder, Order>(
-          path: orderPointer,
-          get: (root) => root.order,
-          set: (root, value) => root.copyWith(order: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       orderPointer => ZorphyLens<SetOrderShippingMethodResultOrder, Object?>(
         path: orderPointer,
@@ -1009,24 +964,6 @@ final class SetOrderShippingMethodResultOrderModificationError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/orderModificationError/')) {
-        final nested = OrderModificationError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              SetOrderShippingMethodResultOrderModificationError,
-              OrderModificationError
-            >(
-              path: orderModificationErrorPointer,
-              get: (root) => root.orderModificationError,
-              set: (root, value) =>
-                  root.copyWith(orderModificationError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       orderModificationErrorPointer =>
         ZorphyLens<SetOrderShippingMethodResultOrderModificationError, Object?>(
@@ -1113,6 +1050,35 @@ class SetOrderShippingMethodResultMockData {
   }
 }
 
+class SetOrderShippingMethodResultWireFixtures {
+  SetOrderShippingMethodResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SetOrderShippingMethodResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..remove('ineligibleShippingMethodError'),
+    );
+    final base1 = validMap(seed: 1);
+    maps.add(Map<String, Object?>.of(base1)..remove('noActiveOrderError'));
+    final base2 = validMap(seed: 2);
+    maps.add(Map<String, Object?>.of(base2)..remove('order'));
+    final base3 = validMap(seed: 3);
+    maps.add(Map<String, Object?>.of(base3)..remove('orderModificationError'));
+    return maps;
+  }
+}
+
 class SetOrderShippingMethodResultIneligibleShippingMethodErrorMockData {
   SetOrderShippingMethodResultIneligibleShippingMethodErrorMockData._();
 
@@ -1149,6 +1115,25 @@ class SetOrderShippingMethodResultIneligibleShippingMethodErrorMockData {
     return List<
       SetOrderShippingMethodResultIneligibleShippingMethodError
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class SetOrderShippingMethodResultIneligibleShippingMethodErrorWireFixtures {
+  SetOrderShippingMethodResultIneligibleShippingMethodErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SetOrderShippingMethodResultIneligibleShippingMethodErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('ineligibleShippingMethodError'),
+    );
+    return maps;
   }
 }
 
@@ -1193,6 +1178,23 @@ class SetOrderShippingMethodResultNoActiveOrderErrorMockData {
   }
 }
 
+class SetOrderShippingMethodResultNoActiveOrderErrorWireFixtures {
+  SetOrderShippingMethodResultNoActiveOrderErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SetOrderShippingMethodResultNoActiveOrderErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('noActiveOrderError'));
+    return maps;
+  }
+}
+
 class SetOrderShippingMethodResultOrderMockData {
   SetOrderShippingMethodResultOrderMockData._();
 
@@ -1226,6 +1228,22 @@ class SetOrderShippingMethodResultOrderMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class SetOrderShippingMethodResultOrderWireFixtures {
+  SetOrderShippingMethodResultOrderWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SetOrderShippingMethodResultOrderMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('order'));
+    return maps;
   }
 }
 
@@ -1267,6 +1285,23 @@ class SetOrderShippingMethodResultOrderModificationErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class SetOrderShippingMethodResultOrderModificationErrorWireFixtures {
+  SetOrderShippingMethodResultOrderModificationErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SetOrderShippingMethodResultOrderModificationErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('orderModificationError'));
+    return maps;
   }
 }
 
@@ -1591,16 +1626,51 @@ final class _SetOrderShippingMethodResultIneligibleShippingMethodErrorDescriptor
         > {
   const _SetOrderShippingMethodResultIneligibleShippingMethodErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      SetOrderShippingMethodResultIneligibleShippingMethodError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      SetOrderShippingMethodResultIneligibleShippingMethodError,
+      Object?
+    >(
+      'ineligibleShippingMethodError',
+      (entity) => entity.ineligibleShippingMethodError,
+      (entity, value) => entity.copyWith(
+        ineligibleShippingMethodError: value as IneligibleShippingMethodError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SetOrderShippingMethodResultIneligibleShippingMethodError
+        .ineligibleShippingMethodErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SetOrderShippingMethodResultIneligibleShippingMethodError
+        .ineligibleShippingMethodErrorPointer,
+  ];
+
   String get typeName {
     return 'SetOrderShippingMethodResultIneligibleShippingMethodError';
   }
 
   List<
-    Field<SetOrderShippingMethodResultIneligibleShippingMethodError, Object?>
+    ZorphyDescriptorField<
+      SetOrderShippingMethodResultIneligibleShippingMethodError,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<SetOrderShippingMethodResultIneligibleShippingMethodError, Object?>(
+      ZorphyDescriptorField<
+        SetOrderShippingMethodResultIneligibleShippingMethodError,
+        Object?
+      >(
         'ineligibleShippingMethodError',
         (entity) => entity.ineligibleShippingMethodError,
         (entity, value) => entity.copyWith(
@@ -1629,13 +1699,30 @@ final class _SetOrderShippingMethodResultIneligibleShippingMethodErrorDescriptor
     );
   }
 
-  Field<SetOrderShippingMethodResultIneligibleShippingMethodError, Object?>?
+  ZorphyDescriptorField<
+    SetOrderShippingMethodResultIneligibleShippingMethodError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    SetOrderShippingMethodResultIneligibleShippingMethodError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1647,14 +1734,48 @@ final class _SetOrderShippingMethodResultNoActiveOrderErrorDescriptor
         ZorphyValueDescriptor<SetOrderShippingMethodResultNoActiveOrderError> {
   const _SetOrderShippingMethodResultNoActiveOrderErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      SetOrderShippingMethodResultNoActiveOrderError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      SetOrderShippingMethodResultNoActiveOrderError,
+      Object?
+    >(
+      'noActiveOrderError',
+      (entity) => entity.noActiveOrderError,
+      (entity, value) =>
+          entity.copyWith(noActiveOrderError: value as NoActiveOrderError),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SetOrderShippingMethodResultNoActiveOrderError.noActiveOrderErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SetOrderShippingMethodResultNoActiveOrderError.noActiveOrderErrorPointer,
+  ];
+
   String get typeName {
     return 'SetOrderShippingMethodResultNoActiveOrderError';
   }
 
-  List<Field<SetOrderShippingMethodResultNoActiveOrderError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      SetOrderShippingMethodResultNoActiveOrderError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<SetOrderShippingMethodResultNoActiveOrderError, Object?>(
+      ZorphyDescriptorField<
+        SetOrderShippingMethodResultNoActiveOrderError,
+        Object?
+      >(
         'noActiveOrderError',
         (entity) => entity.noActiveOrderError,
         (entity, value) =>
@@ -1679,14 +1800,30 @@ final class _SetOrderShippingMethodResultNoActiveOrderErrorDescriptor
     );
   }
 
-  Field<SetOrderShippingMethodResultNoActiveOrderError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    SetOrderShippingMethodResultNoActiveOrderError,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    SetOrderShippingMethodResultNoActiveOrderError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1697,13 +1834,33 @@ final class _SetOrderShippingMethodResultOrderDescriptor
     implements ZorphyValueDescriptor<SetOrderShippingMethodResultOrder> {
   const _SetOrderShippingMethodResultOrderDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<SetOrderShippingMethodResultOrder, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SetOrderShippingMethodResultOrder, Object?>(
+      'order',
+      (entity) => entity.order,
+      (entity, value) => entity.copyWith(order: value as Order),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SetOrderShippingMethodResultOrder.orderPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SetOrderShippingMethodResultOrder.orderPointer,
+  ];
+
   String get typeName {
     return 'SetOrderShippingMethodResultOrder';
   }
 
-  List<Field<SetOrderShippingMethodResultOrder, Object?>> get fields {
+  List<ZorphyDescriptorField<SetOrderShippingMethodResultOrder, Object?>>
+  get fields {
     return [
-      Field<SetOrderShippingMethodResultOrder, Object?>(
+      ZorphyDescriptorField<SetOrderShippingMethodResultOrder, Object?>(
         'order',
         (entity) => entity.order,
         (entity, value) => entity.copyWith(order: value as Order),
@@ -1722,14 +1879,24 @@ final class _SetOrderShippingMethodResultOrderDescriptor
     return SetOrderShippingMethodResultOrder.fromWire(raw, mode: mode);
   }
 
-  Field<SetOrderShippingMethodResultOrder, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SetOrderShippingMethodResultOrder, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SetOrderShippingMethodResultOrder, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1743,14 +1910,51 @@ final class _SetOrderShippingMethodResultOrderModificationErrorDescriptor
         > {
   const _SetOrderShippingMethodResultOrderModificationErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      SetOrderShippingMethodResultOrderModificationError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      SetOrderShippingMethodResultOrderModificationError,
+      Object?
+    >(
+      'orderModificationError',
+      (entity) => entity.orderModificationError,
+      (entity, value) => entity.copyWith(
+        orderModificationError: value as OrderModificationError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SetOrderShippingMethodResultOrderModificationError
+        .orderModificationErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SetOrderShippingMethodResultOrderModificationError
+        .orderModificationErrorPointer,
+  ];
+
   String get typeName {
     return 'SetOrderShippingMethodResultOrderModificationError';
   }
 
-  List<Field<SetOrderShippingMethodResultOrderModificationError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      SetOrderShippingMethodResultOrderModificationError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<SetOrderShippingMethodResultOrderModificationError, Object?>(
+      ZorphyDescriptorField<
+        SetOrderShippingMethodResultOrderModificationError,
+        Object?
+      >(
         'orderModificationError',
         (entity) => entity.orderModificationError,
         (entity, value) => entity.copyWith(
@@ -1777,13 +1981,88 @@ final class _SetOrderShippingMethodResultOrderModificationErrorDescriptor
     );
   }
 
-  Field<SetOrderShippingMethodResultOrderModificationError, Object?>?
+  ZorphyDescriptorField<
+    SetOrderShippingMethodResultOrderModificationError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    SetOrderShippingMethodResultOrderModificationError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [SetOrderShippingMethodResult] (arrrrny/zorphy#1167).
+final class _SetOrderShippingMethodResultDescriptor
+    implements ZorphyValueDescriptor<SetOrderShippingMethodResult> {
+  const _SetOrderShippingMethodResultDescriptor._();
+
+  static final List<
+    ZorphyDescriptorField<SetOrderShippingMethodResult, Object?>
+  >
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'SetOrderShippingMethodResult';
+  }
+
+  List<ZorphyDescriptorField<SetOrderShippingMethodResult, Object?>>
+  get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(SetOrderShippingMethodResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<SetOrderShippingMethodResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return SetOrderShippingMethodResult.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<SetOrderShippingMethodResult, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SetOrderShippingMethodResult, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1962,44 +2241,72 @@ final class SetOrderShippingMethodResultWireCodecs {
   SetOrderShippingMethodResultWireCodecs._();
 
   static final ZorphyWireCodecTable<SetOrderShippingMethodResult>
-  table = ZorphyWireCodecTable<SetOrderShippingMethodResult>(
-    <ZorphyWireCodecEntry<SetOrderShippingMethodResult>>[
-      ZorphyWireCodecEntry<SetOrderShippingMethodResult>(
-        typeName:
-            'set_order_shipping_method_result_ineligible_shipping_method_error',
-        matches: (Object? value) =>
-            value is SetOrderShippingMethodResultIneligibleShippingMethodError,
-        encode: (SetOrderShippingMethodResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            SetOrderShippingMethodResultIneligibleShippingMethodError.fromWire(
-              wire,
-            ).valueOrNull,
-      ),
-      ZorphyWireCodecEntry<SetOrderShippingMethodResult>(
-        typeName: 'set_order_shipping_method_result_no_active_order_error',
-        matches: (Object? value) =>
-            value is SetOrderShippingMethodResultNoActiveOrderError,
-        encode: (SetOrderShippingMethodResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            SetOrderShippingMethodResultNoActiveOrderError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<SetOrderShippingMethodResult>(
-        typeName: 'set_order_shipping_method_result_order',
-        matches: (Object? value) => value is SetOrderShippingMethodResultOrder,
-        encode: (SetOrderShippingMethodResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            SetOrderShippingMethodResultOrder.fromWire(wire).valueOrNull,
-      ),
-      ZorphyWireCodecEntry<SetOrderShippingMethodResult>(
-        typeName: 'set_order_shipping_method_result_order_modification_error',
-        matches: (Object? value) =>
-            value is SetOrderShippingMethodResultOrderModificationError,
-        encode: (SetOrderShippingMethodResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            SetOrderShippingMethodResultOrderModificationError.fromWire(wire)
-                .valueOrNull,
-      ),
-    ],
-  );
+  table = ZorphyWireCodecTable<SetOrderShippingMethodResult>(<
+    ZorphyWireCodecEntry<SetOrderShippingMethodResult>
+  >[
+    ZorphyWireCodecEntry<SetOrderShippingMethodResult>(
+      typeName:
+          'set_order_shipping_method_result_ineligible_shipping_method_error',
+      matches: (Object? value) =>
+          value is SetOrderShippingMethodResultIneligibleShippingMethodError,
+      encode: (SetOrderShippingMethodResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          SetOrderShippingMethodResultIneligibleShippingMethodError.fromWire(
+            wire,
+          ).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              SetOrderShippingMethodResultIneligibleShippingMethodError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<SetOrderShippingMethodResult>(
+      typeName: 'set_order_shipping_method_result_no_active_order_error',
+      matches: (Object? value) =>
+          value is SetOrderShippingMethodResultNoActiveOrderError,
+      encode: (SetOrderShippingMethodResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          SetOrderShippingMethodResultNoActiveOrderError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              SetOrderShippingMethodResultNoActiveOrderError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<SetOrderShippingMethodResult>(
+      typeName: 'set_order_shipping_method_result_order',
+      matches: (Object? value) => value is SetOrderShippingMethodResultOrder,
+      encode: (SetOrderShippingMethodResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          SetOrderShippingMethodResultOrder.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              SetOrderShippingMethodResultOrder.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<SetOrderShippingMethodResult>(
+      typeName: 'set_order_shipping_method_result_order_modification_error',
+      matches: (Object? value) =>
+          value is SetOrderShippingMethodResultOrderModificationError,
+      encode: (SetOrderShippingMethodResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          SetOrderShippingMethodResultOrderModificationError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              SetOrderShippingMethodResultOrderModificationError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+  ]);
 }

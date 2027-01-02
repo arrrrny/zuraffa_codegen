@@ -240,13 +240,25 @@ final Version kernelReexportsZorphyAnnotationFrom = Version(
 );
 
 /// The first kernel release whose umbrella hides `zorphy_annotation.Field`
-/// from the surface it re-exports (zuraffa_core#2618).
+/// from the surface it re-exports (zuraffa_core#2618), and the release that
+/// ends the hide ([kernelZorphyFieldHiddenUntil]).
 ///
-/// The umbrella still re-exports the rest of the annotation surface, but the
-/// emitted descriptor parts name `Field<Entity, Object?>`, so a generated root
-/// that imports only the umbrella can no longer compile: the direct
-/// `package:zorphy_annotation/...` import comes back from this release on.
+/// The hide ran dev.72–dev.75, where the descriptor parts named the bare
+/// generic descriptor (an entity-typed one), and a generated root that
+/// imported only the
+/// umbrella could not compile. From 8.0.0-dev.76 the bare class no longer
+/// exists — zorphy 5.0.0 renamed it `ZorphyDescriptorField` (issues
+/// #1746/#1747) — so the umbrella hides nothing again and re-exports the
+/// renamed descriptor unqualified; the direct `package:zorphy_annotation/...`
+/// import the hide drove would then be redundant and fatal under
+/// `--fatal-infos` (`unnecessary_import`).
 final Version kernelZorphyFieldHiddenFrom = Version(8, 0, 0, pre: 'dev.72');
+
+/// The first kernel release with nothing left to hide — the bare `Field` the
+/// dev.72–dev.75 hide withheld no longer exists (zorphy 5.0.0 renamed it
+/// `ZorphyDescriptorField`, #2682), and the umbrella re-exports the renamed
+/// descriptor unqualified.
+final Version kernelZorphyFieldHiddenUntil = Version(8, 0, 0, pre: 'dev.76');
 
 /// Whether [coreVersion]'s kernel re-exports the `zorphy_annotation` surface
 /// from its umbrella barrel, making an explicit annotation import redundant.
@@ -272,10 +284,14 @@ bool kernelReexportsZorphyAnnotation(String? coreVersion) {
 /// Whether [coreVersion]'s umbrella hides `zorphy_annotation.Field`
 /// (zuraffa_core#2618).
 ///
-/// The umbrella still re-exports the rest of the annotation surface, so most
-/// generated files stay on the umbrella; only a root carrying a zorphy-generated
-/// part that names `Field<Entity, Object?>` (the entity source library) needs
-/// the direct `package:zorphy_annotation/...` import back.
+/// True only through the dev.72–dev.75 hide era, where the umbrella withheld
+/// bare `Field`, which the descriptor parts named, so a generated root had to
+/// import the annotation package directly. From dev.76 the bare class no
+/// longer exists (zorphy 5.0.0 renamed it `ZorphyDescriptorField`,
+/// issues #1746/#1747) and the umbrella re-exports the renamed descriptor
+/// unqualified, so the gate answers `false` and the root resolves the
+/// annotation surface through [zorphyAnnotationSurfaceUri] again — the direct
+/// import would be `unnecessary_import` and fatal under `--fatal-infos`.
 ///
 /// An absent (`null`) or unparsable target answers `false`, the same
 /// degradation [kernelReexportsZorphyAnnotation] makes: the umbrella import
@@ -288,7 +304,8 @@ bool kernelZorphyAnnotationHidesField(String? coreVersion) {
   } on FormatException {
     return false;
   }
-  return parsed >= kernelZorphyFieldHiddenFrom;
+  return parsed >= kernelZorphyFieldHiddenFrom &&
+      parsed < kernelZorphyFieldHiddenUntil;
 }
 
 /// The first kernel release that ships the Layer-3 file_wal entity-persistence
@@ -340,11 +357,14 @@ String zorphyAnnotationSurfaceUri(String? coreVersion) =>
 /// The URI a generated root carrying a zorphy-generated `.zorphy.dart` part
 /// imports for the annotation surface.
 ///
-/// The part's descriptor names `Field<Entity, Object?>`, so from dev.72, where
-/// the umbrella hides `zorphy_annotation.Field` ([kernelZorphyAnnotationHidesField],
-/// zuraffa_core#2618), the root imports the annotation package directly. Before
-/// that release it follows [zorphyAnnotationSurfaceUri]: the umbrella barrel
-/// once it re-exports the zorphy surface (dev.68+), else the annotation package.
+/// The part's descriptor names `ZorphyDescriptorField<Entity, Object?>` —
+/// bare `Field` before zorphy 5.0.0, the renamed class after (issues
+/// #1746/#1747). In the dev.72–dev.75 hide era the umbrella withheld
+/// `zorphy_annotation.Field` ([kernelZorphyAnnotationHidesField],
+/// zuraffa_core#2618), so the root imports the annotation package directly.
+/// From dev.76 the renamed descriptor ships on the umbrella unqualified and
+/// the root follows [zorphyAnnotationSurfaceUri]: the umbrella barrel
+/// (dev.68+), else the annotation package.
 String zorphyRootAnnotationUri(String? coreVersion) =>
     kernelZorphyAnnotationHidesField(coreVersion)
     ? SpecUrls.zorphyAnnotation

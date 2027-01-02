@@ -188,6 +188,24 @@ class CoordinateMockData {
   }
 }
 
+class CoordinateWireFixtures {
+  CoordinateWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CoordinateMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('x'));
+    maps.add(Map<String, Object?>.of(base)..['x'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('y'));
+    maps.add(Map<String, Object?>.of(base)..['y'] = 'not-a-number');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -294,18 +312,42 @@ abstract final class CoordinateFields {
 final class _CoordinateDescriptor implements ZorphyValueDescriptor<Coordinate> {
   const _CoordinateDescriptor._();
 
+  static final List<ZorphyDescriptorField<Coordinate, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Coordinate, Object?>(
+      'x',
+      (entity) => entity.x,
+      (entity, value) => entity.copyWith(x: value as double),
+    )),
+    (ZorphyDescriptorField<Coordinate, Object?>(
+      'y',
+      (entity) => entity.y,
+      (entity, value) => entity.copyWith(y: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Coordinate.xPointer,
+    Coordinate.yPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Coordinate.xPointer,
+    Coordinate.yPointer,
+  ];
+
   String get typeName {
     return 'Coordinate';
   }
 
-  List<Field<Coordinate, Object?>> get fields {
+  List<ZorphyDescriptorField<Coordinate, Object?>> get fields {
     return [
-      Field<Coordinate, Object?>(
+      ZorphyDescriptorField<Coordinate, Object?>(
         'x',
         (entity) => entity.x,
         (entity, value) => entity.copyWith(x: value as double),
       ),
-      Field<Coordinate, Object?>(
+      ZorphyDescriptorField<Coordinate, Object?>(
         'y',
         (entity) => entity.y,
         (entity, value) => entity.copyWith(y: value as double),
@@ -324,12 +366,24 @@ final class _CoordinateDescriptor implements ZorphyValueDescriptor<Coordinate> {
     return Coordinate.fromWire(raw, mode: mode);
   }
 
-  Field<Coordinate, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<Coordinate, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<Coordinate, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

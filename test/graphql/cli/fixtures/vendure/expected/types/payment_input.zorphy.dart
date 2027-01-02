@@ -205,6 +205,23 @@ class PaymentInputMockData {
   }
 }
 
+class PaymentInputWireFixtures {
+  PaymentInputWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return PaymentInputMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('metadata'));
+    maps.add(Map<String, Object?>.of(base)..remove('method'));
+    maps.add(Map<String, Object?>.of(base)..['method'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -306,18 +323,42 @@ final class _PaymentInputDescriptor
     implements ZorphyValueDescriptor<PaymentInput> {
   const _PaymentInputDescriptor._();
 
+  static final List<ZorphyDescriptorField<PaymentInput, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<PaymentInput, Object?>(
+      'metadata',
+      (entity) => entity.metadata,
+      (entity, value) => entity.copyWith(metadata: value as Object),
+    )),
+    (ZorphyDescriptorField<PaymentInput, Object?>(
+      'method',
+      (entity) => entity.method,
+      (entity, value) => entity.copyWith(method: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    PaymentInput.metadataPointer,
+    PaymentInput.methodPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    PaymentInput.metadataPointer,
+    PaymentInput.methodPointer,
+  ];
+
   String get typeName {
     return 'PaymentInput';
   }
 
-  List<Field<PaymentInput, Object?>> get fields {
+  List<ZorphyDescriptorField<PaymentInput, Object?>> get fields {
     return [
-      Field<PaymentInput, Object?>(
+      ZorphyDescriptorField<PaymentInput, Object?>(
         'metadata',
         (entity) => entity.metadata,
         (entity, value) => entity.copyWith(metadata: value as Object),
       ),
-      Field<PaymentInput, Object?>(
+      ZorphyDescriptorField<PaymentInput, Object?>(
         'method',
         (entity) => entity.method,
         (entity, value) => entity.copyWith(method: value as String),
@@ -336,12 +377,26 @@ final class _PaymentInputDescriptor
     return PaymentInput.fromWire(raw, mode: mode);
   }
 
-  Field<PaymentInput, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<PaymentInput, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<PaymentInput, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

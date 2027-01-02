@@ -213,11 +213,13 @@ final class CleaningOptions
     final Object? raw_type = rawMap['type'];
     CleanerType? _type;
     if (raw_type != null) {
-      _type = ZorphyPatchWire.enumByName<CleanerType>(
+      _type = _boundaryEnumFromWire<CleanerType>(
         CleanerType.values,
         raw_type,
+        (v) => CleanerType.fromWire(v),
         typePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_divideBy = rawMap['divideBy'];
@@ -375,7 +377,7 @@ final class CleaningOptions
     final map = <String, Object?>{};
     final _type = this.type;
     if (_type != null) {
-      map['type'] = _type.name;
+      map['type'] = _type.toWire();
     }
     final _divideBy = this.divideBy;
     if (_divideBy != null) {
@@ -651,6 +653,33 @@ class CleaningOptionsMockData {
   }
 }
 
+class CleaningOptionsWireFixtures {
+  CleaningOptionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CleaningOptionsMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['divideBy'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..['multiplyBy'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..['rejectZero'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['rejectPrefix'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['rejectContains'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['mapKeyValue'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['extractFields'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['mapKeyField'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['mapValueField'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['matchUrlParam'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['multiple'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['nth'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['cleanerName'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -714,6 +743,42 @@ double? _boundaryDouble(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [CleaningOptions] — one per writable field.
@@ -1144,79 +1209,187 @@ final class _CleaningOptionsDescriptor
     implements ZorphyValueDescriptor<CleaningOptions> {
   const _CleaningOptionsDescriptor._();
 
+  static final List<ZorphyDescriptorField<CleaningOptions, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as CleanerType?),
+    )),
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'divideBy',
+      (entity) => entity.divideBy,
+      (entity, value) => entity.copyWith(divideBy: value as double?),
+    )),
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'multiplyBy',
+      (entity) => entity.multiplyBy,
+      (entity, value) => entity.copyWith(multiplyBy: value as double?),
+    )),
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'rejectZero',
+      (entity) => entity.rejectZero,
+      (entity, value) => entity.copyWith(rejectZero: value as bool?),
+    )),
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'rejectPrefix',
+      (entity) => entity.rejectPrefix,
+      (entity, value) => entity.copyWith(rejectPrefix: value as String?),
+    )),
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'rejectContains',
+      (entity) => entity.rejectContains,
+      (entity, value) => entity.copyWith(rejectContains: value as String?),
+    )),
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'mapKeyValue',
+      (entity) => entity.mapKeyValue,
+      (entity, value) => entity.copyWith(mapKeyValue: value as bool?),
+    )),
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'extractFields',
+      (entity) => entity.extractFields,
+      (entity, value) => entity.copyWith(extractFields: value as List<String>?),
+    )),
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'mapKeyField',
+      (entity) => entity.mapKeyField,
+      (entity, value) => entity.copyWith(mapKeyField: value as String?),
+    )),
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'mapValueField',
+      (entity) => entity.mapValueField,
+      (entity, value) => entity.copyWith(mapValueField: value as String?),
+    )),
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'matchUrlParam',
+      (entity) => entity.matchUrlParam,
+      (entity, value) => entity.copyWith(matchUrlParam: value as String?),
+    )),
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'multiple',
+      (entity) => entity.multiple,
+      (entity, value) => entity.copyWith(multiple: value as bool?),
+    )),
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'nth',
+      (entity) => entity.nth,
+      (entity, value) => entity.copyWith(nth: value as int?),
+    )),
+    (ZorphyDescriptorField<CleaningOptions, Object?>(
+      'cleanerName',
+      (entity) => entity.cleanerName,
+      (entity, value) => entity.copyWith(cleanerName: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CleaningOptions.typePointer,
+    CleaningOptions.divideByPointer,
+    CleaningOptions.multiplyByPointer,
+    CleaningOptions.rejectZeroPointer,
+    CleaningOptions.rejectPrefixPointer,
+    CleaningOptions.rejectContainsPointer,
+    CleaningOptions.mapKeyValuePointer,
+    CleaningOptions.extractFieldsPointer,
+    CleaningOptions.mapKeyFieldPointer,
+    CleaningOptions.mapValueFieldPointer,
+    CleaningOptions.matchUrlParamPointer,
+    CleaningOptions.multiplePointer,
+    CleaningOptions.nthPointer,
+    CleaningOptions.cleanerNamePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CleaningOptions.typePointer,
+    CleaningOptions.divideByPointer,
+    CleaningOptions.multiplyByPointer,
+    CleaningOptions.rejectZeroPointer,
+    CleaningOptions.rejectPrefixPointer,
+    CleaningOptions.rejectContainsPointer,
+    CleaningOptions.mapKeyValuePointer,
+    CleaningOptions.extractFieldsPointer,
+    CleaningOptions.mapKeyFieldPointer,
+    CleaningOptions.mapValueFieldPointer,
+    CleaningOptions.matchUrlParamPointer,
+    CleaningOptions.multiplePointer,
+    CleaningOptions.nthPointer,
+    CleaningOptions.cleanerNamePointer,
+  ];
+
   String get typeName {
     return 'CleaningOptions';
   }
 
-  List<Field<CleaningOptions, Object?>> get fields {
+  List<ZorphyDescriptorField<CleaningOptions, Object?>> get fields {
     return [
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as CleanerType?),
       ),
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'divideBy',
         (entity) => entity.divideBy,
         (entity, value) => entity.copyWith(divideBy: value as double?),
       ),
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'multiplyBy',
         (entity) => entity.multiplyBy,
         (entity, value) => entity.copyWith(multiplyBy: value as double?),
       ),
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'rejectZero',
         (entity) => entity.rejectZero,
         (entity, value) => entity.copyWith(rejectZero: value as bool?),
       ),
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'rejectPrefix',
         (entity) => entity.rejectPrefix,
         (entity, value) => entity.copyWith(rejectPrefix: value as String?),
       ),
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'rejectContains',
         (entity) => entity.rejectContains,
         (entity, value) => entity.copyWith(rejectContains: value as String?),
       ),
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'mapKeyValue',
         (entity) => entity.mapKeyValue,
         (entity, value) => entity.copyWith(mapKeyValue: value as bool?),
       ),
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'extractFields',
         (entity) => entity.extractFields,
         (entity, value) =>
             entity.copyWith(extractFields: value as List<String>?),
       ),
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'mapKeyField',
         (entity) => entity.mapKeyField,
         (entity, value) => entity.copyWith(mapKeyField: value as String?),
       ),
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'mapValueField',
         (entity) => entity.mapValueField,
         (entity, value) => entity.copyWith(mapValueField: value as String?),
       ),
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'matchUrlParam',
         (entity) => entity.matchUrlParam,
         (entity, value) => entity.copyWith(matchUrlParam: value as String?),
       ),
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'multiple',
         (entity) => entity.multiple,
         (entity, value) => entity.copyWith(multiple: value as bool?),
       ),
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'nth',
         (entity) => entity.nth,
         (entity, value) => entity.copyWith(nth: value as int?),
       ),
-      Field<CleaningOptions, Object?>(
+      ZorphyDescriptorField<CleaningOptions, Object?>(
         'cleanerName',
         (entity) => entity.cleanerName,
         (entity, value) => entity.copyWith(cleanerName: value as String?),
@@ -1235,12 +1408,26 @@ final class _CleaningOptionsDescriptor
     return CleaningOptions.fromWire(raw, mode: mode);
   }
 
-  Field<CleaningOptions, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CleaningOptions, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CleaningOptions, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

@@ -211,13 +211,14 @@ final class FacetValue
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -298,7 +299,7 @@ final class FacetValue
     }
     map['facet'] = this.facet.toWire(depth: depth + 1, maxDepth: maxDepth);
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['translations'] = this.translations
         .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
@@ -322,19 +323,6 @@ final class FacetValue
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<FacetValue, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/facet/')) {
-        final nested = Facet.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<FacetValue, Facet>(
-          path: facetPointer,
-          get: (root) => root.facet,
-          set: (root, value) => root.copyWith(facet: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       codePointer => ZorphyLens<FacetValue, Object?>(
         path: codePointer,
@@ -712,8 +700,6 @@ final class FacetValuePatch implements ZorphyPatch<FacetValue> {
       name: this.name.isUnchanged ? target.name : this.name.valueOrNull,
       translations: this.translations.isUnchanged
           ? target.translations
-          : this.translations.isDelta
-          ? this.translations.deltaOrNull!.apply(target.translations)
           : this.translations.valueOrNull,
       updatedAt: this.updatedAt.isUnchanged
           ? target.updatedAt
@@ -746,21 +732,7 @@ final class FacetValuePatch implements ZorphyPatch<FacetValue> {
       name: next.name.isUnchanged ? this.name : next.name,
       translations: next.translations.isUnchanged
           ? this.translations
-          : next.translations.isSet
-          ? next.translations
-          : this.translations.isUnchanged
-          ? next.translations
-          : this.translations.isDelta
-          ? PatchValue.delta(
-              this.translations.deltaOrNull!.compose(
-                next.translations.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.translations.deltaOrNull!.apply(
-                this.translations.valueOrNull!,
-              ),
-            ),
+          : next.translations,
       updatedAt: next.updatedAt.isUnchanged ? this.updatedAt : next.updatedAt,
     );
   }
@@ -791,10 +763,6 @@ final class FacetValuePatch implements ZorphyPatch<FacetValue> {
           : PatchValue.set(before.name),
       translations: this.translations.isUnchanged
           ? const PatchValue.unchanged()
-          : this.translations.isDelta
-          ? PatchValue.delta(
-              this.translations.deltaOrNull!.invert(before.translations),
-            )
           : PatchValue.set(before.translations),
       updatedAt: this.updatedAt.isUnchanged
           ? const PatchValue.unchanged()
@@ -821,12 +789,6 @@ final class FacetValuePatch implements ZorphyPatch<FacetValue> {
       wire['translations'] = this.translations.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.translations.isDelta)
-      wire['translations'] =
-          (this.translations.deltaOrNull!
-                  as ListPatchDelta<FacetValueTranslation>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.updatedAt.isSet)
       wire['updatedAt'] = this.updatedAt.valueOrNull?.toIso8601String();
     return wire;
@@ -866,13 +828,7 @@ final class FacetValuePatch implements ZorphyPatch<FacetValue> {
         : const PatchValue<String>.unchanged();
     final patch_translations =
         !zorphyCollectionEquals(previous.translations, next.translations)
-        ? PatchValue<List<FacetValueTranslation>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.translations,
-              next.translations,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<FacetValueTranslation>>.set(next.translations)
         : const PatchValue<List<FacetValueTranslation>>.unchanged();
     final patch_updatedAt = previous.updatedAt != next.updatedAt
         ? PatchValue<DateTime>.set(next.updatedAt)
@@ -891,8 +847,11 @@ final class FacetValuePatch implements ZorphyPatch<FacetValue> {
   }
 
   static ZorphyBoundaryResult<FacetValuePatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -965,7 +924,12 @@ final class FacetValuePatch implements ZorphyPatch<FacetValue> {
           );
           return map == null
               ? null
-              : Facet.fromWire(map).fold<Facet?>((decoded) => decoded, (error) {
+              : Facet.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Facet?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(error.violations, '$prefix/facet'),
                   );
@@ -1006,6 +970,7 @@ final class FacetValuePatch implements ZorphyPatch<FacetValue> {
           rawValue,
           '$prefix/languageCode',
           violations,
+          mode: mode,
         );
         return languageCodeDecoded == null
             ? null
@@ -1036,72 +1001,37 @@ final class FacetValuePatch implements ZorphyPatch<FacetValue> {
         violations,
       );
       translationsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<FacetValueTranslation>(
-            rawValue,
-            '$prefix/translations',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : FacetValueTranslation.fromWire(
-                      map,
-                    ).fold<FacetValueTranslation?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<FacetValueTranslation>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<FacetValueTranslation>(
-            rawValue,
-            '$prefix/translations',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : FacetValueTranslation.fromWire(
-                      map,
-                    ).fold<FacetValueTranslation?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<FacetValueTranslation>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/translations',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
-        );
-        return null;
+        final translationsDecoded =
+            ZorphyPatchWire.listValue<FacetValueTranslation>(
+              rawValue,
+              '$prefix/translations',
+              violations,
+              (element, elementPath, violations) => (() {
+                final map = ZorphyPatchWire.asObject(
+                  element,
+                  elementPath,
+                  violations,
+                );
+                return map == null
+                    ? null
+                    : FacetValueTranslation.fromWire(
+                        map,
+                        mode: mode,
+                        maxDepth: maxDepth,
+                        depth: (depth) + 1,
+                      ).fold<FacetValueTranslation?>((decoded) => decoded, (
+                        error,
+                      ) {
+                        violations.addAll(
+                          ZorphyPatchWire.prefix(error.violations, elementPath),
+                        );
+                        return null;
+                      });
+              })(),
+            );
+        return translationsDecoded == null
+            ? null
+            : PatchValue<List<FacetValueTranslation>>.set(translationsDecoded);
       })();
     }
     PatchValue<DateTime>? updatedAtValue;
@@ -1332,6 +1262,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [FacetValue] — one per writable field.
@@ -1611,6 +1577,80 @@ final class _FacetValueDescriptor
         ZorphySingleKeyDigestible<FacetValue> {
   const _FacetValueDescriptor._();
 
+  static final List<ZorphyDescriptorField<FacetValue, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<FacetValue, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<FacetValue, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<FacetValue, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<FacetValue, Object?>(
+      'facet',
+      (entity) => entity.facet,
+      (entity, value) => entity.copyWith(facet: value as Facet),
+    )),
+    (ZorphyDescriptorField<FacetValue, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<FacetValue, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<FacetValue, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<FacetValue, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) =>
+          entity.copyWith(translations: value as List<FacetValueTranslation>),
+    )),
+    (ZorphyDescriptorField<FacetValue, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    FacetValue.codePointer,
+    FacetValue.createdAtPointer,
+    FacetValue.customFieldsPointer,
+    FacetValue.facetPointer,
+    FacetValue.idPointer,
+    FacetValue.languageCodePointer,
+    FacetValue.namePointer,
+    FacetValue.translationsPointer,
+    FacetValue.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    FacetValue.codePointer,
+    FacetValue.createdAtPointer,
+    FacetValue.customFieldsPointer,
+    FacetValue.facetPointer,
+    FacetValue.idPointer,
+    FacetValue.languageCodePointer,
+    FacetValue.namePointer,
+    FacetValue.translationsPointer,
+    FacetValue.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'FacetValue';
   }
@@ -1624,9 +1664,9 @@ final class _FacetValueDescriptor
     return null;
   }
 
-  List<Field<FacetValue, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<FacetValue, Object?>> get principalKeyFields {
     return [
-      Field<FacetValue, Object?>(
+      ZorphyDescriptorField<FacetValue, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1634,7 +1674,7 @@ final class _FacetValueDescriptor
     ];
   }
 
-  Field<FacetValue, Object?> get principalKeyField {
+  ZorphyDescriptorField<FacetValue, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1698,50 +1738,50 @@ final class _FacetValueDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<FacetValue, Object?>> get fields {
+  List<ZorphyDescriptorField<FacetValue, Object?>> get fields {
     return [
-      Field<FacetValue, Object?>(
+      ZorphyDescriptorField<FacetValue, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<FacetValue, Object?>(
+      ZorphyDescriptorField<FacetValue, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<FacetValue, Object?>(
+      ZorphyDescriptorField<FacetValue, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<FacetValue, Object?>(
+      ZorphyDescriptorField<FacetValue, Object?>(
         'facet',
         (entity) => entity.facet,
         (entity, value) => entity.copyWith(facet: value as Facet),
       ),
-      Field<FacetValue, Object?>(
+      ZorphyDescriptorField<FacetValue, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<FacetValue, Object?>(
+      ZorphyDescriptorField<FacetValue, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<FacetValue, Object?>(
+      ZorphyDescriptorField<FacetValue, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<FacetValue, Object?>(
+      ZorphyDescriptorField<FacetValue, Object?>(
         'translations',
         (entity) => entity.translations,
         (entity, value) =>
             entity.copyWith(translations: value as List<FacetValueTranslation>),
       ),
-      Field<FacetValue, Object?>(
+      ZorphyDescriptorField<FacetValue, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -1800,23 +1840,15 @@ final class _FacetValueDescriptor
     return entity.id;
   }
 
-  Field<FacetValue, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<FacetValue, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<FacetValue> a,
     ZorphyPatch<FacetValue> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<FacetValue> composePatches(
@@ -1824,5 +1856,23 @@ final class _FacetValueDescriptor
     ZorphyPatch<FacetValue> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<FacetValue, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

@@ -218,6 +218,24 @@ class AuthenticateVariablesMockData {
   }
 }
 
+class AuthenticateVariablesWireFixtures {
+  AuthenticateVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AuthenticateVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('username'));
+    maps.add(Map<String, Object?>.of(base)..['username'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('password'));
+    maps.add(Map<String, Object?>.of(base)..['password'] = 12345);
+    return maps;
+  }
+}
+
 final class AuthenticateData
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const AuthenticateData.fromTrusted({required this.authenticate});
@@ -371,19 +389,6 @@ final class AuthenticateData
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<AuthenticateData, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/authenticate/')) {
-        final nested = AuthenticationResult.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<AuthenticateData, AuthenticationResult>(
-          path: authenticatePointer,
-          get: (root) => root.authenticate,
-          set: (root, value) => root.copyWith(authenticate: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       authenticatePointer => ZorphyLens<AuthenticateData, Object?>(
         path: authenticatePointer,
@@ -420,16 +425,8 @@ class AuthenticateDataMockData {
   AuthenticateDataMockData._();
 
   static AuthenticateData single({int seed = 0, int depth = 0}) {
-    if (depth > 8) {
-      throw UnsupportedError(
-        'AuthenticateDataMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
-      );
-    }
-    return AuthenticateData.fromTrusted(
-      authenticate: AuthenticationResultMockData.single(
-        seed: seed,
-        depth: depth + 1,
-      ),
+    throw UnsupportedError(
+      'AuthenticateDataMockData has no seedable value: authenticate is AuthenticationResult, which this emitter cannot seed',
     );
   }
 
@@ -446,6 +443,21 @@ class AuthenticateDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class AuthenticateDataWireFixtures {
+  AuthenticateDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AuthenticateDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('authenticate'));
+    return maps;
   }
 }
 
@@ -643,18 +655,42 @@ final class _AuthenticateVariablesDescriptor
     implements ZorphyValueDescriptor<AuthenticateVariables> {
   const _AuthenticateVariablesDescriptor._();
 
+  static final List<ZorphyDescriptorField<AuthenticateVariables, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AuthenticateVariables, Object?>(
+      'username',
+      (entity) => entity.username,
+      (entity, value) => entity.copyWith(username: value as String),
+    )),
+    (ZorphyDescriptorField<AuthenticateVariables, Object?>(
+      'password',
+      (entity) => entity.password,
+      (entity, value) => entity.copyWith(password: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AuthenticateVariables.usernamePointer,
+    AuthenticateVariables.passwordPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AuthenticateVariables.usernamePointer,
+    AuthenticateVariables.passwordPointer,
+  ];
+
   String get typeName {
     return 'AuthenticateVariables';
   }
 
-  List<Field<AuthenticateVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<AuthenticateVariables, Object?>> get fields {
     return [
-      Field<AuthenticateVariables, Object?>(
+      ZorphyDescriptorField<AuthenticateVariables, Object?>(
         'username',
         (entity) => entity.username,
         (entity, value) => entity.copyWith(username: value as String),
       ),
-      Field<AuthenticateVariables, Object?>(
+      ZorphyDescriptorField<AuthenticateVariables, Object?>(
         'password',
         (entity) => entity.password,
         (entity, value) => entity.copyWith(password: value as String),
@@ -673,12 +709,25 @@ final class _AuthenticateVariablesDescriptor
     return AuthenticateVariables.fromWire(raw, mode: mode);
   }
 
-  Field<AuthenticateVariables, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<AuthenticateVariables, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<AuthenticateVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -689,13 +738,31 @@ final class _AuthenticateDataDescriptor
     implements ZorphyValueDescriptor<AuthenticateData> {
   const _AuthenticateDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<AuthenticateData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AuthenticateData, Object?>(
+      'authenticate',
+      (entity) => entity.authenticate,
+      (entity, value) =>
+          entity.copyWith(authenticate: value as AuthenticationResult),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AuthenticateData.authenticatePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AuthenticateData.authenticatePointer,
+  ];
+
   String get typeName {
     return 'AuthenticateData';
   }
 
-  List<Field<AuthenticateData, Object?>> get fields {
+  List<ZorphyDescriptorField<AuthenticateData, Object?>> get fields {
     return [
-      Field<AuthenticateData, Object?>(
+      ZorphyDescriptorField<AuthenticateData, Object?>(
         'authenticate',
         (entity) => entity.authenticate,
         (entity, value) =>
@@ -715,12 +782,26 @@ final class _AuthenticateDataDescriptor
     return AuthenticateData.fromWire(raw, mode: mode);
   }
 
-  Field<AuthenticateData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<AuthenticateData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<AuthenticateData, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

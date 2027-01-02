@@ -178,11 +178,13 @@ final class Discount implements ZorphyValueBase, ZorphyBoundedWireEncodable {
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AdjustmentType? _type = ZorphyPatchWire.enumByName<AdjustmentType>(
+    final AdjustmentType? _type = _boundaryEnumFromWire<AdjustmentType>(
       AdjustmentType.values,
       raw_type,
+      (v) => AdjustmentType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     if (violations.isNotEmpty) {
       return BoundaryErr<Discount>(
@@ -215,7 +217,7 @@ final class Discount implements ZorphyValueBase, ZorphyBoundedWireEncodable {
       maxDepth: maxDepth,
     );
     map['description'] = this.description;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     return map;
   }
 
@@ -336,6 +338,27 @@ class DiscountMockData {
   }
 }
 
+class DiscountWireFixtures {
+  DiscountWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return DiscountMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('adjustmentSource'));
+    maps.add(Map<String, Object?>.of(base)..['adjustmentSource'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('amount'));
+    maps.add(Map<String, Object?>.of(base)..remove('amountWithTax'));
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -391,6 +414,42 @@ Map<String, Object?>? _boundaryObject(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [Discount] — one per writable field.
@@ -552,33 +611,78 @@ abstract final class DiscountFields {
 final class _DiscountDescriptor implements ZorphyValueDescriptor<Discount> {
   const _DiscountDescriptor._();
 
+  static final List<ZorphyDescriptorField<Discount, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Discount, Object?>(
+      'adjustmentSource',
+      (entity) => entity.adjustmentSource,
+      (entity, value) => entity.copyWith(adjustmentSource: value as String),
+    )),
+    (ZorphyDescriptorField<Discount, Object?>(
+      'amount',
+      (entity) => entity.amount,
+      (entity, value) => entity.copyWith(amount: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<Discount, Object?>(
+      'amountWithTax',
+      (entity) => entity.amountWithTax,
+      (entity, value) => entity.copyWith(amountWithTax: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<Discount, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<Discount, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AdjustmentType),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Discount.adjustmentSourcePointer,
+    Discount.amountPointer,
+    Discount.amountWithTaxPointer,
+    Discount.descriptionPointer,
+    Discount.typePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Discount.adjustmentSourcePointer,
+    Discount.amountPointer,
+    Discount.amountWithTaxPointer,
+    Discount.descriptionPointer,
+    Discount.typePointer,
+  ];
+
   String get typeName {
     return 'Discount';
   }
 
-  List<Field<Discount, Object?>> get fields {
+  List<ZorphyDescriptorField<Discount, Object?>> get fields {
     return [
-      Field<Discount, Object?>(
+      ZorphyDescriptorField<Discount, Object?>(
         'adjustmentSource',
         (entity) => entity.adjustmentSource,
         (entity, value) => entity.copyWith(adjustmentSource: value as String),
       ),
-      Field<Discount, Object?>(
+      ZorphyDescriptorField<Discount, Object?>(
         'amount',
         (entity) => entity.amount,
         (entity, value) => entity.copyWith(amount: value as ZfaMoney),
       ),
-      Field<Discount, Object?>(
+      ZorphyDescriptorField<Discount, Object?>(
         'amountWithTax',
         (entity) => entity.amountWithTax,
         (entity, value) => entity.copyWith(amountWithTax: value as ZfaMoney),
       ),
-      Field<Discount, Object?>(
+      ZorphyDescriptorField<Discount, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<Discount, Object?>(
+      ZorphyDescriptorField<Discount, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AdjustmentType),
@@ -597,12 +701,24 @@ final class _DiscountDescriptor implements ZorphyValueDescriptor<Discount> {
     return Discount.fromWire(raw, mode: mode);
   }
 
-  Field<Discount, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<Discount, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<Discount, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

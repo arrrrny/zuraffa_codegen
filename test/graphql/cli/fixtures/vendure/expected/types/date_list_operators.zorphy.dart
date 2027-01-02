@@ -186,6 +186,22 @@ class DateListOperatorsMockData {
   }
 }
 
+class DateListOperatorsWireFixtures {
+  DateListOperatorsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return DateListOperatorsMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('inList'));
+    maps.add(Map<String, Object?>.of(base)..['inList'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -270,13 +286,30 @@ final class _DateListOperatorsDescriptor
     implements ZorphyValueDescriptor<DateListOperators> {
   const _DateListOperatorsDescriptor._();
 
+  static final List<ZorphyDescriptorField<DateListOperators, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<DateListOperators, Object?>(
+      'inList',
+      (entity) => entity.inList,
+      (entity, value) => entity.copyWith(inList: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    DateListOperators.inListPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    DateListOperators.inListPointer,
+  ];
+
   String get typeName {
     return 'DateListOperators';
   }
 
-  List<Field<DateListOperators, Object?>> get fields {
+  List<ZorphyDescriptorField<DateListOperators, Object?>> get fields {
     return [
-      Field<DateListOperators, Object?>(
+      ZorphyDescriptorField<DateListOperators, Object?>(
         'inList',
         (entity) => entity.inList,
         (entity, value) => entity.copyWith(inList: value as DateTime),
@@ -295,12 +328,25 @@ final class _DateListOperatorsDescriptor
     return DateListOperators.fromWire(raw, mode: mode);
   }
 
-  Field<DateListOperators, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<DateListOperators, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<DateListOperators, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

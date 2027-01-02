@@ -248,19 +248,6 @@ final class CustomerGroup
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CustomerGroup, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/customers/')) {
-        final nested = CustomerList.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<CustomerGroup, CustomerList>(
-          path: customersPointer,
-          get: (root) => root.customers,
-          set: (root, value) => root.copyWith(customers: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       createdAtPointer => ZorphyLens<CustomerGroup, Object?>(
         path: createdAtPointer,
@@ -618,8 +605,11 @@ final class CustomerGroupPatch implements ZorphyPatch<CustomerGroup> {
   }
 
   static ZorphyBoundaryResult<CustomerGroupPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -676,16 +666,20 @@ final class CustomerGroupPatch implements ZorphyPatch<CustomerGroup> {
           );
           return map == null
               ? null
-              : CustomerList.fromWire(map)
-                    .fold<CustomerList?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/customers',
-                        ),
-                      );
-                      return null;
-                    });
+              : CustomerList.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<CustomerList?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/customers',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return customersDecoded == null
             ? null
@@ -1102,6 +1096,58 @@ final class _CustomerGroupDescriptor
         ZorphySingleKeyDigestible<CustomerGroup> {
   const _CustomerGroupDescriptor._();
 
+  static final List<ZorphyDescriptorField<CustomerGroup, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CustomerGroup, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<CustomerGroup, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<CustomerGroup, Object?>(
+      'customers',
+      (entity) => entity.customers,
+      (entity, value) => entity.copyWith(customers: value as CustomerList),
+    )),
+    (ZorphyDescriptorField<CustomerGroup, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<CustomerGroup, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<CustomerGroup, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CustomerGroup.createdAtPointer,
+    CustomerGroup.customFieldsPointer,
+    CustomerGroup.customersPointer,
+    CustomerGroup.idPointer,
+    CustomerGroup.namePointer,
+    CustomerGroup.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CustomerGroup.createdAtPointer,
+    CustomerGroup.customFieldsPointer,
+    CustomerGroup.customersPointer,
+    CustomerGroup.idPointer,
+    CustomerGroup.namePointer,
+    CustomerGroup.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'CustomerGroup';
   }
@@ -1115,9 +1161,9 @@ final class _CustomerGroupDescriptor
     return null;
   }
 
-  List<Field<CustomerGroup, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<CustomerGroup, Object?>> get principalKeyFields {
     return [
-      Field<CustomerGroup, Object?>(
+      ZorphyDescriptorField<CustomerGroup, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1125,7 +1171,7 @@ final class _CustomerGroupDescriptor
     ];
   }
 
-  Field<CustomerGroup, Object?> get principalKeyField {
+  ZorphyDescriptorField<CustomerGroup, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1189,34 +1235,34 @@ final class _CustomerGroupDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<CustomerGroup, Object?>> get fields {
+  List<ZorphyDescriptorField<CustomerGroup, Object?>> get fields {
     return [
-      Field<CustomerGroup, Object?>(
+      ZorphyDescriptorField<CustomerGroup, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<CustomerGroup, Object?>(
+      ZorphyDescriptorField<CustomerGroup, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<CustomerGroup, Object?>(
+      ZorphyDescriptorField<CustomerGroup, Object?>(
         'customers',
         (entity) => entity.customers,
         (entity, value) => entity.copyWith(customers: value as CustomerList),
       ),
-      Field<CustomerGroup, Object?>(
+      ZorphyDescriptorField<CustomerGroup, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<CustomerGroup, Object?>(
+      ZorphyDescriptorField<CustomerGroup, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<CustomerGroup, Object?>(
+      ZorphyDescriptorField<CustomerGroup, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -1278,23 +1324,17 @@ final class _CustomerGroupDescriptor
     return entity.id;
   }
 
-  Field<CustomerGroup, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<CustomerGroup, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<CustomerGroup> a,
     ZorphyPatch<CustomerGroup> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<CustomerGroup> composePatches(
@@ -1302,5 +1342,23 @@ final class _CustomerGroupDescriptor
     ZorphyPatch<CustomerGroup> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<CustomerGroup, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

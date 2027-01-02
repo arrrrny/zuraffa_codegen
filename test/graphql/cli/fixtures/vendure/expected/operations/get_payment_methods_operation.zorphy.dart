@@ -264,6 +264,24 @@ class GetPaymentMethodsDataMockData {
   }
 }
 
+class GetPaymentMethodsDataWireFixtures {
+  GetPaymentMethodsDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetPaymentMethodsDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('eligiblePaymentMethods'));
+    maps.add(
+      Map<String, Object?>.of(base)..['eligiblePaymentMethods'] = 'not-a-list',
+    );
+    return maps;
+  }
+}
+
 final class GetPaymentMethodsDataEligiblePaymentMethods
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetPaymentMethodsDataEligiblePaymentMethods.fromTrusted({
@@ -645,6 +663,33 @@ class GetPaymentMethodsDataEligiblePaymentMethodsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetPaymentMethodsDataEligiblePaymentMethodsWireFixtures {
+  GetPaymentMethodsDataEligiblePaymentMethodsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetPaymentMethodsDataEligiblePaymentMethodsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('isEligible'));
+    maps.add(Map<String, Object?>.of(base)..['isEligible'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['eligibilityMessage'] = 12345);
+    return maps;
   }
 }
 
@@ -1071,13 +1116,33 @@ final class _GetPaymentMethodsDataDescriptor
     implements ZorphyValueDescriptor<GetPaymentMethodsData> {
   const _GetPaymentMethodsDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetPaymentMethodsData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetPaymentMethodsData, Object?>(
+      'eligiblePaymentMethods',
+      (entity) => entity.eligiblePaymentMethods,
+      (entity, value) => entity.copyWith(
+        eligiblePaymentMethods:
+            value as List<GetPaymentMethodsDataEligiblePaymentMethods>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetPaymentMethodsData.eligiblePaymentMethodsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetPaymentMethodsData.eligiblePaymentMethodsPointer,
+  ];
+
   String get typeName {
     return 'GetPaymentMethodsData';
   }
 
-  List<Field<GetPaymentMethodsData, Object?>> get fields {
+  List<ZorphyDescriptorField<GetPaymentMethodsData, Object?>> get fields {
     return [
-      Field<GetPaymentMethodsData, Object?>(
+      ZorphyDescriptorField<GetPaymentMethodsData, Object?>(
         'eligiblePaymentMethods',
         (entity) => entity.eligiblePaymentMethods,
         (entity, value) => entity.copyWith(
@@ -1099,12 +1164,25 @@ final class _GetPaymentMethodsDataDescriptor
     return GetPaymentMethodsData.fromWire(raw, mode: mode);
   }
 
-  Field<GetPaymentMethodsData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetPaymentMethodsData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetPaymentMethodsData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1116,44 +1194,150 @@ final class _GetPaymentMethodsDataEligiblePaymentMethodsDescriptor
         ZorphyValueDescriptor<GetPaymentMethodsDataEligiblePaymentMethods> {
   const _GetPaymentMethodsDataEligiblePaymentMethodsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetPaymentMethodsDataEligiblePaymentMethods, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetPaymentMethodsDataEligiblePaymentMethods,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetPaymentMethodsDataEligiblePaymentMethods,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetPaymentMethodsDataEligiblePaymentMethods,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetPaymentMethodsDataEligiblePaymentMethods,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetPaymentMethodsDataEligiblePaymentMethods,
+      Object?
+    >(
+      'isEligible',
+      (entity) => entity.isEligible,
+      (entity, value) => entity.copyWith(isEligible: value as bool),
+    )),
+    (ZorphyDescriptorField<
+      GetPaymentMethodsDataEligiblePaymentMethods,
+      Object?
+    >(
+      'eligibilityMessage',
+      (entity) => entity.eligibilityMessage,
+      (entity, value) => entity.copyWith(eligibilityMessage: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      GetPaymentMethodsDataEligiblePaymentMethods,
+      Object?
+    >(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetPaymentMethodsDataEligiblePaymentMethods.idPointer,
+    GetPaymentMethodsDataEligiblePaymentMethods.codePointer,
+    GetPaymentMethodsDataEligiblePaymentMethods.namePointer,
+    GetPaymentMethodsDataEligiblePaymentMethods.descriptionPointer,
+    GetPaymentMethodsDataEligiblePaymentMethods.isEligiblePointer,
+    GetPaymentMethodsDataEligiblePaymentMethods.eligibilityMessagePointer,
+    GetPaymentMethodsDataEligiblePaymentMethods.customFieldsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetPaymentMethodsDataEligiblePaymentMethods.idPointer,
+    GetPaymentMethodsDataEligiblePaymentMethods.codePointer,
+    GetPaymentMethodsDataEligiblePaymentMethods.namePointer,
+    GetPaymentMethodsDataEligiblePaymentMethods.descriptionPointer,
+    GetPaymentMethodsDataEligiblePaymentMethods.isEligiblePointer,
+    GetPaymentMethodsDataEligiblePaymentMethods.eligibilityMessagePointer,
+    GetPaymentMethodsDataEligiblePaymentMethods.customFieldsPointer,
+  ];
+
   String get typeName {
     return 'GetPaymentMethodsDataEligiblePaymentMethods';
   }
 
-  List<Field<GetPaymentMethodsDataEligiblePaymentMethods, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetPaymentMethodsDataEligiblePaymentMethods, Object?>
+  >
+  get fields {
     return [
-      Field<GetPaymentMethodsDataEligiblePaymentMethods, Object?>(
+      ZorphyDescriptorField<
+        GetPaymentMethodsDataEligiblePaymentMethods,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetPaymentMethodsDataEligiblePaymentMethods, Object?>(
+      ZorphyDescriptorField<
+        GetPaymentMethodsDataEligiblePaymentMethods,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetPaymentMethodsDataEligiblePaymentMethods, Object?>(
+      ZorphyDescriptorField<
+        GetPaymentMethodsDataEligiblePaymentMethods,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetPaymentMethodsDataEligiblePaymentMethods, Object?>(
+      ZorphyDescriptorField<
+        GetPaymentMethodsDataEligiblePaymentMethods,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<GetPaymentMethodsDataEligiblePaymentMethods, Object?>(
+      ZorphyDescriptorField<
+        GetPaymentMethodsDataEligiblePaymentMethods,
+        Object?
+      >(
         'isEligible',
         (entity) => entity.isEligible,
         (entity, value) => entity.copyWith(isEligible: value as bool),
       ),
-      Field<GetPaymentMethodsDataEligiblePaymentMethods, Object?>(
+      ZorphyDescriptorField<
+        GetPaymentMethodsDataEligiblePaymentMethods,
+        Object?
+      >(
         'eligibilityMessage',
         (entity) => entity.eligibilityMessage,
         (entity, value) =>
             entity.copyWith(eligibilityMessage: value as String?),
       ),
-      Field<GetPaymentMethodsDataEligiblePaymentMethods, Object?>(
+      ZorphyDescriptorField<
+        GetPaymentMethodsDataEligiblePaymentMethods,
+        Object?
+      >(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
@@ -1177,14 +1361,27 @@ final class _GetPaymentMethodsDataEligiblePaymentMethodsDescriptor
     );
   }
 
-  Field<GetPaymentMethodsDataEligiblePaymentMethods, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetPaymentMethodsDataEligiblePaymentMethods, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetPaymentMethodsDataEligiblePaymentMethods,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

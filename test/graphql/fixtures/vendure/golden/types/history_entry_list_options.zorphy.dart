@@ -156,11 +156,13 @@ final class HistoryEntryListOptions
     final Object? raw_filterOperator = rawMap['filterOperator'];
     LogicalOperator? _filterOperator;
     if (raw_filterOperator != null) {
-      _filterOperator = ZorphyPatchWire.enumByName<LogicalOperator>(
+      _filterOperator = _boundaryEnumFromWire<LogicalOperator>(
         LogicalOperator.values,
         raw_filterOperator,
+        (v) => LogicalOperator.fromWire(v),
         filterOperatorPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_skip = rawMap['skip'];
@@ -222,7 +224,7 @@ final class HistoryEntryListOptions
     }
     final _filterOperator = this.filterOperator;
     if (_filterOperator != null) {
-      map['filterOperator'] = _filterOperator.name;
+      map['filterOperator'] = _filterOperator.toWire();
     }
     final _skip = this.skip;
     if (_skip != null) {
@@ -378,6 +380,22 @@ class HistoryEntryListOptionsMockData {
   }
 }
 
+class HistoryEntryListOptionsWireFixtures {
+  HistoryEntryListOptionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return HistoryEntryListOptionsMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['skip'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['take'] = 'not-an-int');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -433,6 +451,42 @@ Map<String, Object?>? _boundaryObject(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [HistoryEntryListOptions] — one per writable field.
@@ -628,36 +682,84 @@ final class _HistoryEntryListOptionsDescriptor
     implements ZorphyValueDescriptor<HistoryEntryListOptions> {
   const _HistoryEntryListOptionsDescriptor._();
 
+  static final List<ZorphyDescriptorField<HistoryEntryListOptions, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<HistoryEntryListOptions, Object?>(
+      'filter',
+      (entity) => entity.filter,
+      (entity, value) =>
+          entity.copyWith(filter: value as HistoryEntryFilterParameter?),
+    )),
+    (ZorphyDescriptorField<HistoryEntryListOptions, Object?>(
+      'filterOperator',
+      (entity) => entity.filterOperator,
+      (entity, value) =>
+          entity.copyWith(filterOperator: value as LogicalOperator?),
+    )),
+    (ZorphyDescriptorField<HistoryEntryListOptions, Object?>(
+      'skip',
+      (entity) => entity.skip,
+      (entity, value) => entity.copyWith(skip: value as int?),
+    )),
+    (ZorphyDescriptorField<HistoryEntryListOptions, Object?>(
+      'sort',
+      (entity) => entity.sort,
+      (entity, value) =>
+          entity.copyWith(sort: value as HistoryEntrySortParameter?),
+    )),
+    (ZorphyDescriptorField<HistoryEntryListOptions, Object?>(
+      'take',
+      (entity) => entity.take,
+      (entity, value) => entity.copyWith(take: value as int?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    HistoryEntryListOptions.filterPointer,
+    HistoryEntryListOptions.filterOperatorPointer,
+    HistoryEntryListOptions.skipPointer,
+    HistoryEntryListOptions.sortPointer,
+    HistoryEntryListOptions.takePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    HistoryEntryListOptions.filterPointer,
+    HistoryEntryListOptions.filterOperatorPointer,
+    HistoryEntryListOptions.skipPointer,
+    HistoryEntryListOptions.sortPointer,
+    HistoryEntryListOptions.takePointer,
+  ];
+
   String get typeName {
     return 'HistoryEntryListOptions';
   }
 
-  List<Field<HistoryEntryListOptions, Object?>> get fields {
+  List<ZorphyDescriptorField<HistoryEntryListOptions, Object?>> get fields {
     return [
-      Field<HistoryEntryListOptions, Object?>(
+      ZorphyDescriptorField<HistoryEntryListOptions, Object?>(
         'filter',
         (entity) => entity.filter,
         (entity, value) =>
             entity.copyWith(filter: value as HistoryEntryFilterParameter?),
       ),
-      Field<HistoryEntryListOptions, Object?>(
+      ZorphyDescriptorField<HistoryEntryListOptions, Object?>(
         'filterOperator',
         (entity) => entity.filterOperator,
         (entity, value) =>
             entity.copyWith(filterOperator: value as LogicalOperator?),
       ),
-      Field<HistoryEntryListOptions, Object?>(
+      ZorphyDescriptorField<HistoryEntryListOptions, Object?>(
         'skip',
         (entity) => entity.skip,
         (entity, value) => entity.copyWith(skip: value as int?),
       ),
-      Field<HistoryEntryListOptions, Object?>(
+      ZorphyDescriptorField<HistoryEntryListOptions, Object?>(
         'sort',
         (entity) => entity.sort,
         (entity, value) =>
             entity.copyWith(sort: value as HistoryEntrySortParameter?),
       ),
-      Field<HistoryEntryListOptions, Object?>(
+      ZorphyDescriptorField<HistoryEntryListOptions, Object?>(
         'take',
         (entity) => entity.take,
         (entity, value) => entity.copyWith(take: value as int?),
@@ -676,12 +778,25 @@ final class _HistoryEntryListOptionsDescriptor
     return HistoryEntryListOptions.fromWire(raw, mode: mode);
   }
 
-  Field<HistoryEntryListOptions, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<HistoryEntryListOptions, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<HistoryEntryListOptions, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

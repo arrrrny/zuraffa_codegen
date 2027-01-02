@@ -192,6 +192,22 @@ class ApplyCouponCodeVariablesMockData {
   }
 }
 
+class ApplyCouponCodeVariablesWireFixtures {
+  ApplyCouponCodeVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ApplyCouponCodeVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('couponCode'));
+    maps.add(Map<String, Object?>.of(base)..['couponCode'] = 12345);
+    return maps;
+  }
+}
+
 final class ApplyCouponCodeData
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const ApplyCouponCodeData.fromTrusted({required this.applyCouponCode});
@@ -348,19 +364,6 @@ final class ApplyCouponCodeData
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ApplyCouponCodeData, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/applyCouponCode/')) {
-        final nested = ApplyCouponCodeResult.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<ApplyCouponCodeData, ApplyCouponCodeResult>(
-          path: applyCouponCodePointer,
-          get: (root) => root.applyCouponCode,
-          set: (root, value) => root.copyWith(applyCouponCode: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       applyCouponCodePointer => ZorphyLens<ApplyCouponCodeData, Object?>(
         path: applyCouponCodePointer,
@@ -398,16 +401,8 @@ class ApplyCouponCodeDataMockData {
   ApplyCouponCodeDataMockData._();
 
   static ApplyCouponCodeData single({int seed = 0, int depth = 0}) {
-    if (depth > 8) {
-      throw UnsupportedError(
-        'ApplyCouponCodeDataMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
-      );
-    }
-    return ApplyCouponCodeData.fromTrusted(
-      applyCouponCode: ApplyCouponCodeResultMockData.single(
-        seed: seed,
-        depth: depth + 1,
-      ),
+    throw UnsupportedError(
+      'ApplyCouponCodeDataMockData has no seedable value: applyCouponCode is ApplyCouponCodeResult, which this emitter cannot seed',
     );
   }
 
@@ -424,6 +419,21 @@ class ApplyCouponCodeDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class ApplyCouponCodeDataWireFixtures {
+  ApplyCouponCodeDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ApplyCouponCodeDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('applyCouponCode'));
+    return maps;
   }
 }
 
@@ -593,13 +603,30 @@ final class _ApplyCouponCodeVariablesDescriptor
     implements ZorphyValueDescriptor<ApplyCouponCodeVariables> {
   const _ApplyCouponCodeVariablesDescriptor._();
 
+  static final List<ZorphyDescriptorField<ApplyCouponCodeVariables, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ApplyCouponCodeVariables, Object?>(
+      'couponCode',
+      (entity) => entity.couponCode,
+      (entity, value) => entity.copyWith(couponCode: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ApplyCouponCodeVariables.couponCodePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ApplyCouponCodeVariables.couponCodePointer,
+  ];
+
   String get typeName {
     return 'ApplyCouponCodeVariables';
   }
 
-  List<Field<ApplyCouponCodeVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<ApplyCouponCodeVariables, Object?>> get fields {
     return [
-      Field<ApplyCouponCodeVariables, Object?>(
+      ZorphyDescriptorField<ApplyCouponCodeVariables, Object?>(
         'couponCode',
         (entity) => entity.couponCode,
         (entity, value) => entity.copyWith(couponCode: value as String),
@@ -618,12 +645,25 @@ final class _ApplyCouponCodeVariablesDescriptor
     return ApplyCouponCodeVariables.fromWire(raw, mode: mode);
   }
 
-  Field<ApplyCouponCodeVariables, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ApplyCouponCodeVariables, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ApplyCouponCodeVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -634,13 +674,31 @@ final class _ApplyCouponCodeDataDescriptor
     implements ZorphyValueDescriptor<ApplyCouponCodeData> {
   const _ApplyCouponCodeDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<ApplyCouponCodeData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ApplyCouponCodeData, Object?>(
+      'applyCouponCode',
+      (entity) => entity.applyCouponCode,
+      (entity, value) =>
+          entity.copyWith(applyCouponCode: value as ApplyCouponCodeResult),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ApplyCouponCodeData.applyCouponCodePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ApplyCouponCodeData.applyCouponCodePointer,
+  ];
+
   String get typeName {
     return 'ApplyCouponCodeData';
   }
 
-  List<Field<ApplyCouponCodeData, Object?>> get fields {
+  List<ZorphyDescriptorField<ApplyCouponCodeData, Object?>> get fields {
     return [
-      Field<ApplyCouponCodeData, Object?>(
+      ZorphyDescriptorField<ApplyCouponCodeData, Object?>(
         'applyCouponCode',
         (entity) => entity.applyCouponCode,
         (entity, value) =>
@@ -660,12 +718,25 @@ final class _ApplyCouponCodeDataDescriptor
     return ApplyCouponCodeData.fromWire(raw, mode: mode);
   }
 
-  Field<ApplyCouponCodeData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ApplyCouponCodeData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ApplyCouponCodeData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

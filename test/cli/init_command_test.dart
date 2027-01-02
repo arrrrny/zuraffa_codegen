@@ -62,6 +62,9 @@ void main() {
         reason:
             'a generated app must consume hosted zuraffa_core, never git/path',
       );
+      // The facade line rides the facade train, not the kernel floor: the
+      // #2682 hold keeps zuraffa at 8.0.0-dev.72 until it publishes zorphy-5.
+      expect(pubspecSource, contains('zuraffa: ^$layerLine'));
       expect(pubspecSource, isNot(contains('git:')));
       expect(pubspecSource, isNot(contains('path: zuraffa_core')));
 
@@ -128,6 +131,7 @@ void main() {
           pubspec,
           contains('zuraffa_core: $packageZuraffaCoreConstraint'),
         );
+        expect(pubspec, contains('zuraffa: ^$layerLine'));
         expect(pubspec, isNot(contains('git:')));
         expect(pubspec, isNot(contains('path: zuraffa_core')));
         expect(

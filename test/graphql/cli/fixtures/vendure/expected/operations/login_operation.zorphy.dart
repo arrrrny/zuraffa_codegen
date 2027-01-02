@@ -256,6 +256,25 @@ class LoginVariablesMockData {
   }
 }
 
+class LoginVariablesWireFixtures {
+  LoginVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return LoginVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('username'));
+    maps.add(Map<String, Object?>.of(base)..['username'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('password'));
+    maps.add(Map<String, Object?>.of(base)..['password'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['rememberMe'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 final class LoginData implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const LoginData.fromTrusted({required this.login});
 
@@ -396,19 +415,6 @@ final class LoginData implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<LoginData, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/login/')) {
-        final nested = NativeAuthenticationResult.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<LoginData, NativeAuthenticationResult>(
-          path: loginPointer,
-          get: (root) => root.login,
-          set: (root, value) => root.copyWith(login: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       loginPointer => ZorphyLens<LoginData, Object?>(
         path: loginPointer,
@@ -443,16 +449,8 @@ class LoginDataMockData {
   LoginDataMockData._();
 
   static LoginData single({int seed = 0, int depth = 0}) {
-    if (depth > 8) {
-      throw UnsupportedError(
-        'LoginDataMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
-      );
-    }
-    return LoginData.fromTrusted(
-      login: NativeAuthenticationResultMockData.single(
-        seed: seed,
-        depth: depth + 1,
-      ),
+    throw UnsupportedError(
+      'LoginDataMockData has no seedable value: login is NativeAuthenticationResult, which this emitter cannot seed',
     );
   }
 
@@ -466,6 +464,21 @@ class LoginDataMockData {
 
   static List<LoginData> list({int count = 10}) {
     return List<LoginData>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class LoginDataWireFixtures {
+  LoginDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return LoginDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('login'));
+    return maps;
   }
 }
 
@@ -684,23 +697,54 @@ final class _LoginVariablesDescriptor
     implements ZorphyValueDescriptor<LoginVariables> {
   const _LoginVariablesDescriptor._();
 
+  static final List<ZorphyDescriptorField<LoginVariables, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<LoginVariables, Object?>(
+      'username',
+      (entity) => entity.username,
+      (entity, value) => entity.copyWith(username: value as String),
+    )),
+    (ZorphyDescriptorField<LoginVariables, Object?>(
+      'password',
+      (entity) => entity.password,
+      (entity, value) => entity.copyWith(password: value as String),
+    )),
+    (ZorphyDescriptorField<LoginVariables, Object?>(
+      'rememberMe',
+      (entity) => entity.rememberMe,
+      (entity, value) => entity.copyWith(rememberMe: value as bool?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    LoginVariables.usernamePointer,
+    LoginVariables.passwordPointer,
+    LoginVariables.rememberMePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    LoginVariables.usernamePointer,
+    LoginVariables.passwordPointer,
+    LoginVariables.rememberMePointer,
+  ];
+
   String get typeName {
     return 'LoginVariables';
   }
 
-  List<Field<LoginVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<LoginVariables, Object?>> get fields {
     return [
-      Field<LoginVariables, Object?>(
+      ZorphyDescriptorField<LoginVariables, Object?>(
         'username',
         (entity) => entity.username,
         (entity, value) => entity.copyWith(username: value as String),
       ),
-      Field<LoginVariables, Object?>(
+      ZorphyDescriptorField<LoginVariables, Object?>(
         'password',
         (entity) => entity.password,
         (entity, value) => entity.copyWith(password: value as String),
       ),
-      Field<LoginVariables, Object?>(
+      ZorphyDescriptorField<LoginVariables, Object?>(
         'rememberMe',
         (entity) => entity.rememberMe,
         (entity, value) => entity.copyWith(rememberMe: value as bool?),
@@ -719,12 +763,26 @@ final class _LoginVariablesDescriptor
     return LoginVariables.fromWire(raw, mode: mode);
   }
 
-  Field<LoginVariables, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<LoginVariables, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<LoginVariables, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -734,13 +792,27 @@ final class _LoginVariablesDescriptor
 final class _LoginDataDescriptor implements ZorphyValueDescriptor<LoginData> {
   const _LoginDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<LoginData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<LoginData, Object?>(
+      'login',
+      (entity) => entity.login,
+      (entity, value) =>
+          entity.copyWith(login: value as NativeAuthenticationResult),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [LoginData.loginPointer];
+
+  static final List<String> _descriptorWirePointers = [LoginData.loginPointer];
+
   String get typeName {
     return 'LoginData';
   }
 
-  List<Field<LoginData, Object?>> get fields {
+  List<ZorphyDescriptorField<LoginData, Object?>> get fields {
     return [
-      Field<LoginData, Object?>(
+      ZorphyDescriptorField<LoginData, Object?>(
         'login',
         (entity) => entity.login,
         (entity, value) =>
@@ -760,12 +832,24 @@ final class _LoginDataDescriptor implements ZorphyValueDescriptor<LoginData> {
     return LoginData.fromWire(raw, mode: mode);
   }
 
-  Field<LoginData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<LoginData, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<LoginData, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

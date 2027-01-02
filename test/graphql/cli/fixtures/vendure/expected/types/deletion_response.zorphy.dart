@@ -109,11 +109,13 @@ final class DeletionResponse
       _message = _boundaryAs<String>(raw_message, messagePointer, violations);
     }
     final Object? raw_result = rawMap['result'];
-    final DeletionResult? _result = ZorphyPatchWire.enumByName<DeletionResult>(
+    final DeletionResult? _result = _boundaryEnumFromWire<DeletionResult>(
       DeletionResult.values,
       raw_result,
+      (v) => DeletionResult.fromWire(v),
       resultPointer,
       violations,
+      mode: mode,
     );
     if (violations.isNotEmpty) {
       return BoundaryErr<DeletionResponse>(
@@ -137,7 +139,7 @@ final class DeletionResponse
     if (_message != null) {
       map['message'] = _message;
     }
-    map['result'] = this.result.name;
+    map['result'] = this.result.toWire();
     return map;
   }
 
@@ -221,6 +223,22 @@ class DeletionResponseMockData {
   }
 }
 
+class DeletionResponseWireFixtures {
+  DeletionResponseWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return DeletionResponseMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('result'));
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -242,6 +260,42 @@ T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [DeletionResponse] — one per writable field.
@@ -325,18 +379,42 @@ final class _DeletionResponseDescriptor
     implements ZorphyValueDescriptor<DeletionResponse> {
   const _DeletionResponseDescriptor._();
 
+  static final List<ZorphyDescriptorField<DeletionResponse, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<DeletionResponse, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String?),
+    )),
+    (ZorphyDescriptorField<DeletionResponse, Object?>(
+      'result',
+      (entity) => entity.result,
+      (entity, value) => entity.copyWith(result: value as DeletionResult),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    DeletionResponse.messagePointer,
+    DeletionResponse.resultPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    DeletionResponse.messagePointer,
+    DeletionResponse.resultPointer,
+  ];
+
   String get typeName {
     return 'DeletionResponse';
   }
 
-  List<Field<DeletionResponse, Object?>> get fields {
+  List<ZorphyDescriptorField<DeletionResponse, Object?>> get fields {
     return [
-      Field<DeletionResponse, Object?>(
+      ZorphyDescriptorField<DeletionResponse, Object?>(
         'message',
         (entity) => entity.message,
         (entity, value) => entity.copyWith(message: value as String?),
       ),
-      Field<DeletionResponse, Object?>(
+      ZorphyDescriptorField<DeletionResponse, Object?>(
         'result',
         (entity) => entity.result,
         (entity, value) => entity.copyWith(result: value as DeletionResult),
@@ -355,12 +433,26 @@ final class _DeletionResponseDescriptor
     return DeletionResponse.fromWire(raw, mode: mode);
   }
 
-  Field<DeletionResponse, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<DeletionResponse, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<DeletionResponse, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
