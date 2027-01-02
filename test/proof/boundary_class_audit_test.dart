@@ -209,13 +209,16 @@ class PlainService {
 
     // The exemption is narrow, not a blanket skip for *Service names: a plain
     // *Service with a real non-conforming method is still graded (guard).
-    test('still grades a plain *Service method that is not an Object override', () {
-      const source = '''
+    test(
+      'still grades a plain *Service method that is not an Object override',
+      () {
+        const source = '''
 class PlainService {
   Future<String> fetch(String id) async => id;
 }
 ''';
-      expect(codes(source), contains('ZFA006'));
-    });
+        expect(codes(source), contains('ZFA006'));
+      },
+    );
   });
 }
