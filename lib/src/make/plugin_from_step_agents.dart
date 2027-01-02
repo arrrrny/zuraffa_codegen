@@ -274,7 +274,43 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
     );
   }
   final outputType = _trimmed(spec['outputType']) ?? target;
-  final intentType = _trimmed(spec['intentType']) ?? 'Update$target';
+  // #2758: `--params` sets the execute input. A bare type becomes the input
+  // type; a multi-token value is a "Type name" field list that generates an
+  // input intent (issue #2758). An explicit `intentType` always wins.
+  final params = spec['params'];
+  final paramsStr = params is String ? params.trim() : null;
+  final paramsIsBareType =
+      paramsStr != null && !paramsStr.contains(RegExp(r'\s'));
+  final explicitIntent = _trimmed(spec['intentType']);
+  String? inputIntentName;
+  List<({String name, String type})>? inputIntentFields;
+  final String intentType;
+  if (explicitIntent != null) {
+    intentType = explicitIntent;
+  } else if (paramsIsBareType) {
+    intentType = paramsStr;
+  } else if (paramsStr != null) {
+    // Field form: "Type name" pairs -> a generated input intent class.
+    final tokens = paramsStr
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty)
+        .toList();
+    if (tokens.length.isOdd) {
+      throw CliUsageException(
+        'usecase "${step.label}" has --params "$paramsStr", which is not a '
+        'type or a "Type name" field list; give a type or an even number of '
+        '"Type name" pairs',
+      );
+    }
+    inputIntentName = '${_trimmed(spec['name']) ?? _requireTarget(step)}Intent';
+    inputIntentFields = [
+      for (var index = 0; index < tokens.length; index += 2)
+        (name: tokens[index + 1], type: tokens[index]),
+    ];
+    intentType = inputIntentName;
+  } else {
+    intentType = 'Update$target';
+  }
   // A step that names no dependencies keeps the legacy repository default,
   // but an EXPLICIT empty list means exactly that: a pure-CPU use case with no
   // injected port (#1304). Only a list opts out of the default: an absent key
@@ -300,7 +336,7 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
   final durableGuard = _durableGuardSpec(step, spec['durableGuard']);
 
   return UseCaseSpec(
-    outputPath: _useCasePath(step, spec, 'outputPath', requireDart: true),
+    outputPath: _usecaseOutputPath(step, spec),
     testRoot: _useCasePath(step, spec, 'testRoot'),
     testRunner: _useCaseTestRunner(step, spec['testRunner']),
     bodyExtension: _useCaseBool(step, spec, 'bodyExtension'),
@@ -317,6 +353,8 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
     durableGuard: durableGuard,
     storeFreshness: storeFreshness,
     shell: _useCaseShell(step, spec['shell']),
+    inputIntentName: inputIntentName,
+    inputIntentFields: inputIntentFields,
   );
 }
 
@@ -346,6 +384,22 @@ String? _useCasePath(
     );
   }
   return path;
+}
+
+/// The use case's output library path: an explicit `outputPath` wins, else a
+/// `--domain` value nests the usecase under `lib/src/domain/<domain>/usecases/`,
+/// else the default (`lib/src/domain/usecases/<task>.dart`, from
+/// [UseCaseSpec.resolvedOutputPath]). #2758.
+String? _usecaseOutputPath(MakeStep step, Map<String, Object?> spec) {
+  final explicit = _useCasePath(step, spec, 'outputPath', requireDart: true);
+  if (explicit != null) return explicit;
+  final domain = _trimmed(spec['domain']);
+  if (domain == null) return null;
+  final name = _trimmed(spec['name']) ?? _requireTarget(step);
+  final stem = snakeCase(useCaseTaskName(name));
+  final path =
+      'lib/src/domain/${_relativePath(step, 'domain', domain)}/usecases/$stem.dart';
+  return _relativePath(step, 'outputPath', path);
 }
 
 /// The harness the paired test imports; absent means follow the package.

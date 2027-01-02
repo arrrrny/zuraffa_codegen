@@ -248,6 +248,17 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
             shell: shell,
           );
     if (shell == null) {
+      // #2758: a `--params` field list generates an input intent class beside
+      // the use case, which references it as its execute input.
+      if (!spec.durable && spec.inputIntentFields != null) {
+        return Library(
+          (b) => b
+            ..directives.addAll([
+              for (final uri in typeImports.values) Directive.import(uri),
+            ])
+            ..body.addAll([generated as Class, _inputIntentClass(spec)]),
+        );
+      }
       // A body-extension spec still needs the body part directive even with no
       // shell (zuraffa_codegen#2211); a durable spec with no shell is just the
       // factory Library.
@@ -267,6 +278,41 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
     // and merge the shell's imports/parts directives; shell FIELDS are refused
     // in UseCaseSpec.problems and never applied (zuraffa_codegen#2211).
     return _durableShell(generated as Library, shell, spec, typeImports);
+  }
+
+  /// The generated input intent class for [spec]'s `--params` field list
+  /// (issue #2758): one final field per `"Type name"` pair, constructed by
+  /// name. The use case's execute input is this class.
+  Class _inputIntentClass(UseCaseSpec spec) {
+    final fields = spec.inputIntentFields!;
+    return Class((b) {
+      b.name = spec.inputIntentName!;
+      b.fields.addAll([
+        for (final f in fields)
+          Field(
+            (f2) => f2
+              ..name = f.name
+              ..type = refer(f.type)
+              ..modifier = FieldModifier.final$,
+          ),
+      ]);
+      b.constructors.add(
+        Constructor(
+          (c) => c
+            ..requiredParameters.addAll([
+              for (final f in fields)
+                Parameter(
+                  (p) => p
+                    ..name = f.name
+                    ..type = refer(f.type),
+                ),
+            ])
+            ..initializers.addAll([
+              for (final f in fields) Code('${f.name} = ${f.name}'),
+            ]),
+        ),
+      );
+    });
   }
 
   /// Wraps a Class in a Library carrying [shell]'s imports/parts/body part.
@@ -423,7 +469,16 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
     // Composite tokens (`List<Product>`, `String?`) resolve through their named
     // parts (zuraffa_codegen#2211): the resolver sees `Product`, never the whole
     // token as one unresolvable name.
-    final names = _referencedTypeNames().difference(declared.keys.toSet());
+    // A `--params` field list generates its input intent beside the use case
+    // (#2758), so the generated name is not a consumer type to resolve or
+    // import; its field types still are and stay in the set below.
+    final generatedInputIntentNames = {
+      for (final spec in usecases)
+        if (spec.inputIntentFields != null) spec.inputIntentName!,
+    };
+    final names = _referencedTypeNames()
+        .difference(declared.keys.toSet())
+        .difference(generatedInputIntentNames);
     // A type the use case's own library declares (a zorphy part beside the
     // shell, a type the body part declares) needs no import: importing itself
     // is a cycle. The resolver answers the owning library for a part
@@ -477,10 +532,17 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
   Future<List<String>> _intentFieldProblems() async {
     final projectRoot = root;
     if (projectRoot == null) return const [];
-    final resolution = await TypeLibraryResolver(root: projectRoot)
-        .resolve({for (final spec in usecases) spec.intentType});
-    return [
+    // A `--params` field list generates its input intent beside the use case
+    // (#2758), so there is no existing consumer intent to audit; those specs
+    // are skipped here and their fields come from the spec.
+    final audited = [
       for (final spec in usecases)
+        if (spec.inputIntentFields == null) spec,
+    ];
+    final resolution = await TypeLibraryResolver(root: projectRoot)
+        .resolve({for (final spec in audited) spec.intentType});
+    return [
+      for (final spec in audited)
         ...IntentFieldAudit.problemsFor(
           spec,
           typeImports: resolution.imports,

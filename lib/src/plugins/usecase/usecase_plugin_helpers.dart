@@ -14,6 +14,9 @@ extension _UseCasePluginHelpers on UseCasePlugin {
       entry.returnType,
       for (final parameter in entry.parameters) parameter.type,
     ],
+    ...(spec.inputIntentFields ?? const <({String name, String type})>[]).map(
+      (f) => f.type,
+    ),
   ];
 
   /// Every type name the specs reference: the named parts of intent, output,
@@ -38,6 +41,8 @@ extension _UseCasePluginHelpers on UseCasePlugin {
         for (final parameter in entry.parameters)
           ...UseCasePatterns.namedTypesIn(parameter.type),
       ],
+      ...(spec.inputIntentFields ?? const <({String name, String type})>[])
+          .expand((f) => UseCasePatterns.namedTypesIn(f.type)),
     ],
   };
 }

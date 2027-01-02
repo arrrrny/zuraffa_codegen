@@ -116,7 +116,16 @@ void _configureMake(ArgParser parser) => parser
     help:
         'emit the DI registration that binds the descriptor and resolves '
         'the adapter',
-  );
+  )
+  ..addOption(
+    'domain',
+    help: 'the domain the use case is generated under; shapes the output path',
+  )
+  ..addOption(
+    'params',
+    help: 'the use case input: a type, or "Type name" fields for a generated input intent',
+  )
+  ..addOption('returns', help: 'the use case return type');
 
 Future<int> _run(
   ArgResults results,
@@ -190,6 +199,24 @@ Future<int> _run(
         }
         i++;
         _foldAxis(steps, 'persistence', argv[i]);
+      case '--returns':
+        if (i + 1 >= argv.length) {
+          throw CliUsageException('--returns requires a type');
+        }
+        i++;
+        _foldUsecaseOption(steps, 'outputType', argv[i]);
+      case '--params':
+        if (i + 1 >= argv.length) {
+          throw CliUsageException('--params requires a value');
+        }
+        i++;
+        _foldUsecaseOption(steps, 'params', argv[i]);
+      case '--domain':
+        if (i + 1 >= argv.length) {
+          throw CliUsageException('--domain requires a value');
+        }
+        i++;
+        _foldUsecaseOption(steps, 'domain', argv[i]);
       default:
         // `--flag=value` spellings the parser accepts must fold here too,
         // otherwise they parse but are silently dropped from the plan.
@@ -205,8 +232,41 @@ Future<int> _run(
             'persistence',
             arg.substring('--persistence='.length),
           );
+        } else if (arg.startsWith('--returns=')) {
+          _foldUsecaseOption(
+            steps,
+            'outputType',
+            arg.substring('--returns='.length),
+          );
+        } else if (arg.startsWith('--params=')) {
+          _foldUsecaseOption(
+            steps,
+            'params',
+            arg.substring('--params='.length),
+          );
+        } else if (arg.startsWith('--domain=')) {
+          _foldUsecaseOption(
+            steps,
+            'domain',
+            arg.substring('--domain='.length),
+          );
         } else if (!arg.startsWith('-')) {
-          steps.add(_stepFrom(arg));
+          // Consumers document the inverse positional spelling `Target plugin`
+          // (e.g. `zfa make ResolveSellerForPriceCheck usecase`) alongside the
+          // canonical `plugin:Target`. A bare token followed by a known plugin
+          // is invalid as two steps today (a bare target names an unknown
+          // plugin; a bare plugin has no target), so folding them into one
+          // step is a strict fix and cannot regress valid `plugin:Target`
+          // usage — those tokens carry a colon and never enter this merge.
+          if (i + 1 < argv.length &&
+              !arg.contains(':') &&
+              !kMakePluginIds.contains(arg) &&
+              kMakePluginIds.contains(argv[i + 1])) {
+            steps.add(_stepFrom('${argv[i + 1]}:$arg'));
+            i++; // consume the plugin token so it is not stepped twice
+          } else {
+            steps.add(_stepFrom(arg));
+          }
         }
     }
   }
@@ -327,6 +387,34 @@ void _foldAxis(List<MakeStep> steps, String key, String value) {
 
 /// A folded axis value as the JSON scalar it stands for.
 Object? _scalar(String value) => value == 'true' ? true : value;
+
+/// Folds one `--domain`/`--params`/`--returns` value onto the usecase step
+/// that precedes it, as a spec entry.
+///
+/// The axis belongs to the `usecase` plugin, so the step it binds to must be
+/// one: `zfa make entity:X --domain=d` would otherwise fold `domain` into the
+/// entity step, where the entity spec ignores it and the flag silently does
+/// nothing. MERGE, never replace: the value replaces its own key so a repeated
+/// flag is last-wins, matching the other axes.
+void _foldUsecaseOption(List<MakeStep> steps, String key, String value) {
+  if (steps.isEmpty) {
+    throw CliUsageException('--$key must follow a usecase step');
+  }
+  final current = steps.last;
+  if (current.plugin != 'usecase') {
+    throw CliUsageException(
+      '--$key must follow a usecase step, not ${current.label}',
+    );
+  }
+  steps.removeLast();
+  steps.add(
+    MakeStep(
+      plugin: current.plugin,
+      target: current.target,
+      spec: <String, Object?>{...current.spec, key: value},
+    ),
+  );
+}
 
 MakeStep _stepFrom(String token) {
   try {
