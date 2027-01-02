@@ -67,14 +67,12 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
   // Fields + constructor
   // ---------------------------------------------------------------------------
 
-  /// The process-wide owner field: a side-owner SQLite `Database` for the
-  /// sqlite backend (#2097 — no listening socket), or the bound loopback
-  /// `ServerSocket` for JSONL (a JSON-lines file has no database to hold an
-  /// exclusive lock). Exactly one is emitted, chosen by the backend.
+  /// The process-wide owner field: the side-owner SQLite `Database`
+  /// for BOTH backends (#2756 — one fence both honor). JSONL claims the
+  /// same `<file>.lock.owner` exclusive lock as SQLite, so a JSONL holder
+  /// and a SQLite holder can never both acquire.
   List<Field> _ownerArbiterFields(DurableStorageBackend backend) =>
-      backend == DurableStorageBackend.sqlite
-      ? [_lateFinalField('_ownerDatabase', 'Database')]
-      : [_lateFinalField('_ownerSocket', 'ServerSocket')];
+      [_lateFinalField('_ownerDatabase', 'Database')];
 
   List<Field> _fields(DurableStorageBackend backend) => [
     if (backend == DurableStorageBackend.jsonl)
@@ -181,16 +179,11 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
 
   Method _openMethod(String className, DurableStorageBackend backend) {
     final lockMessage = _lockMessage(className);
-    // The owner handle: a side-owner SQLite database for the sqlite backend
-    // (#2097), the bound loopback socket for JSONL. The open prologue and
-    // both tails thread the same names so the fence claim and its release
-    // agree, and the emitted field is backend-conditional (_fields).
-    final ownerVar = backend == DurableStorageBackend.sqlite
-        ? 'ownerDatabase'
-        : 'ownerSocket';
-    final ownerField = backend == DurableStorageBackend.sqlite
-        ? '_ownerDatabase'
-        : '_ownerSocket';
+    // The owner handle: the side-owner SQLite `Database` for BOTH
+    // backends (#2756 — one fence both honor). The open prologue and both
+    // tails thread the same names so the fence claim and its release agree.
+    final ownerVar = 'ownerDatabase';
+    final ownerField = '_ownerDatabase';
     final openDocs = <String>[
       '/// Opens the single-owner durable store on [file].',
       if (backend == DurableStorageBackend.sqlite) ...<String>[

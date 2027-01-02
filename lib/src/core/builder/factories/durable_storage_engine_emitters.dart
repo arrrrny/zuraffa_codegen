@@ -36,22 +36,17 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
     if (backend == DurableStorageBackend.jsonl) _noteTerminalMethod(),
     _journalOrderedMethod(backend),
     _checkpointKeyMethod(),
-    // The single-owner fence is backend-specific (#2097): SQLite claims it with
-    // a side-owner database exclusive lock (no socket/probe/token), JSONL
-    // keeps the loopback socket + `<lock>.owner.<port>` token arbiter (a
-    // JSON-lines file has no database). Routing here keeps the JSONL emission
-    // byte-identical while the SQLite emission carries the database arbiter.
-    ...(backend == DurableStorageBackend.sqlite
-        ? [
-            _acquireOwnerDatabaseMethod(className(backend)),
-            _releaseOwnerDatabaseMethod(),
-          ]
-        : [
-            _acquireOwnerMethod(className(backend)),
-            _ownerClaimRetryAfterMethod(),
-            _ownerAnswersMethod(),
-            _releaseOwnerMethod(),
-          ]),
+    // The single-owner fence is ONE arbiter for both backends (#2756): the
+    // side-owner SQLite database `<file>.lock.owner` with an EXCLUSIVE
+    // transaction. JSONL has no data database of its own, so it claims the
+    // same side-owner database rather than a socket/token arbiter — one fence
+    // both backends honor, so a JSONL holder and a SQLite holder on the same
+    // path can never both acquire. The side database is an unconditional
+    // dependency (sqlite3) and its exclusive lock is released by the OS when
+    // the holder crashes, so there is no stale token to reclaim and no
+    // listening socket (no macOS App Sandbox entitlement/firewall prompt).
+    _acquireOwnerDatabaseMethod(className(backend)),
+    _releaseOwnerDatabaseMethod(),
   ];
 
   /// Refuses a mutation while the shared connection carries an open
