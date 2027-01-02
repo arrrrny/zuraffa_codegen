@@ -421,4 +421,98 @@ void main() {
       expect(result.isValid, isFalse, reason: 'invoke argument');
     });
   });
+
+/// Issue #2742: a nullable optional `@ZorphyIntent` argument must derive a
+/// JSON Schema type array (`['<json type>', 'null']`), not the bare Dart type
+/// string. The five fields from the issue, one per capability family.
+group('browser_rpc input schema — nullable type arrays (#2742)', () {
+  const _spec = BrowserRpcSpec(
+    capability: 'BrowserRpc',
+    methods: [
+      BrowserRpcMethodSpec(
+        name: 'browser_network_query',
+        description: 'Query the network.',
+        arguments: [
+          BrowserRpcArgumentSpec(
+            name: 'urlFilter',
+            type: 'String?',
+            required: false,
+          ),
+        ],
+      ),
+      BrowserRpcMethodSpec(
+        name: 'profile_list',
+        description: 'List profiles.',
+        arguments: [
+          BrowserRpcArgumentSpec(
+            name: 'includeDisabled',
+            type: 'bool?',
+            required: false,
+          ),
+        ],
+      ),
+      BrowserRpcMethodSpec(
+        name: 'session_list',
+        description: 'List sessions.',
+        arguments: [
+          BrowserRpcArgumentSpec(
+            name: 'profileId',
+            type: 'String?',
+            required: false,
+          ),
+        ],
+      ),
+      BrowserRpcMethodSpec(
+        name: 'recipe_list',
+        description: 'List recipes.',
+        arguments: [
+          BrowserRpcArgumentSpec(
+            name: 'profileId',
+            type: 'String?',
+            required: false,
+          ),
+        ],
+      ),
+      BrowserRpcMethodSpec(
+        name: 'markdown_convert',
+        description: 'Convert HTML to markdown.',
+        arguments: [
+          BrowserRpcArgumentSpec(
+            name: 'maxInputBytes',
+            type: 'int?',
+            required: false,
+          ),
+        ],
+      ),
+    ],
+  );
+
+  Object? _typeOf(String method, String argument) {
+    final schema = _spec.methods
+        .firstWhere((m) => m.name == method)
+        .resolvedInputSchema;
+    final properties = schema['properties']! as Map<String, Object?>;
+    return (properties[argument]! as Map<String, Object?>)['type'];
+  }
+
+  test('nullable optional fields emit JSON Schema type arrays', () {
+    expect(_typeOf('browser_network_query', 'urlFilter'), ['string', 'null']);
+    expect(_typeOf('profile_list', 'includeDisabled'), ['boolean', 'null']);
+    expect(_typeOf('session_list', 'profileId'), ['string', 'null']);
+    expect(_typeOf('recipe_list', 'profileId'), ['string', 'null']);
+    expect(_typeOf('markdown_convert', 'maxInputBytes'), ['integer', 'null']);
+  });
+
+  test('non-nullable arguments keep their current single-string type', () {
+    // Scope guard: the fix must not widen to non-nullable types.
+    final method = const BrowserRpcMethodSpec(
+      name: 'm',
+      description: 'd',
+      arguments: [BrowserRpcArgumentSpec(name: 'a', type: 'String')],
+    );
+    final properties = method.resolvedInputSchema['properties']
+        ! as Map<String, Object?>;
+    expect((properties['a']! as Map<String, Object?>)['type'], 'String');
+  });
+});
 }
