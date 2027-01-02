@@ -96,8 +96,9 @@ void main() {
 
   test('a non-removing seed on a non-empty remote keeps earlier cursors '
       'reconstructable', () async {
-    final result =
-        await _runInMemorySuite(_nonRemovingSeedOnNonEmptyKeepsCursors);
+    final result = await _runInMemorySuite(
+      _nonRemovingSeedOnNonEmptyKeepsCursors,
+    );
     expect(
       result.exitCode,
       0,
