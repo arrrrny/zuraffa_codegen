@@ -890,7 +890,7 @@ void main() {
   // expired token before authorize() is called again.
   test('the 401 retry runs onUnauthorized before re-authorizing', () {
     final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
-    final callback = body.indexOf('await _onUnauthorized?.call();');
+    final callback = body.indexOf('_onUnauthorized?.call()');
     final firstAttempt = body.indexOf('attempt().timeout(_timeout)');
     final retry = body.indexOf('attempt().timeout(_timeout)', firstAttempt + 1);
 
@@ -922,7 +922,8 @@ void main() {
     expect(
       body,
       contains('_onUnauthorized?.call().timeout(_timeout)'),
-      reason: 'the emitted _send must bound the unauthorized handler by the '
+      reason:
+          'the emitted _send must bound the unauthorized handler by the '
           'request timeout; a bare `_onUnauthorized?.call();` runs OUTSIDE '
           'the timeout and unboundedly delays the retry',
     );
