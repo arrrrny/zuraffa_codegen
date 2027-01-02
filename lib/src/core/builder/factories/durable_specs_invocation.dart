@@ -53,14 +53,45 @@ final class DurableIdentifier {
 /// `maxDelay` takes a [Duration], not because their import is missing.
 const Set<String> _resolvableInvocationTypes = <String>{'Duration'};
 
+/// The nested invocation types the retry-policy surface re-emits that are
+/// constant constructors, so a policy built from them can be emitted `const`.
+/// Mirrors the surface's resolvable nested type (issue #2710).
+const Set<String> _constNestedTypes = <String>{'Duration'};
+
+/// Whether [value] is a constant expression: a primitive, a list of them, a
+/// nested `dart:core` constant-constructor invocation with constant arguments,
+/// or an identifier. An identifier is a const reference — in a retry policy
+/// the only identifier positions are `backoff` (a function, i.e. a const tear
+///-off) and const-valued `maxAttempts`/`maxDelay`/`jitter` references — so it
+/// is treated as constant. The repo's compiles-clean/runtime tests analyze and
+/// run the emitted code, so a policy that is genuinely non-const surfaces as a
+/// compile failure rather than a silent miscompile (issue #2710).
+bool _isConstEligibleValue(Object? value) => switch (value) {
+  null || bool _ || num _ || String _ => true,
+  DurableInvocation(:final type, :final arguments) =>
+    _constNestedTypes.contains(type) && _isConstEligibleArgs(arguments),
+  List<Object?>() => value.every(_isConstEligibleValue),
+  DurableIdentifier() => true,
+  _ => false,
+};
+
+bool _isConstEligibleArgs(Map<String, Object?> arguments) =>
+    arguments.values.every(_isConstEligibleValue);
+
 /// Renders [invocation] back to source.
 ///
 /// [root] names the outer type with its library so the emitter allocates that
 /// import; a nested invocation (`Duration(...)`) must resolve by plain name.
+/// When [constRoot] is set and the invocation is an unnamed, non-empty
+/// constant expression, the result is prefixed with `const` so Dart const
+/// canonicalization shares the object with an equal const declaration
+/// (issue #2710). A policy carrying an identifier or a named constructor is
+/// re-emitted unbound — never a `const` that would not compile.
 String renderInvocation(
   String Function(Reference) a,
   DurableInvocation invocation, {
   Reference? root,
+  bool constRoot = false,
 }) {
   if (root == null && !_resolvableInvocationTypes.contains(invocation.type)) {
     throw ZfaMisuseError(
@@ -76,7 +107,14 @@ String renderInvocation(
   final arguments = invocation.arguments.entries
       .map((entry) => '${entry.key}: ${renderArgument(a, entry.value)}')
       .join(', ');
-  return '$target($arguments)';
+  final constPrefix =
+      constRoot &&
+          invocation.constructor == null &&
+          invocation.arguments.isNotEmpty &&
+          _isConstEligibleArgs(invocation.arguments)
+      ? 'const '
+      : '';
+  return '$constPrefix$target($arguments)';
 }
 
 /// Renders one argument value of a [DurableInvocation].

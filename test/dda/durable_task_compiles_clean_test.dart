@@ -432,7 +432,7 @@ void main() {
     // dropped retry policy would analyze clean while testing nothing.
     expect(
       useCase,
-      contains('retryPolicy: ZfaTaskRetryPolicy('),
+      contains('ZfaTaskRetryPolicy('),
       reason: 'the fixture must exercise the retry-policy emission',
     );
     // The fixture's `fetch` REQUIRES the runtime (it renews its lease in the
