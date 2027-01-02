@@ -58,30 +58,36 @@ void main() {
           'lib/src/testing/zfa_e2e_driver_store.dart',
           'lib/src/testing/zfa_flutter_xray_driver.dart',
           'lib/src/testing/zfa_vm_service_e2e_driver.dart',
-          'lib/src/testing/zfa_widget_e2e_driver.dart',
           'lib/zuraffa_flutter_testing.dart',
           'test/testing/hydrate_facet_test.dart',
           'test/testing/zfa_e2e_driver_test.dart',
           'test/testing/zfa_flutter_xray_driver_test.dart',
+          'test/testing/zfa_widget_e2e_driver.dart',
         ]),
       );
     });
 
-    test('the entrypoint exports the API, the widget backend and the VM backend (issue 2001)', () {
+    test('the entrypoint exports the API, the VM backend and the X-Ray driver, '
+        'but not the flutter_test widget backend (issue #2737)', () {
       final barrel = emitMap(manifest)['lib/zuraffa_flutter_testing.dart']!;
       expect(barrel, contains("export 'src/testing/zfa_e2e_driver.dart';"));
-      // Issue 2001: the in-process flutter_test backend is emitted into
-      // lib/src/testing/ and the barrel re-exports it, so the public import
-      // `package:zuraffa_flutter/zuraffa_flutter_testing.dart` yields
-      // `ZfaWidgetE2eDriver` again (the dev.66 re-emit dropped it).
+      // Issue #2737: the flutter_test widget backend is emitted under test/
+      // and is NOT barrel-exported, so no published lib/ file imports
+      // flutter_test and it stays a dev dependency.
       expect(
         barrel,
-        contains("export 'src/testing/zfa_widget_e2e_driver.dart';"),
+        isNot(contains("export 'src/testing/zfa_widget_e2e_driver.dart';")),
+        reason: 'the barrel must not export the flutter_test widget driver',
       );
       expect(
         barrel,
         contains("export 'src/testing/zfa_vm_service_e2e_driver.dart';"),
       );
+      expect(
+        barrel,
+        contains("export 'src/testing/zfa_flutter_xray_driver.dart';"),
+      );
+      expect(barrel, contains("export 'src/testing/hydrate_facet.dart';"));
     });
 
     test('the API declares the state plane and the UI plane', () {
@@ -113,7 +119,7 @@ void main() {
     test('the widget backend takes a WidgetTester and in-process probes', () {
       final widget = emitMap(
         manifest,
-      )['lib/src/testing/zfa_widget_e2e_driver.dart']!;
+      )['test/testing/zfa_widget_e2e_driver.dart']!;
       expect(widget, contains('ZfaWidgetE2eDriver('));
       expect(widget, contains('WidgetTester tester'));
       expect(widget, contains('ZfaE2eProbe? probes'));
@@ -470,60 +476,63 @@ void main() {
       },
     );
 
-    test(
-      'the companion pubspec is a dev-only package carrying the backends',
-      () {
-        final doc =
-            loadYaml(companionMap(manifest)['pubspec.yaml']!) as YamlMap;
-        expect(doc['name'], 'zuraffa_flutter_testing');
-        final deps = doc['dependencies'] as YamlMap;
-        // The drivers' backends are regular dependencies of the companion: its
-        // lib/ imports them, and a consumer puts the companion in dev_dependencies
-        // and pays them there (issue 2079).
-        expect(deps.keys, containsAll(['flutter', 'zuraffa_core']));
-        expect(deps['flutter'], {'sdk': 'flutter'});
+    test('the companion pubspec is a dev-only package; flutter_test stays a '
+        'dev dependency (#2737)', () {
+      final doc = loadYaml(companionMap(manifest)['pubspec.yaml']!) as YamlMap;
+      expect(doc['name'], 'zuraffa_flutter_testing');
+      final deps = doc['dependencies'] as YamlMap;
+      // The live vm_service backend is a regular dependency: the companion's
+      // lib/ imports it (issue 2079). The in-process flutter_test backend is
+      // emitted under test/ (issue #2737), so flutter_test is a dev
+      // dependency, never a production one.
+      expect(deps.keys, containsAll(['flutter', 'zuraffa_core']));
+      expect(deps['flutter'], {'sdk': 'flutter'});
+      expect(
+        deps.containsKey('flutter_test'),
+        isFalse,
+        reason:
+            'issue #2737: flutter_test must not be a production '
+            'dependency of the companion',
+      );
+      expect(
+        deps['vm_service'],
+        '^15.4.0',
+        reason:
+            'issue 2079: the companion pays vm_service for the live '
+            'backend',
+      );
+      expect(
+        deps.containsKey('zuraffa'),
+        isFalse,
+        reason: 'the companion depends on zuraffa_core, never the umbrella',
+      );
+      final dev = doc['dev_dependencies'] as YamlMap;
+      expect(
+        dev.keys,
+        containsAll([
+          'build_runner',
+          'zorphy',
+          'material_ui',
+          'flutter_lints',
+          'flutter_test',
+        ]),
+        reason:
+            'the companion builds the zfa_e2e_driver.zorphy.dart part '
+            '(#1998), runs the material_ui suites (#1940), and pays '
+            'flutter_test for the test/ widget driver (#2737)',
+      );
+      expect(dev['flutter_test'], {
+        'sdk': 'flutter',
+      }, reason: 'issue #2737: flutter_test backs the test/ widget driver');
+      // No tool-time package is a runtime dependency of the companion.
+      for (final tool in ['analyzer', 'code_builder', 'dart_style', 'args']) {
         expect(
-          deps['flutter_test'],
-          {'sdk': 'flutter'},
-          reason:
-              'issue 2079: the companion pays flutter_test for the '
-              'in-process backend',
+          deps.keys,
+          isNot(contains(tool)),
+          reason: 'the companion must not depend on tool-time package $tool',
         );
-        expect(
-          deps['vm_service'],
-          '^15.4.0',
-          reason:
-              'issue 2079: the companion pays vm_service for the live '
-              'backend',
-        );
-        expect(
-          deps.containsKey('zuraffa'),
-          isFalse,
-          reason: 'the companion depends on zuraffa_core, never the umbrella',
-        );
-        final dev = doc['dev_dependencies'] as YamlMap;
-        expect(
-          dev.keys,
-          containsAll([
-            'build_runner',
-            'zorphy',
-            'material_ui',
-            'flutter_lints',
-          ]),
-          reason:
-              'the companion builds the zfa_e2e_driver.zorphy.dart part '
-              '(#1998) and runs the material_ui suites (#1940)',
-        );
-        // No tool-time package is a runtime dependency of the companion.
-        for (final tool in ['analyzer', 'code_builder', 'dart_style', 'args']) {
-          expect(
-            deps.keys,
-            isNot(contains(tool)),
-            reason: 'the companion must not depend on tool-time package $tool',
-          );
-        }
-      },
-    );
+      }
+    });
 
     test('a declared constraint covering the annotation floor still pins the floor (#2627)', () {
       // Issue #2627: the mutation gate kept a `builtin.if_0` survivor at
@@ -549,33 +558,33 @@ void main() {
       );
     });
 
-    test(
-      'the companion drivers import the companion barrel, not the facade',
-      () {
-        final files = companionMap(manifest);
-        final widget = files['lib/src/testing/zfa_widget_e2e_driver.dart']!;
-        expect(
-          widget,
-          contains(
-            'package:zuraffa_flutter_testing/zuraffa_flutter_testing.dart',
-          ),
-          reason:
-              'issue 2079: the widget driver must import the companion barrel',
-        );
-        expect(
-          widget,
-          isNot(
-            contains('package:zuraffa_flutter/zuraffa_flutter_testing.dart'),
-          ),
-          reason:
-              'issue 2079: the widget driver must not import the facade barrel',
-        );
-        expect(
-          files['lib/zuraffa_flutter_testing.dart'],
-          contains("export 'src/testing/zfa_widget_e2e_driver.dart';"),
-        );
-      },
-    );
+    test('the companion drivers import the companion barrel, not the facade, '
+        'and the barrel does not export the widget driver (issue #2737)', () {
+      final files = companionMap(manifest);
+      final widget = files['test/testing/zfa_widget_e2e_driver.dart']!;
+      expect(
+        widget,
+        contains(
+          'package:zuraffa_flutter_testing/zuraffa_flutter_testing.dart',
+        ),
+        reason:
+            'issue 2079: the widget driver must import the companion barrel '
+            'for the API',
+      );
+      expect(
+        widget,
+        isNot(contains('package:zuraffa_flutter/zuraffa_flutter_testing.dart')),
+        reason:
+            'issue 2079: the widget driver must not import the facade barrel',
+      );
+      // Issue #2737: the barrel no longer re-exports the flutter_test widget
+      // driver (it lives under test/), so the published lib/ is clean.
+      expect(
+        files['lib/zuraffa_flutter_testing.dart'],
+        isNot(contains("export 'src/testing/zfa_widget_e2e_driver.dart';")),
+        reason: 'issue #2737: the barrel must not export the widget driver',
+      );
+    });
 
     test('every companion file is repointed to the companion identity', () {
       final files = companionMap(manifest);
@@ -783,7 +792,7 @@ void main() {
     Map<String, String> companionFiles(Manifest m) => {
       for (final op
           in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(m))
-        op.path!: op.content!,
+        op.path: op.content!,
     };
 
     test('no published lib/ file imports package:flutter_test', () {
@@ -793,13 +802,13 @@ void main() {
       // lib/src/testing/zfa_widget_e2e_driver.dart, which imported
       // package:flutter_test from lib/ and forced it into production
       // dependencies — the manifest-check/publish rejection this fixes.
-      final libFiles = companionFiles(manifest).entries.where(
-        (e) => e.key.startsWith('lib/'),
-      );
+      final libFiles = companionFiles(manifest).entries
+          .where((e) => e.key.startsWith('lib/'));
       expect(
         libFiles
-            .where((e) =>
-                e.value.contains('package:flutter_test/flutter_test.dart'))
+            .where(
+              (e) => e.value.contains('package:flutter_test/flutter_test.dart'),
+            )
             .map((e) => e.key),
         isEmpty,
         reason:
@@ -808,40 +817,46 @@ void main() {
       );
     });
 
-    test('the entrypoint barrel does not export the flutter_test widget driver', () {
-      final barrel = companionFiles(manifest)['lib/zuraffa_flutter_testing.dart']!;
-      expect(
-        barrel,
-        isNot(contains("export 'src/testing/zfa_widget_e2e_driver.dart';")),
-        reason: 'the barrel must not export the flutter_test-backed driver '
-            'from lib/ (#2737)',
-      );
-      // The non-flutter_test backends stay public.
-      expect(
-        barrel,
-        contains("export 'src/testing/zfa_vm_service_e2e_driver.dart';"),
-      );
-      expect(
-        barrel,
-        contains("export 'src/testing/zfa_flutter_xray_driver.dart';"),
-      );
-    });
+    test(
+      'the entrypoint barrel does not export the flutter_test widget driver',
+      () {
+        final barrel = companionFiles(
+          manifest,
+        )['lib/zuraffa_flutter_testing.dart']!;
+        expect(
+          barrel,
+          isNot(contains("export 'src/testing/zfa_widget_e2e_driver.dart';")),
+          reason:
+              'the barrel must not export the flutter_test-backed driver '
+              'from lib/ (#2737)',
+        );
+        // The non-flutter_test backends stay public.
+        expect(
+          barrel,
+          contains("export 'src/testing/zfa_vm_service_e2e_driver.dart';"),
+        );
+        expect(
+          barrel,
+          contains("export 'src/testing/zfa_flutter_xray_driver.dart';"),
+        );
+      },
+    );
 
     test('the companion pubspec keeps flutter_test in dev_dependencies, not dependencies', () {
-      final doc = loadYaml(companionFiles(manifest)['pubspec.yaml']!) as YamlMap;
+      final doc =
+          loadYaml(companionFiles(manifest)['pubspec.yaml']!) as YamlMap;
       final deps = doc['dependencies'];
       final dev = doc['dev_dependencies'] as YamlMap;
       expect(
         deps is YamlMap && deps.containsKey('flutter_test'),
         isFalse,
-        reason: 'flutter_test must not be a production dependency of the '
+        reason:
+            'flutter_test must not be a production dependency of the '
             'companion (#2737)',
       );
-      expect(
-        dev['flutter_test'],
-        {'sdk': 'flutter'},
-        reason: 'flutter_test is a dev dependency of the companion (#2737)',
-      );
+      expect(dev['flutter_test'], {
+        'sdk': 'flutter',
+      }, reason: 'flutter_test is a dev dependency of the companion (#2737)');
     });
 
     test('the widget driver is emitted under test/, not lib/', () {
