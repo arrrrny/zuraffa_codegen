@@ -85,16 +85,19 @@ class GraphqlOperationEmitter {
         : '${classBase}Variables';
     final operationType = 'GraphqlOperation<$variablesType, $dataClass>';
 
+    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
     return Library(
       (b) => b
-        ..directives.add(Directive.import(zorphyRootAnnotationUri(coreVersion)))
         ..directives.addAll([
-          for (final uri in typeMapper.packageImportsFor(memberTypes))
+          for (final uri in rootImportUris(
+            annotationUri,
+            [
+              ...typeMapper.packageImportsFor(memberTypes),
+              SpecUrls.zuraffaGraphql,
+            ],
+            imports.values,
+          ))
             Directive.import(uri),
-        ])
-        ..directives.add(Directive.import(SpecUrls.zuraffaGraphql))
-        ..directives.addAll([
-          for (final uri in imports.values.toSet()) Directive.import(uri),
         ])
         ..directives.add(Directive.part(partName))
         ..body.addAll([

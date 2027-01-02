@@ -66,17 +66,17 @@ class GraphqlCustomFieldsEmitter {
     final customFieldsClass = '${className}CustomFields';
     final fragmentName = '${TypeMapper.className(type.name)}CustomFields';
     final fragmentField = '${TypeMapper.fieldName(fragmentName)}Fragment';
-    final annotationUri = zorphyRootAnnotationUri(coreVersion);
+    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
 
     return Library(
       (b) => b
-        ..directives.add(Directive.import(annotationUri))
         ..directives.addAll([
-          for (final uri in typeMapper.packageImportsFor(fields.values))
+          for (final uri in rootImportUris(
+            annotationUri,
+            typeMapper.packageImportsFor(fields.values),
+            imports.values,
+          ))
             Directive.import(uri),
-        ])
-        ..directives.addAll([
-          for (final uri in imports.values.toSet()) Directive.import(uri),
         ])
         ..directives.add(Directive.part(partName))
         ..body.addAll([

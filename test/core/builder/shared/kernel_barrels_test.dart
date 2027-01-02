@@ -371,4 +371,51 @@ void main() {
       );
     });
   });
+
+  group('rootImportUris', () {
+    test('emits the annotation surface first and dedupes a repeated umbrella',
+        () {
+      // The `Money` scalar pulls `zuraffa_core` in as a package import; when
+      // the umbrella is also the annotation surface it must appear once.
+      expect(
+        rootImportUris(
+          'package:zuraffa_core/zuraffa_core.dart',
+          ['package:zuraffa_core/zuraffa_core.dart'],
+          ['discount.dart'],
+        ),
+        [
+          'package:zuraffa_core/zuraffa_core.dart',
+          'discount.dart',
+        ],
+      );
+    });
+
+    test('preserves first-seen order and keeps distinct URIs', () {
+      expect(
+        rootImportUris(
+          'package:zorphy_annotation/zorphy_annotation.dart',
+          ['package:a/a.dart', 'package:b/b.dart'],
+          ['x.dart', 'y.dart'],
+        ),
+        [
+          'package:zorphy_annotation/zorphy_annotation.dart',
+          'package:a/a.dart',
+          'package:b/b.dart',
+          'x.dart',
+          'y.dart',
+        ],
+      );
+    });
+
+    test('dedupes repeated sibling URIs too', () {
+      expect(
+        rootImportUris('ann', ['pkg'], ['x.dart', 'x.dart', 'y.dart']),
+        ['ann', 'pkg', 'x.dart', 'y.dart'],
+      );
+    });
+
+    test('an empty import set is just the annotation', () {
+      expect(rootImportUris('ann', const [], const []), ['ann']);
+    });
+  });
 }

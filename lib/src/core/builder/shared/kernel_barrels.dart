@@ -350,6 +350,24 @@ String zorphyRootAnnotationUri(String? coreVersion) =>
     ? SpecUrls.zorphyAnnotation
     : zorphyAnnotationSurfaceUri(coreVersion);
 
+/// The deduplicated import URIs for a generated root, in order: the annotation
+/// surface first, then the package URIs and sibling URIs. When the umbrella
+/// barrel is both the annotation surface and a package import (a `Money` field
+/// pulls `zuraffa_core` in), it is emitted once — a second import of the same
+/// URI is redundant and fails `dart analyze --fatal-infos`.
+List<String> rootImportUris(
+  String annotationUri,
+  Iterable<String> packageUris,
+  Iterable<String> siblingUris,
+) {
+  final uris = <String>[];
+  final seen = <String>{};
+  for (final uri in [annotationUri, ...packageUris, ...siblingUris]) {
+    if (seen.add(uri)) uris.add(uri);
+  }
+  return uris;
+}
+
 /// The barrels a generated file targeting [coreVersion] imports for [proofReference],
 /// in the order an import sorter expects.
 ///

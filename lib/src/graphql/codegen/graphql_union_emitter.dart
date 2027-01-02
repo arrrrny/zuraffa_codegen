@@ -49,7 +49,7 @@ class GraphqlUnionEmitter {
   }) {
     final root = '\$${TypeMapper.className(union.name)}';
     final rootName = TypeMapper.className(union.name);
-    final annotationUri = zorphyRootAnnotationUri(coreVersion);
+    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
     return Library(
       (b) => b
         ..directives.add(Directive.import(annotationUri))
