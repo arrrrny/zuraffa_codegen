@@ -29,7 +29,7 @@ void main() {
   // emitted Flutter facade took over 3 minutes unloaded, exceeded 5 and then
   // 10 minutes under `dart test -j 2` on a loaded lane host. Matches the
   // 15-minute budget `vendure_compiles_clean_test` already carries.
-  const toolchainTimeout = Timeout(Duration(minutes: 15));
+  const toolchainTimeout = Timeout(Duration(minutes: 25));
 
   test('every emitted bridge analyzes clean in a real Flutter package', () async {
     final flutterRoot = _flutterRoot();
