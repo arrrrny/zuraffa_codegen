@@ -337,12 +337,22 @@ void main() {
     expect(rootSrc, contains('_snapshotTouchedDurable(value)'));
     expect(rootSrc, contains('_restoreDurableSnapshot(snapshot)'));
     expect(rootSrc, contains('_reconcileMirrorToDurable(touchedTypeNames)'));
-    // #1912: re-pinned with the new signature — the batch body still gates the
-    // notify on a successful reconcile, so a failed reconcile never publishes
-    // the un-reconciled mirror as committed.
+    // #1912/#2713: re-pinned — the batch body binds the restore result and
+    // gates the reconcile (and notify) on it, so a failed reconcile OR restore
+    // never publishes the unreconciled mirror as committed. The emitter
+    // formatter wraps the condition across lines, so assert the bound result
+    // and the gate, and the absence of the ungated immediate form, rather than
+    // one exact line (the precise single-line form is pinned in
+    // persistence_adapter_write_batch_test.dart on the raw emitter body).
     expect(
       rootSrc,
-      contains('if (await _reconcileMirrorToDurable(touchedTypeNames))'),
+      contains('final restored = await _restoreDurableSnapshot(snapshot)'),
+    );
+    expect(rootSrc, contains('restored &&'));
+    expect(
+      rootSrc,
+      isNot(contains('if (await _reconcileMirrorToDurable(touchedTypeNames))')),
+      reason: '#2713: the reconcile must not run ungated after a flush throw',
     );
     expect(rootSrc, contains('_notify();'));
     // the reconcile is a per-type loop over the touched buckets, in the part

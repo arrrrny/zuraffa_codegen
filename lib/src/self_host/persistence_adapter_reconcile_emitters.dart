@@ -159,7 +159,7 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
   Method restoreDurableSnapshotMethod() => Method(
     (m) => m
       ..name = '_restoreDurableSnapshot'
-      ..returns = refer('Future<void>')
+      ..returns = refer('Future<bool>')
       ..modifier = MethodModifier.async
       ..requiredParameters.add(
         Parameter(
@@ -170,43 +170,54 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
       )
       ..docs.add(
         '/// Restores every bucket in [snapshot] to its captured durable rows,\n'
-        '/// undoing the partial writes of a failed flush (zuraffa_codegen#2279).',
+        '/// undoing the partial writes of a failed flush (zuraffa_codegen#2279).\n'
+        '/// Reports whether the restore fully succeeded so the caller can gate the\n'
+        '/// mirror reconcile on it (zuraffa_codegen#2713): a failed restore is not\n'
+        '/// reconciled or published. Best effort — it answers false instead of\n'
+        '/// rethrowing.',
       )
       ..body = Code(
-        'for (final entry in snapshot.entries) {\n'
-        '  final typeName = entry.key;\n'
-        '  final byKey = entry.value;\n'
-        '  final descriptor = _store.registry.require(typeName);\n'
-        '  final currentKeys = <Object>{};\n'
-        '  for (final raw in await _rows.rows(typeName)) {\n'
-        '    final decoded = await _store.decode<ZorphyEntityBase<Object?>>(\n'
-        '      descriptor, raw, mode: ZorphyWireMode.strict);\n'
-        '    if (decoded case Ok(: final value)) {\n'
-        '      currentKeys.add(descriptor.zfaPrincipalKeyOf(value));\n'
+        'try {\n'
+        '  for (final entry in snapshot.entries) {\n'
+        '    final typeName = entry.key;\n'
+        '    final byKey = entry.value;\n'
+        '    final descriptor = _store.registry.require(typeName);\n'
+        '    final currentKeys = <Object>{};\n'
+        '    for (final raw in await _rows.rows(typeName)) {\n'
+        '      final decoded = await _store.decode<ZorphyEntityBase<Object?>>(\n'
+        '        descriptor, raw, mode: ZorphyWireMode.strict);\n'
+        '      if (decoded case Ok(: final value)) {\n'
+        '        currentKeys.add(descriptor.zfaPrincipalKeyOf(value));\n'
+        '      }\n'
         '    }\n'
-        '  }\n'
-        '  // Membership by the canonical digest (issue #2219): a composite Map\n'
-        '  // key compares by identity, so the snapshot is matched by digest, not\n'
-        '  // raw key. Rows are stored under the canonical principal-key text (#2714).\n'
-        '  final snapshotDigests = <String>{};\n'
-        '  for (final key in byKey.keys) {\n'
-        '    snapshotDigests.add(zfaPrincipalKeyDigest(descriptor, key));\n'
-        '  }\n'
-        '  for (final key in currentKeys) {\n'
-        '    if (!snapshotDigests.contains(zfaPrincipalKeyDigest(descriptor, key))) {\n'
-        '      await _rows.erase(\n'
+        '    // Membership by the canonical digest (issue #2219): a composite Map\n'
+        '    // key compares by identity, so the snapshot is matched by digest, not\n'
+        '    // raw key. Rows are stored under the canonical principal-key text (#2714).\n'
+        '    final snapshotDigests = <String>{};\n'
+        '    for (final key in byKey.keys) {\n'
+        '      snapshotDigests.add(zfaPrincipalKeyDigest(descriptor, key));\n'
+        '    }\n'
+        '    for (final key in currentKeys) {\n'
+        '      if (!snapshotDigests.contains(zfaPrincipalKeyDigest(descriptor, key))) {\n'
+        '        await _rows.erase(\n'
+        '          typeName,\n'
+        '          zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor, key)),\n'
+        '        );\n'
+        '      }\n'
+        '    }\n'
+        '    for (final keyed in byKey.entries) {\n'
+        '      await _rows.put(\n'
         '        typeName,\n'
-        '        zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor, key)),\n'
+        '        zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor, keyed.key)),\n'
+        '        keyed.value,\n'
         '      );\n'
         '    }\n'
         '  }\n'
-        '  for (final keyed in byKey.entries) {\n'
-        '    await _rows.put(\n'
-        '      typeName,\n'
-        '      zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor, keyed.key)),\n'
-        '      keyed.value,\n'
-        '    );\n'
-        '  }\n'
+        '  return true;\n'
+        '} on Object catch (_) {\n'
+        '  // Best effort: report the restore as unsuccessful so the caller does not\n'
+        '  // reconcile or publish from a durable that is not fully restored (#2713).\n'
+        '  return false;\n'
         '}',
       ),
   );

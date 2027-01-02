@@ -52,27 +52,24 @@ void main() {
     expect(source, contains('_rows.put'));
   });
 
-  test(
-    'the persistent batch gates the reconcile (and notify) on the restore '
-    'succeeding (#2713)',
-    () {
-      final source = factory
-          .batchMethod(PersistenceMechanism.sqlite)
-          .body
-          .toString();
-      // #2713: the restore must report its outcome and the reconcile must run
-      // only when the restore succeeded, so a failed restore never reconciles
-      // (which would re-promote the un-restored flushed prefix) or publishes.
-      expect(
-        source,
-        contains('final restored = await _restoreDurableSnapshot(snapshot)'),
-      );
-      expect(
-        source,
-        contains(
-          'if (restored && await _reconcileMirrorToDurable(touchedTypeNames))',
-        ),
-      );
-    },
-  );
+  test('the persistent batch gates the reconcile (and notify) on the restore '
+      'succeeding (#2713)', () {
+    final source = factory
+        .batchMethod(PersistenceMechanism.sqlite)
+        .body
+        .toString();
+    // #2713: the restore must report its outcome and the reconcile must run
+    // only when the restore succeeded, so a failed restore never reconciles
+    // (which would re-promote the un-restored flushed prefix) or publishes.
+    expect(
+      source,
+      contains('final restored = await _restoreDurableSnapshot(snapshot)'),
+    );
+    expect(
+      source,
+      contains(
+        'if (restored && await _reconcileMirrorToDurable(touchedTypeNames))',
+      ),
+    );
+  });
 }
