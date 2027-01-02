@@ -146,3 +146,12 @@ lib/src/version.dart accepted test-after: #2680 kernel-floor mirror landed in 3c
 # generate equivalence); the auditor cannot prove test-first inside a pushed commit
 # (force-push forbidden, see the #2019 note), so this is a scoped test-after waiver.
 lib/src/graphql/codegen/graphql_entity_emitter.dart accepted test-after: #2680 dropped the redundant zorphy_annotation import from fieldless contracts and regenerated the vendure goldens in 16a8cda7 (paired test untouched, EXISTING_TEST; suites green per the commit: vendure_compiles_clean, vendure_golden, graphql entity/slice/schema, CLI generate equivalence); commit=16a8cda7
+
+# #2699 (this PR branch): fe849734 synced the zuraffa_core floor mirrors
+# (packageZuraffaCoreConstraint/emittedCoreVersion) to 8.0.0-dev.75 in lockstep
+# with pubspec.yaml (issue #2216). The change is a version-mirror sync; the
+# paired test test/version_test.dart asserts the dev.N line and pubspec
+# coherence, not the mirror values, and is untouched (EXISTING_TEST; no
+# red-then-green split exists to reorder), so a scoped test-after waiver is
+# recorded. The paired suite is green.
+lib/src/version.dart accepted test-after: #2699 floor-mirror sync to 8.0.0-dev.75 landed in fe8497348e54fb24466ba758033d51be17e5af9d with pubspec.yaml in lockstep (issue #2216); the test asserts the dev.N line and pubspec coherence, not the mirror values, and is untouched (EXISTING_TEST; no red-then-green split exists to reorder; commit already pushed, so a scoped test-after waiver is recorded); paired test test/version_test.dart green commit=fe8497348e54fb24466ba758033d51be17e5af9d

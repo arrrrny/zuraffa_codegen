@@ -164,8 +164,11 @@ void _runStep(
 
 // ---------------------------------------------------------------------------
 // Generated-source pieces. The seed source is the ORIGINAL generated file
-// (header + seed main) unchanged; the query source prepends the same header
-// plus a small enum entity and the #2142 query main.
+// (header + seed main); the header relies on zuraffa_core re-exporting the
+// zorphy_annotation symbols, so it imports no zorphy_annotation directly
+// (that import was redundant and failed `dart analyze --fatal-infos`). The
+// query source prepends the same header plus a small enum entity and the
+// #2142 query main.
 // ---------------------------------------------------------------------------
 
 const String _generatedHeader = r'''
