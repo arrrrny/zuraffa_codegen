@@ -6,47 +6,37 @@ extension WalLateParts on PersistenceFactoryTarget {
   List<Method> _lateWalMethods() => [
     Method(
       (m) => m
-        ..name = '_canonicalKeySlot'
+        ..name = '_canonicalJson'
+        ..static = true
         ..returns = refer('String')
-        ..docs.add(
-          '/// The canonical slot [key] is bucketed under.\n'
-          '///\n'
-          '/// Maps are sorted by their encoded key and composite values are\n'
-          '/// encoded recursively, so a reordered composite Map addresses the\n'
-          '/// same slot as the same Map in another insertion order; an Enum\n'
-          '/// and a DateTime keep their canonical form. Everything else keeps\n'
-          '/// `jsonEncode`\'s exact text, so rows written under the old slot\n'
-          '/// are still found.\n',
-        )
         ..requiredParameters.add(
           Parameter(
             (p) => p
-              ..name = 'key'
+              ..name = 'value'
               ..type = refer('Object?'),
           ),
         )
+        ..docs.add(
+          '/// Canonical JSON: object keys are sorted lexicographically and\n'
+          '/// nested containers keep that order, so equal values always\n'
+          '/// produce equal strings; this is the slot key for unordered Maps.\n',
+        )
         ..body = Code(
-          'if (key is Map) {\n'
-          '  final entries = <MapEntry<String, String>>[\n'
-          '    for (final entry in key.entries)\n'
-          '      MapEntry<String, String>(jsonEncode(entry.key.toString()), _canonicalKeySlot(entry.value)),\n'
-          '  ]..sort((a, b) => a.key.compareTo(b.key));\n'
-          '  final parts = <String>[];\n'
-          '  for (final entry in entries) {\n'
-          "    parts.add(entry.key + ':' + entry.value);\n"
-          '  }\n'
-          "  return '{' + parts.join(',') + '}';\n"
+          'if (value is Map) {\n'
+          '  final entries = value.entries.toList()\n'
+          '    ..sort((a, b) => jsonEncode(a.key).compareTo(jsonEncode(b.key)));\n'
+          '  final parts = <String>[\n'
+          '    for (final entry in entries) jsonEncode(entry.key) + ":" + _canonicalJson(entry.value),\n'
+          '  ];\n'
+          '  return "{" + parts.join(",") + "}";\n'
           '}\n'
-          'if (key is List) {\n'
-          "  return '[' + key.map(_canonicalKeySlot).join(',') + ']';\n"
+          'if (value is List) {\n'
+          '  final parts = <String>[\n'
+          '    for (final element in value) _canonicalJson(element),\n'
+          '  ];\n'
+          '  return "[" + parts.join(",") + "]";\n'
           '}\n'
-          'if (key is Enum) {\n'
-          '  return jsonEncode(key.name);\n'
-          '}\n'
-          'if (key is DateTime) {\n'
-          '  return jsonEncode(key.toIso8601String());\n'
-          '}\n'
-          'return jsonEncode(key);',
+          'return jsonEncode(value);',
         ),
     ),
     Method(
