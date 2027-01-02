@@ -19,6 +19,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
     if (backend == DurableStorageBackend.sqlite) _createTablesMethod(),
     if (backend == DurableStorageBackend.sqlite) _migrateMethod(),
     if (backend == DurableStorageBackend.sqlite) _migrateLegacyTablesMethod(),
+    if (backend == DurableStorageBackend.sqlite) _migrateTerminalSeqMethod(),
     if (backend == DurableStorageBackend.sqlite) _hasLegacyShapeMethod(),
     if (backend == DurableStorageBackend.sqlite) _requireAutocommitMethod(),
     if (backend == DurableStorageBackend.sqlite) _decodeWireMethod(),
@@ -127,7 +128,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
       ..body = Block(
         (b) => b.statements.add(
           Code(
-            "_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_meta ('\n  'key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',\n);\nfinal stamp = _db.select(\n  \"SELECT value FROM durable_meta WHERE key = 'schema_version'\",\n);\nfinal rawStamp = stamp.isEmpty ? null : stamp.first.columnAt(0) as String?;\nfinal current = rawStamp == null ? 0 : int.tryParse(rawStamp);\nif (current == null) {\n  throw AppFailure.storage(\n    message:\n        'SqliteDurableStorage.open refused: the durable schema stamp in '\n        'durable_meta.schema_version is not an integer (\$rawStamp) --> fix: '\n        'restore a valid schema_version.',\n    code: 'storage.corrupt_record',\n  );\n}\nif (current > _schemaVersion) {\n  throw AppFailure.storage(\n    message:\n        'SqliteDurableStorage.open refused: the durable schema is newer '\n        '(\${current.toString()}) than this build (\${_schemaVersion.toString()}) '\n        '--> fix: upgrade the application; never downgrade the durable tables.',\n    code: 'storage.schema_newer',\n  );\n}\nif (current < _schemaVersion) {\n  _createTables();\n  // The copy and the stamp are ONE unit: a crash between them would leave\n  // the store stamped as migrated while rows still lived only in the legacy\n  // tables, and every later open would skip them forever.\n  _db.execute('SAVEPOINT durable_migrate');\n  try {\n    if (current == 0) {\n      _migrateLegacyTables();\n    }\n    _db.execute(\n      \"INSERT OR REPLACE INTO durable_meta (key, value) VALUES ('schema_version', ?)\",\n      <Object?>[_schemaVersion.toString()],\n    );\n    _db.execute('RELEASE durable_migrate');\n  } on Object {\n    try {\n      _db.execute('ROLLBACK TO durable_migrate');\n      _db.execute('RELEASE durable_migrate');\n    } on Object {\n      // SQLite already released the savepoint with the failed transaction\n      // (SQLITE_FULL rolls the whole transaction back); the original\n      // failure below is the one worth reporting.\n    }\n    rethrow;\n  }\n}\n",
+            "_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_meta ('\n  'key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',\n);\nfinal stamp = _db.select(\n  \"SELECT value FROM durable_meta WHERE key = 'schema_version'\",\n);\nfinal rawStamp = stamp.isEmpty ? null : stamp.first.columnAt(0) as String?;\nfinal current = rawStamp == null ? 0 : int.tryParse(rawStamp);\nif (current == null) {\n  throw AppFailure.storage(\n    message:\n        'SqliteDurableStorage.open refused: the durable schema stamp in '\n        'durable_meta.schema_version is not an integer (\$rawStamp) --> fix: '\n        'restore a valid schema_version.',\n    code: 'storage.corrupt_record',\n  );\n}\nif (current > _schemaVersion) {\n  throw AppFailure.storage(\n    message:\n        'SqliteDurableStorage.open refused: the durable schema is newer '\n        '(\${current.toString()}) than this build (\${_schemaVersion.toString()}) '\n        '--> fix: upgrade the application; never downgrade the durable tables.',\n    code: 'storage.schema_newer',\n  );\n}\nif (current < _schemaVersion) {\n  _createTables();\n  // The copy and the stamp are ONE unit: a crash between them would leave\n  // the store stamped as migrated while rows still lived only in the legacy\n  // tables, and every later open would skip them forever.\n  _db.execute('SAVEPOINT durable_migrate');\n  try {\n    if (current == 0) {\n      _migrateLegacyTables();\n    }\n    _migrateTerminalSeq();\n    _db.execute(\n      \"INSERT OR REPLACE INTO durable_meta (key, value) VALUES ('schema_version', ?)\",\n      <Object?>[_schemaVersion.toString()],\n    );\n    _db.execute('RELEASE durable_migrate');\n  } on Object {\n    try {\n      _db.execute('ROLLBACK TO durable_migrate');\n      _db.execute('RELEASE durable_migrate');\n    } on Object {\n      // SQLite already released the savepoint with the failed transaction\n      // (SQLITE_FULL rolls the whole transaction back); the original\n      // failure below is the one worth reporting.\n    }\n    rethrow;\n  }\n}\n",
           ),
         ),
       ),
@@ -154,6 +155,34 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
           Code(
             "if (_hasLegacyShape('tasks', const <String>['id', 'wire'])) {\n  _db.execute(\n    'INSERT OR REPLACE INTO durable_tasks (id, wire) '\n    'SELECT id, wire FROM tasks',\n  );\n}\nif (_hasLegacyShape('checkpoints', const <String>['id', 'wire'])) {\n  _db.execute(\n    'INSERT OR REPLACE INTO durable_checkpoints (id, wire) '\n    'SELECT id, wire FROM checkpoints',\n  );\n}\nif (_hasLegacyShape('idempotency', const <String>['id', 'wire'])) {\n  _db.execute(\n    'INSERT OR REPLACE INTO durable_idempotency (id, wire) '\n    'SELECT id, wire FROM idempotency',\n  );\n}\nif (_hasLegacyShape('journal', const <String>['id', 'wire'])) {\n  _db.execute(\n    'INSERT OR REPLACE INTO durable_journal (id, wire) '\n    'SELECT id, wire FROM journal',\n  );\n}\nif (_hasLegacyShape('outbox', const <String>['id', 'wire', 'delivered'])) {\n  _db.execute(\n    'INSERT OR REPLACE INTO durable_outbox (id, wire, delivered) '\n    'SELECT id, wire, delivered FROM outbox',\n  );\n}\nif (_hasLegacyShape('cursor', const <String>['id', 'wire'])) {\n  _db.execute(\n    'INSERT OR REPLACE INTO durable_cursor (id, wire) '\n    'SELECT id, wire FROM cursor',\n  );\n}\n",
           ),
+        ),
+      ),
+  );
+
+  /// Adds the `terminalSeq` side column and backfills it from `updatedAtMillis`
+  /// for terminal rows, so a store opened before the retention-ordering fix
+  /// (issue #2712) can order compaction by the terminal transition. Runs only
+  /// inside a schema migration (`current < _schemaVersion`), never on a steady
+  /// state open, and is idempotent: it only touches terminal rows still at the
+  /// default `0`. Pre-existing transition order is unrecoverable without a task
+  /// write log (the #2098 pure-SQLite has none); the backfill is the best
+  /// available and new writes carry the correct monotonic order.
+  Method _migrateTerminalSeqMethod() => Method(
+    (m) => m
+      ..name = '_migrateTerminalSeq'
+      ..returns = refer('void')
+      ..body = Block(
+        (b) => b.statements.add(
+          Code(r'''
+          final cols = _db.select("SELECT name FROM pragma_table_info('durable_tasks')");
+          if (!cols.any((r) => r['name'] == 'terminalSeq')) {
+            _db.execute('ALTER TABLE durable_tasks ADD COLUMN terminalSeq INTEGER NOT NULL DEFAULT 0');
+          }
+          _db.execute(
+            "UPDATE durable_tasks SET terminalSeq = CAST(json_extract(wire, '\$.updatedAtMillis') AS INTEGER) "
+            "WHERE terminalSeq = 0 AND json_extract(wire, '\$.status') IN ('completed', 'failed', 'aborted')",
+          );
+        '''),
         ),
       ),
   );
@@ -192,7 +221,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
       ..body = Block(
         (b) => b.statements.add(
           Code(
-            "_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_tasks ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_checkpoints ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_idempotency ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_journal ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_outbox ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL, '\n  'delivered INTEGER NOT NULL DEFAULT 0)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_cursor ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n",
+            "_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_tasks ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL, terminalSeq INTEGER NOT NULL DEFAULT 0)',\n);_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_checkpoints ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_idempotency ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_journal ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_outbox ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL, '\n  'delivered INTEGER NOT NULL DEFAULT 0)',\n);\n_db.execute(\n  'CREATE TABLE IF NOT EXISTS durable_cursor ('\n  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',\n);\n",
           ),
         ),
       ),
