@@ -130,7 +130,7 @@ return _interpolate(
           '_interpolate',
           r'''final resolved = params ?? const <String, Object?>{};
 return template.replaceAllMapped(
-  RegExp(r'\{([^}]+)\}'),
+  RegExp(r'\{([^{}]+)\}'),
   (m) => resolved.containsKey(m[1]) ? '${resolved[m[1]]}' : m[0]!,
 );''',
           returnType: 'String',
