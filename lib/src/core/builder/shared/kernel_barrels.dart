@@ -243,8 +243,9 @@ final Version kernelReexportsZorphyAnnotationFrom = Version(
 /// from the surface it re-exports (zuraffa_core#2618), and the release that
 /// ends the hide ([kernelZorphyFieldHiddenUntil]).
 ///
-/// The hide ran dev.72–dev.75, where the descriptor parts named bare
-/// `Field<Entity, Object?>` and a generated root that imported only the
+/// The hide ran dev.72–dev.75, where the descriptor parts named the bare
+/// generic descriptor (an entity-typed one), and a generated root that
+/// imported only the
 /// umbrella could not compile. From 8.0.0-dev.76 the bare class no longer
 /// exists — zorphy 5.0.0 renamed it `ZorphyDescriptorField` (issues
 /// #1746/#1747) — so the umbrella hides nothing again and re-exports the

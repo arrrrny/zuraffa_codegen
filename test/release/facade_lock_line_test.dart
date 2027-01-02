@@ -103,10 +103,11 @@ void main() {
 ///
 /// An entry is only legitimate when the dependency in `pubspec.yaml` carries a
 /// comment saying why the hold exists; this list is the reviewed record the
-/// test can read. Empty means "no hold is sanctioned".
+/// test can read. An empty list would mean no hold is sanctioned; this repo
+/// holds the facade, so the list is not empty.
 ///
-// Empty: no hold is sanctioned; the earlier facade hold was dropped once
-// the facade caught up to the kernel line.
+// The single hold is the #2682 facade hold: `zuraffa` stays at .72 until
+// zuraffa publishes a zorphy-5 release on the 5.0.0 descriptor line.
 const _heldFacadeVersions = <String, String>{
   // Issue #2682: the kernel moved to the zorphy-5 line (zuraffa_core
   // 8.0.0-dev.76) while the facade train has not published a zorphy-5
