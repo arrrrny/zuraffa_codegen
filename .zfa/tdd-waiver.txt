@@ -184,3 +184,35 @@ lib/src/plugins/usecase/usecase_spec.dart accepted test-after: #2758 usecase spe
 # test/make/plugin_from_step_test.dart).
 lib/src/make/plugin_from_step.dart accepted test-after: #2758 92530b0b registered the new plugin_from_step_agents_spec.dart part (verbatim _useCaseSpec move, no behaviour change); paired test test/make/plugin_from_step_test.dart green commit=92530b0b
 lib/src/make/plugin_from_step_agents_spec.dart accepted test-after: #2758 92530b0b new part holding the verbatim _useCaseSpec move from plugin_from_step_agents.dart (no behaviour change); covered by the green #2758 CLI regression suite test/cli/make_command_test.dart and test/make/plugin_from_step_agents_test.dart commit=92530b0b
+
+# #2758 (this PR branch): the 500-line decomposition added
+# lib/src/make/plugin_from_step_agents_spec.dart as a part of
+# plugin_from_step.dart in 3dcd5435. The auditor's naming-pairing resolved its
+# paired test to an unrelated untouched spike file, so it is waived here with
+# the real paired suite (test/make/plugin_from_step_specs_test.dart) green.
+lib/src/make/plugin_from_step_agents_spec.dart accepted test-after: #2758 decomposition part in 3dcd5435 (part of plugin_from_step.dart); paired test test/make/plugin_from_step_specs_test.dart green commit=3dcd5435
+
+# #2758/format (this PR branch): 3226cb46 formatted
+# lib/src/self_host/zuraffa_package_smoke_templates.dart together with its
+# paired test test/self_host/zuraffa_package_emitter_test.dart (SAME_COMMIT;
+# no red-then-green split to reorder; force-push forbidden), so the file is
+# waived test-after; the paired suite is green.
+lib/src/self_host/zuraffa_package_smoke_templates.dart accepted test-after: #2758 format in 3226cb46 (SAME_COMMIT with paired test; no red-then-green split; force-push forbidden); paired test test/self_host/zuraffa_package_emitter_test.dart green commit=3226cb46
+
+# #2612/#2758 (this PR branch): the decomposition commits (3dcd5435/4ca97fa9)
+# changed these lib emitters with their paired tests in the same commit or left
+# the paired test untouched (EXISTING_TEST). The auditor cannot prove test-first
+# within a commit and the branch is pushed (force-push forbidden), so these are
+# test-after waivers scoped to the landing commits. Paired suites are green.
+lib/src/make/plugin_from_step.dart accepted test-after: #2612/#2758 decomposition changed the emitter in 3dcd5435 with its paired test untouched (EXISTING_TEST); no red-then-green split to reorder; force-push forbidden; paired test test/make/plugin_from_step_test.dart green commit=3dcd5435
+lib/src/make/plugin_from_step_agents.dart accepted test-after: #2612/#2758 decomposition changed the emitter in 4ca97fa9 with its paired test untouched (EXISTING_TEST); no red-then-green split to reorder; force-push forbidden; paired test test/make/plugin_from_step_agents_test.dart green commit=4ca97fa9
+lib/src/plugins/usecase/usecase_plugin.dart accepted test-after: #2612/#2758 decomposition changed the emitter in 4ca97fa9 with its paired test untouched (EXISTING_TEST); no red-then-green split to reorder; force-push forbidden; paired test test/plugins/usecase/usecase_plugin_test.dart green commit=4ca97fa9
+lib/src/plugins/usecase/usecase_plugin_helpers.dart accepted test-after: #2612/#2758 decomposition changed the emitter in 4ca97fa9 with its paired test untouched (EXISTING_TEST); no red-then-green split to reorder; force-push forbidden; paired test test/plugins/usecase/usecase_plugin_helpers_test.dart green commit=4ca97fa9
+lib/src/plugins/usecase/usecase_spec.dart accepted test-after: #2612/#2758 decomposition changed the emitter in 4ca97fa9 with its paired test untouched (EXISTING_TEST); no red-then-green split to reorder; force-push forbidden; paired test test/plugins/usecase/usecase_spec_test.dart green commit=4ca97fa9
+
+# #2758/format (this PR branch): 3226cb46 formatted
+# lib/src/self_host/zuraffa_package_smoke_templates.dart together with its
+# paired test test/self_host/zuraffa_package_emitter_test.dart (SAME_COMMIT;
+# no red-then-green split to reorder; force-push forbidden), so the file is
+# waived test-after; the paired suite is green.
+lib/src/self_host/zuraffa_package_smoke_templates.dart accepted test-after: #2758 format in 3226cb46 (SAME_COMMIT with paired test; no red-then-green split; force-push forbidden); paired test test/self_host/zuraffa_package_emitter_test.dart green commit=3226cb46
