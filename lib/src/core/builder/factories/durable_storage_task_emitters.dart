@@ -95,7 +95,7 @@ final existing = zfaDecodeTaskRecord(_decodeWire(row.first['wire']! as String)).
 if (isTerminal(existing.status) || existing.ownerId != ownerId) {
   return false;
 }
-final updated = existing.copyWith(status: status, updatedAtMillis: isTerminal(status) ? DateTime.now().millisecondsSinceEpoch : existing.updatedAtMillis);
+final updated = existing.copyWith(status: status);
 await _append('task', 'upsert', taskId, updated.toWire());
 _db.execute(
   "UPDATE durable_tasks SET terminalSeq = CASE WHEN json_extract(wire, '\$.status') IN ('completed', 'failed', 'aborted') THEN (SELECT COALESCE(MAX(terminalSeq), 0) + 1 FROM durable_tasks) ELSE 0 END WHERE id = ?",
@@ -109,7 +109,7 @@ if (existing == null ||
     existing.ownerId != ownerId) {
   return false;
 }
-final updated = existing.copyWith(status: status, updatedAtMillis: isTerminal(status) ? DateTime.now().millisecondsSinceEpoch : existing.updatedAtMillis);
+final updated = existing.copyWith(status: status);
 await _append('task', 'upsert', taskId, updated.toWire());
 _tasks[taskId] = updated;
 noteTerminal(updated);
