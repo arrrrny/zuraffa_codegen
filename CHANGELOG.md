@@ -1,3 +1,14 @@
+## [Unreleased]
+
+### Fixed
+
+- Close `arrrrny/zuraffa_codegen#2598`: the `ZfaRouterDelegate` single-parse +
+  literal-map emission fix is on `master` (in `8.0.0-dev.75` via #2659 and
+  `8.0.0-dev.82`); the `zuraffa_flutter` re-emit that carries the router fix
+  is delivered in `arrrrny/zuraffa_flutter#276` (cross-repo companion, scoped
+  #188-only re-emit at the green `zuraffa_codegen 8.0.0-dev.75` pin —
+  `zfa self-host verify --strict` OK byte-identical, nav 62/62 green).
+
 ## [8.0.0-dev.82] - 2027-01-02
 
 ### Changed
