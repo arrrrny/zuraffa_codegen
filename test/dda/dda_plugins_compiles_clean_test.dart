@@ -207,7 +207,12 @@ List<ZfaMiddleware<int, int>> probeMiddleware() => <ZfaMiddleware<int, int>>[
       '  zuraffa:\n'
       '    path: ${zuraffaRoot.path}\n'
       '  zuraffa_core:\n'
-      '    path: ${coreRoot.path}\n',
+      '    path: ${coreRoot.path}\n'
+      // The zorphy-5 migration shim (issue #2682): the path-overridden
+      // zuraffa fixture (8.0.0-dev.72) still declares the zorphy-3 annotation
+      // line while the scratch pins the locked 5.0.0 — force the annotation
+      // package graph-wide, matching the root pubspec shim.
+      '  zorphy_annotation: ^5.0.0\n',
     );
     for (final entry in <String, String>{
       'lib/src/app.dart': fixture,
