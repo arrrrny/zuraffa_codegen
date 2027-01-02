@@ -109,6 +109,7 @@ suites (`test/cli/init_command_test.dart`, `test/cli/verify_command_test.dart`,
 |---|---|
 | `app` | Compose from `.zfa.json`: an application (`{"app": …}` — bootstrap, barrel, v8 pubspec, smoke test), a package (`{"package": …}`), or a v7 project-defaults document with `--migrate`. |
 | `audit` | Run the doctor health checks plus architecture/codegen hygiene. |
+| `build` | Run `dart run build_runner build` in a consumer repo root (or `-C <project>`), regenerating colocated `.zorphy.dart` parts; exits 0 when they are already up to date. Needs `build_runner` in the consumer's dev_dependencies. |
 | `catalog` | List the symbols a build can emit (`--json` for machine output). |
 | `doctor` | Run the proof chain + three-layer skew health check, and report removed v7 symbols with their v8 replacements (`--strict` makes them part of the verdict). |
 | `entity migrate <E> --from <n> --to <m>` | Emit a wire migration for an entity. |
