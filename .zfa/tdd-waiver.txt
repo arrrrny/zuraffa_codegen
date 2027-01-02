@@ -172,3 +172,17 @@ lib/src/core/builder/factories/di_bootstrap_factory.dart accepted test-after: #2
 lib/src/self_host/link_factory.dart accepted test-after: #2687 fdc54590 hide zuraffa_core re-exported Field collision with code_builder's Field under core dev.75 (import-only, no behaviour change); paired test test/self_host/link_factory_test.dart green commit=fdc54590
 lib/src/self_host/testing_factory.dart accepted test-after: #2687 fdc54590 hide zuraffa_core re-exported Field collision with code_builder's Field under core dev.75 (import-only, no behaviour change); paired test test/self_host/testing_factory_test.dart green commit=fdc54590
 lib/src/version.dart accepted test-after: #2687 fdc54590 packageVersion constant bump to 8.0.0-dev.76 (version constant only, no behaviour change); paired test test/cli/init_command_test.dart green commit=fdc54590
+
+# #2687 (this PR branch, head): commit 84bb6f56 switched the five graphql
+# emitters from the zorphy root annotation URI to the umbrella annotation
+# surface URI (zorphyAnnotationSurfaceUri) so generated contracts import the
+# umbrella annotations, and regenerated the vendure golden fixtures. The
+# emitted behaviour is verified green by the paired suites named below (all
+# green in one run: 63 tests across the five paired files). The branch is
+# pushed (force-push forbidden, see the #2019 note above), so these are
+# scoped test-after waivers for the commit that landed the change.
+lib/src/graphql/codegen/graphql_custom_fields_emitter.dart accepted test-after: #2687 84bb6f56 emit umbrella annotation imports via zorphyAnnotationSurfaceUri for generated contracts (regress #2687); paired test test/graphql/codegen/graphql_custom_fields_emitter_test.dart green commit=84bb6f56
+lib/src/graphql/codegen/graphql_entity_emitter.dart accepted test-after: #2687 84bb6f56 emit umbrella annotation imports via zorphyAnnotationSurfaceUri for generated contracts (regress #2687); paired test test/graphql/codegen/graphql_entity_emitter_test.dart green commit=84bb6f56
+lib/src/graphql/codegen/graphql_operation_dart_types.dart accepted test-after: #2687 84bb6f56 emit umbrella annotation imports via zorphyAnnotationSurfaceUri for generated contracts (regress #2687); paired test test/graphql/codegen/graphql_operation_dart_types_test.dart green commit=84bb6f56
+lib/src/graphql/codegen/graphql_operation_emitter.dart accepted test-after: #2687 84bb6f56 emit umbrella annotation imports via zorphyAnnotationSurfaceUri for generated contracts (regress #2687); paired test test/graphql/codegen/graphql_operation_emitter_test.dart green commit=84bb6f56
+lib/src/graphql/codegen/graphql_union_emitter.dart accepted test-after: #2687 84bb6f56 emit umbrella annotation imports via zorphyAnnotationSurfaceUri for generated contracts (regress #2687); paired test test/graphql/codegen/graphql_union_emitter_test.dart green commit=84bb6f56
