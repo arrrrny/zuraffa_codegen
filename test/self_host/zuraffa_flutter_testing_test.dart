@@ -777,4 +777,85 @@ void main() {
       );
     });
   });
+
+  group('issue #2737: the flutter_test widget driver must not ship in the '
+      'companion\'s published lib/', () {
+    Map<String, String> companionFiles(Manifest m) => {
+      for (final op
+          in const ZuraffaFlutterTestingEmitter().emitCompanionPackage(m))
+        op.path!: op.content!,
+    };
+
+    test('no published lib/ file imports package:flutter_test', () {
+      // The in-process backend is a test-only concern: it lives under test/,
+      // so nothing in the companion's published lib/ may import flutter_test
+      // (which stays a dev dependency; #2737). The pre-fix emitter emitted
+      // lib/src/testing/zfa_widget_e2e_driver.dart, which imported
+      // package:flutter_test from lib/ and forced it into production
+      // dependencies — the manifest-check/publish rejection this fixes.
+      final libFiles = companionFiles(manifest).entries.where(
+        (e) => e.key.startsWith('lib/'),
+      );
+      expect(
+        libFiles
+            .where((e) =>
+                e.value.contains('package:flutter_test/flutter_test.dart'))
+            .map((e) => e.key),
+        isEmpty,
+        reason:
+            'a lib/ file imports flutter_test; the in-process backend must '
+            'live under test/ (#2737)',
+      );
+    });
+
+    test('the entrypoint barrel does not export the flutter_test widget driver', () {
+      final barrel = companionFiles(manifest)['lib/zuraffa_flutter_testing.dart']!;
+      expect(
+        barrel,
+        isNot(contains("export 'src/testing/zfa_widget_e2e_driver.dart';")),
+        reason: 'the barrel must not export the flutter_test-backed driver '
+            'from lib/ (#2737)',
+      );
+      // The non-flutter_test backends stay public.
+      expect(
+        barrel,
+        contains("export 'src/testing/zfa_vm_service_e2e_driver.dart';"),
+      );
+      expect(
+        barrel,
+        contains("export 'src/testing/zfa_flutter_xray_driver.dart';"),
+      );
+    });
+
+    test('the companion pubspec keeps flutter_test in dev_dependencies, not dependencies', () {
+      final doc = loadYaml(companionFiles(manifest)['pubspec.yaml']!) as YamlMap;
+      final deps = doc['dependencies'];
+      final dev = doc['dev_dependencies'] as YamlMap;
+      expect(
+        deps is YamlMap && deps.containsKey('flutter_test'),
+        isFalse,
+        reason: 'flutter_test must not be a production dependency of the '
+            'companion (#2737)',
+      );
+      expect(
+        dev['flutter_test'],
+        {'sdk': 'flutter'},
+        reason: 'flutter_test is a dev dependency of the companion (#2737)',
+      );
+    });
+
+    test('the widget driver is emitted under test/, not lib/', () {
+      final files = companionFiles(manifest);
+      expect(
+        files.containsKey('test/testing/zfa_widget_e2e_driver.dart'),
+        isTrue,
+        reason: 'the widget driver must be emitted under test/ (#2737)',
+      );
+      expect(
+        files.containsKey('lib/src/testing/zfa_widget_e2e_driver.dart'),
+        isFalse,
+        reason: 'the widget driver must not be emitted into lib/ (#2737)',
+      );
+    });
+  });
 }
