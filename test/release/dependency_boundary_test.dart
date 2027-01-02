@@ -55,10 +55,10 @@ void main() {
       // carried by the documented dev-time hosted shim.
       expect(
         core,
-        '^8.0.0-dev.80',
+        '^8.0.0-dev.81',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '8.0.0-dev.80 hosted release',
+            '8.0.0-dev.81 hosted release',
       );
     },
   );
@@ -78,9 +78,9 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.80',
+      '8.0.0-dev.81',
       reason:
-          'lock must pin the currently published zuraffa_core 8.0.0-dev.80 '
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.81 '
           'hosted release (issue #2682: the zorphy-5 kernel the generated '
           'parts are built against; the #2681 hold at .72 is superseded)',
     );

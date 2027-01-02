@@ -45,8 +45,8 @@ dependencies:
   # (`zfaXraySeedStoreJson`) calls to seed by type name without collapsing the
   # concrete mapper to the base type (arrrrny/zuraffa_codegen#1867) — the
   # emitter cannot emit that call against a kernel without it. Tracks
-  # zuraffa_core 8.0.0-dev.80 (zorphy 5.0.1, #2682/#2696).
-  zuraffa_core: ^8.0.0-dev.80
+  # Tracks zuraffa_core 8.0.0-dev.81 (web-safe zfa_link_core + #918 fix).
+  zuraffa_core: ^8.0.0-dev.81
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
