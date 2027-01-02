@@ -270,10 +270,7 @@ void main() {
     test('_textUnder stops at nested contract keys instead of re-walking', () {
       final textUnder = _methodBody(widget, '_textUnder');
       expect(textUnder, contains('hasContractKey'));
-      expect(
-        textUnder,
-        contains(r'if (!isRoot && hasContractKey(node)) {'),
-      );
+      expect(textUnder, contains(r'if (!isRoot && hasContractKey(node)) {'));
     });
   });
 }

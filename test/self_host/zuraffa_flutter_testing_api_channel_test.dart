@@ -256,10 +256,7 @@ void main() {
       // matched another site — this is the only `failure.code`
       // comparison in the emitted driver, and the pair of pins is what
       // kills the mutant.)
-      expect(
-        api,
-        contains("if (failure.code != 'xray.task.timeout') {"),
-      );
+      expect(api, contains("if (failure.code != 'xray.task.timeout') {"));
       expect(
         api,
         isNot(contains("if (failure.code == 'xray.task.timeout') {")),
