@@ -106,7 +106,7 @@ void main() {
       expect(source, contains('final bytes = utf8.encode(line).length + 1;'));
       expect(
         source,
-        contains('if (kept.isNotEmpty && total + bytes > maxBytes) break;'),
+        contains('if (kept.isNotEmpty && total + bytes > maxBytes) {'),
       );
       expect(source, contains('kept.add(line);'));
       expect(source, contains('total += bytes;'));
