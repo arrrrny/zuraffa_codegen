@@ -132,7 +132,7 @@ _db.execute('PRAGMA wal_checkpoint(TRUNCATE);');
   /// OS before a shutdown returns. `dart:io` exposes `flush`, not `fsync(2)`,
   /// on a handle, so the flush is the durable-media step the platform allows.
   String _jsonlFsyncBody() => r'''
-final handle = await _file.open();
+final handle = await _file.open(mode: FileMode.append);
 try {
   await handle.flush();
 } finally {
