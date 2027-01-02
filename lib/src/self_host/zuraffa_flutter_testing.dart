@@ -115,10 +115,11 @@ final class ZuraffaFlutterTestingEmitter {
   }
 
   /// The companion pubspec: a dev-only package whose `dependencies` carry the
-  /// backends the drivers import (`flutter_test`, `vm_service`) and whose
-  /// `dev_dependencies` carry the zorphy build for the
-  /// `zfa_e2e_driver.zorphy.dart` archetype part plus the test-only Material
-  /// API and lints. No tool-time package is a runtime dependency.
+  /// `lib/` backends (`vm_service`) and whose `dev_dependencies` carry
+  /// `flutter_test` for the `test/` widget driver (issue #2737) plus the
+  /// zorphy build for the `zfa_e2e_driver.zorphy.dart` archetype part and
+  /// the test-only Material API and lints. No tool-time package is a runtime
+  /// dependency.
   String _companionPubspec(Manifest manifest) {
     final coreVersion = manifest.coreVersion;
     final lines = <String>[
