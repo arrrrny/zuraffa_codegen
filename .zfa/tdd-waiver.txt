@@ -127,7 +127,7 @@ lib/src/self_host/testing_factory_world.dart accepted test-after: #2691 import-o
 # reorder (branch pushed, force-push forbidden), so this is a scoped test-after
 # waiver on the behaviour commit.
 lib/src/version.dart accepted test-after: #2727 version constants mirrored to zuraffa_core 8.0.0-dev.75 in d4a64316 (pure constant mirror, no new/updated test; paired test test/version_test.dart green and untouched; the 48b178dc xray-header import removal is unrelated to version.dart; no red-then-green split, force-push forbidden) commit=d4a64316
-# #2680 (this PR branch): commit 3cfb6d10 mirrored the dev.75 kernel floor into
+# #2680 (this PR branch): commit 1b03d0b1 mirrored the dev.75 kernel floor into
 # lib/src/version.dart — packageZuraffaCoreConstraint / emittedCoreVersion moved
 # to ^8.0.0-dev.75 from pubspec.yaml's dependencies.zuraffa_core (layerLine and
 # packageVersion stay at .72; the zuraffa facade is held at .72 by the
@@ -135,9 +135,9 @@ lib/src/version.dart accepted test-after: #2727 version constants mirrored to zu
 # asserts those constants equal the pubspec floor (coherence, not the value), so no
 # new test is required; the auditor cannot prove test-first inside a pushed commit
 # (force-push forbidden, see the #2019 note), so this is a scoped test-after waiver.
-lib/src/version.dart accepted test-after: #2680 kernel-floor mirror landed in 3cfb6d10 with pubspec.yaml in lockstep (the paired test test/release/package_metadata_test.dart asserts the constant equals the pubspec floor, not the value; paired test untouched, EXISTING_TEST); paired test test/release/package_metadata_test.dart green commit=3cfb6d10
+lib/src/version.dart accepted test-after: #2680 kernel-floor mirror landed in 1b03d0b1 with pubspec.yaml in lockstep (the paired test test/release/package_metadata_test.dart asserts the constant equals the pubspec floor, not the value; paired test untouched, EXISTING_TEST); paired test test/release/package_metadata_test.dart green commit=1b03d0b1
 
-# #2680 (this PR branch, pushed by the companion lane ae4f434e): commit 16a8cda7
+# #2680 (this PR branch, pushed by the companion lane ae4f434e): commit b2fe342e
 # dropped the redundant zorphy_annotation import from fieldless GraphQL contracts
 # and regenerated the vendure goldens (only the redundant import line removed per
 # file). The paired test test/graphql/codegen/graphql_entity_emitter_test.dart is
@@ -145,10 +145,10 @@ lib/src/version.dart accepted test-after: #2680 kernel-floor mirror landed in 3c
 # (vendure_compiles_clean, vendure_golden, graphql entity/slice/schema, CLI
 # generate equivalence); the auditor cannot prove test-first inside a pushed commit
 # (force-push forbidden, see the #2019 note), so this is a scoped test-after waiver.
-lib/src/graphql/codegen/graphql_entity_emitter.dart accepted test-after: #2680 dropped the redundant zorphy_annotation import from fieldless contracts and regenerated the vendure goldens in 16a8cda7 (paired test untouched, EXISTING_TEST; suites green per the commit: vendure_compiles_clean, vendure_golden, graphql entity/slice/schema, CLI generate equivalence); commit=16a8cda7
+lib/src/graphql/codegen/graphql_entity_emitter.dart accepted test-after: #2680 dropped the redundant zorphy_annotation import from fieldless contracts and regenerated the vendure goldens in b2fe342e (paired test untouched, EXISTING_TEST; suites green per the commit: vendure_compiles_clean, vendure_golden, graphql entity/slice/schema, CLI generate equivalence); commit=b2fe342e
 
 # #2719 (this PR branch): the version.dart floor bump (zorphy ^3.11.9 and the
-# emittedCoreVersion/.72->.75 mirror) landed in 06c76c3a as a behaviour change;
+# emittedCoreVersion/.72->.75 mirror) landed in 6e8e472b as a behaviour change;
 # the paired test test/self_host/zuraffa_flutter_package_emitter_test.dart was
 # updated in 4db570fd AFTER it (test-after). The fixtures re-derived in 4db570fd
 # depend on the new floor, so the red-then-green split cannot be reordered
@@ -160,6 +160,9 @@ lib/src/core/builder/shared/emitter_imports.dart accepted test-after: #2722 rena
 lib/src/graphql/codegen/graphql_slice_generator.dart accepted test-after: #2722 applies the existing stripRedundantZorroAnnotation helper to slice output, gated on the zuraffa_core import so non-core slices stay byte-identical (commit d3955eaa); paired test test/graphql/codegen/graphql_slice_generator_test.dart green and untouched; vendure goldens regenerated, graphql_generate_equivalence_test green per the commit; no red-then-green split, force-push forbidden
 # #2662 (this PR branch): 054f4bb9 prefixes the zuraffa_core import as `core`
 # #2662 (this PR branch): 7f6a2888 prefixes the zuraffa_core import as `core`
+lib/src/version.dart accepted test-after: #2719 version.dart floor bump (zorphy ^3.11.9 and emittedCoreVersion .72->.75 mirror) landed in 6e8e472b; paired test test/self_host/zuraffa_flutter_package_emitter_test.dart updated in 4db570fd after the behaviour change (test-after; fixtures depend on the new floor, no red-then-green split to reorder, force-push forbidden); paired suite green (24/24, includes version.dart floor cases) commit=6e8e472b
+# #2662 (this PR branch): 32a3ca11 prefixes the zuraffa_core import as `core`
+# #2662 (this PR branch): 32a3ca11 prefixes the zuraffa_core import as `core`
 # and qualifies its symbol references in the seven self-hosting factory files to
 # resolve the bare `Field` ambiguity between code_builder and
 # zorphy_annotation.Field (>= 8.0.0-dev.74, #881/#882). It is a refactor — no
@@ -168,15 +171,15 @@ lib/src/graphql/codegen/graphql_slice_generator.dart accepted test-after: #2722 
 # red-then-green split exists to reorder). All paired suites verified green
 # locally on the branch (72 tests across the seven paired files + the #2662
 # field_hide_guard guard).
-lib/src/core/builder/factories/di_bootstrap_core_emitters.dart accepted test-after: #2662 zuraffa_core import qualified to `core` in 7f6a2888 (refactor, no emitted change); paired test test/core/builder/factories/di_bootstrap_core_emitters_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=7f6a2888
-lib/src/core/builder/factories/di_bootstrap_core_target.dart accepted test-after: #2662 zuraffa_core symbols qualified in 7f6a2888 (refactor, no emitted change); paired test test/core/builder/factories/di_bootstrap_core_target_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=7f6a2888
-lib/src/core/builder/factories/di_bootstrap_factory.dart accepted test-after: #2662 zuraffa_core symbols qualified in 7f6a2888 (refactor, no emitted change); paired test test/core/builder/factories/di_bootstrap_factory_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=7f6a2888
-lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart accepted test-after: #2662 zuraffa_core symbols qualified in 7f6a2888 (refactor, no emitted change); paired test test/core/builder/factories/di_bootstrap_lifecycle_emitters_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=7f6a2888
-lib/src/self_host/link_factory.dart accepted test-after: #2662 zuraffa_core import qualified to `core` in 7f6a2888 (refactor, no emitted change); paired test test/self_host/link_factory_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=7f6a2888
-lib/src/self_host/testing_factory.dart accepted test-after: #2662 zuraffa_core symbols qualified in 7f6a2888 (refactor, no emitted change); paired test test/self_host/testing_factory_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=7f6a2888
-lib/src/self_host/testing_factory_emit.dart accepted test-after: #2662 zuraffa_core symbols qualified in 7f6a2888 (refactor, no emitted change); paired test test/self_host/testing_factory_emit_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=7f6a2888
+lib/src/core/builder/factories/di_bootstrap_core_emitters.dart accepted test-after: #2662 zuraffa_core import qualified to `core` in 32a3ca11 (refactor, no emitted change); paired test test/core/builder/factories/di_bootstrap_core_emitters_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=32a3ca11
+lib/src/core/builder/factories/di_bootstrap_core_target.dart accepted test-after: #2662 zuraffa_core symbols qualified in 32a3ca11 (refactor, no emitted change); paired test test/core/builder/factories/di_bootstrap_core_target_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=32a3ca11
+lib/src/core/builder/factories/di_bootstrap_factory.dart accepted test-after: #2662 zuraffa_core symbols qualified in 32a3ca11 (refactor, no emitted change); paired test test/core/builder/factories/di_bootstrap_factory_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=32a3ca11
+lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart accepted test-after: #2662 zuraffa_core symbols qualified in 32a3ca11 (refactor, no emitted change); paired test test/core/builder/factories/di_bootstrap_lifecycle_emitters_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=32a3ca11
+lib/src/self_host/link_factory.dart accepted test-after: #2662 zuraffa_core import qualified to `core` in 32a3ca11 (refactor, no emitted change); paired test test/self_host/link_factory_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=32a3ca11
+lib/src/self_host/testing_factory.dart accepted test-after: #2662 zuraffa_core symbols qualified in 32a3ca11 (refactor, no emitted change); paired test test/self_host/testing_factory_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=32a3ca11
+lib/src/self_host/testing_factory_emit.dart accepted test-after: #2662 zuraffa_core symbols qualified in 32a3ca11 (refactor, no emitted change); paired test test/self_host/testing_factory_emit_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=32a3ca11
 
-# #2689 (this PR branch): 529c9f00 mirrored the zuraffa_core kernel floor
+# #2689 (this PR branch): 8ad3e0e4 mirrored the zuraffa_core kernel floor
 # into lib/src/version.dart's packageZuraffaCoreConstraint/emittedCoreVersion
 # (^8.0.0-dev.75; layerLine/packageVersion stay .72, facade held back). That
 # is a constants mirror — the emitted generator logic is unchanged — and the
@@ -186,4 +189,4 @@ lib/src/self_host/testing_factory_emit.dart accepted test-after: #2662 zuraffa_c
 # (test/app/xray_seed_concrete_regression_test.dart, 4415998b) is green (3/3).
 # The branch is pushed (force-push forbidden), so this is a scoped test-after
 # waiver on the behaviour commit.
-lib/src/version.dart accepted test-after: #2689 529c9f00 mirrored the zuraffa_core kernel floor into packageZuraffaCoreConstraint/emittedCoreVersion (^8.0.0-dev.75; layerLine/packageVersion stay .72); the canonical paired test test/version_test.dart asserts packageVersion/zfaToolVersion/pubspec drift, not the core floor; the branch test that landed after the behaviour (test/app/xray_seed_concrete_regression_test.dart, 4415998b) is green (3/3); constants mirror, no emitted-behaviour change; branch pushed (force-push forbidden) commit=529c9f00
+lib/src/version.dart accepted test-after: #2689 8ad3e0e4 mirrored the zuraffa_core kernel floor into packageZuraffaCoreConstraint/emittedCoreVersion (^8.0.0-dev.75; layerLine/packageVersion stay .72); the canonical paired test test/version_test.dart asserts packageVersion/zfaToolVersion/pubspec drift, not the core floor; the branch test that landed after the behaviour (test/app/xray_seed_concrete_regression_test.dart, 4415998b) is green (3/3); constants mirror, no emitted-behaviour change; branch pushed (force-push forbidden) commit=8ad3e0e4
