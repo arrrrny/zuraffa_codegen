@@ -42,26 +42,23 @@ void main() {
       },
     );
 
-    test(
-      'issue #2716: the emitted jsonl fsync opens the log write-capable '
-      '(FileMode.writeOnlyAppend), never a bare read-mode _file.open()',
-      () {
-        final files = const DurableStorageFactory()
-            .emitJsonlDurableStorageFiles();
-        final all = files.values.join('\n');
-        expect(
-          all,
-          contains(
-            'final handle = await _file.open(mode: FileMode.writeOnlyAppend);',
-          ),
-          reason: 'the fsync re-open must grant write access so flush() works on Windows',
-        );
-        expect(
-          all,
-          isNot(contains('_file.open()')),
-          reason: 'a bare _file.open() defaults to FileMode.read and throws on Windows flush',
-        );
-      },
-    );
+    test('issue #2716: the emitted jsonl fsync opens the log write-capable '
+        '(FileMode.writeOnlyAppend), never a bare read-mode _file.open()', () {
+      final files = const DurableStorageFactory()
+          .emitJsonlDurableStorageFiles();
+      final all = files.values.join('\n');
+      expect(
+        all,
+        contains(
+          'final handle = await _file.open(mode: FileMode.writeOnlyAppend);',
+        ),
+        reason: 'the fsync re-open must grant write access so flush() works on Windows',
+      );
+      expect(
+        all,
+        isNot(contains('_file.open()')),
+        reason: 'a bare _file.open() defaults to FileMode.read and throws on Windows flush',
+      );
+    });
   });
 }
