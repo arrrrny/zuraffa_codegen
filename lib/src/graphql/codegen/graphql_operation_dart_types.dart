@@ -49,7 +49,10 @@ extension _GraphqlOperationDartTypes on GraphqlOperationEmitter {
         ..name = name
         ..abstract = true
         ..annotations.add(
-          refer('ZorphyValue', zorphyAnnotationSurfaceUri(coreVersion)).call([]),
+          refer(
+            'ZorphyValue',
+            zorphyAnnotationSurfaceUri(coreVersion),
+          ).call([]),
         )
         ..methods.addAll([
           for (final getter in getters)
