@@ -175,3 +175,15 @@ lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart accepted tes
 lib/src/self_host/link_factory.dart accepted test-after: #2662 zuraffa_core import qualified to `core` in 7f6a2888 (refactor, no emitted change); paired test test/self_host/link_factory_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=7f6a2888
 lib/src/self_host/testing_factory.dart accepted test-after: #2662 zuraffa_core symbols qualified in 7f6a2888 (refactor, no emitted change); paired test test/self_host/testing_factory_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=7f6a2888
 lib/src/self_host/testing_factory_emit.dart accepted test-after: #2662 zuraffa_core symbols qualified in 7f6a2888 (refactor, no emitted change); paired test test/self_host/testing_factory_emit_test.dart green (EXISTING_TEST; no red-then-green split to reorder; force-push forbidden) commit=7f6a2888
+
+# #2689 (this PR branch): 529c9f00 mirrored the zuraffa_core kernel floor
+# into lib/src/version.dart's packageZuraffaCoreConstraint/emittedCoreVersion
+# (^8.0.0-dev.75; layerLine/packageVersion stay .72, facade held back). That
+# is a constants mirror — the emitted generator logic is unchanged — and the
+# canonical paired test test/version_test.dart asserts packageVersion/
+# zfaToolVersion and pubspec drift, not the core floor, so it does not carry
+# the changed constant; the branch test that landed after the behaviour
+# (test/app/xray_seed_concrete_regression_test.dart, 4415998b) is green (3/3).
+# The branch is pushed (force-push forbidden), so this is a scoped test-after
+# waiver on the behaviour commit.
+lib/src/version.dart accepted test-after: #2689 529c9f00 mirrored the zuraffa_core kernel floor into packageZuraffaCoreConstraint/emittedCoreVersion (^8.0.0-dev.75; layerLine/packageVersion stay .72); the canonical paired test test/version_test.dart asserts packageVersion/zfaToolVersion/pubspec drift, not the core floor; the branch test that landed after the behaviour (test/app/xray_seed_concrete_regression_test.dart, 4415998b) is green (3/3); constants mirror, no emitted-behaviour change; branch pushed (force-push forbidden) commit=529c9f00
