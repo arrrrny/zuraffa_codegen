@@ -42,13 +42,15 @@ try {
   // Closing the handle releases the lock even when unlock fails.
 } finally {
   // The arbiter is released even when a close throws: closed is already
-  // true, so an orphaned socket would answer storage.lock_held to every
-  // later open of this store for the rest of the process.
+  // true, so an orphaned owner database would answer storage.lock_held to
+  // every later open of this store for the rest of the process.
   try {
     await _lockHandle.close();
   } finally {
     _lockReleased = true;
-    await _releaseOwner(_lockFile, _ownerSocket);
+    // The fence is the side-owner database both backends share (#2756), so
+    // the JSONL close releases it with the same ROLLBACK+close as SQLite.
+    await _releaseOwner(_lockFile, _ownerDatabase);
   }
 }
 ''';

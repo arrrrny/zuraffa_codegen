@@ -325,6 +325,8 @@ extension PersistenceAdapterEmitters on PersistenceFactoryTarget {
       if (persistent) reconcileMethod(),
       if (persistent) reconcileMirrorToDurableMethod(coreTarget: coreTarget),
       if (persistent) reconcileBucketToDurableMethod(coreTarget: coreTarget),
+      if (persistent) reconcileMirrorToSnapshotMethod(coreTarget: coreTarget),
+      if (persistent) reconcileBucketToSnapshotMethod(coreTarget: coreTarget),
       if (persistent) snapshotTouchedDurableMethod(),
       if (persistent) restoreDurableSnapshotMethod(),
       // #2598: the full patch body lives here as the private _patch; the
