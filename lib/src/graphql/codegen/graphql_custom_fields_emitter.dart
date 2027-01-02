@@ -66,7 +66,7 @@ class GraphqlCustomFieldsEmitter {
     final customFieldsClass = '${className}CustomFields';
     final fragmentName = '${TypeMapper.className(type.name)}CustomFields';
     final fragmentField = '${TypeMapper.fieldName(fragmentName)}Fragment';
-    final annotationUri = zorphyRootAnnotationUri(coreVersion);
+    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
 
     return Library(
       (b) => b

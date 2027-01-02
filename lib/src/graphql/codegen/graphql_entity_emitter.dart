@@ -49,7 +49,7 @@ class GraphqlEntityEmitter {
     // compile error). Filter once and use the active fields for both.
     final activeFields = fields.where((field) => !field.isDeprecated).toList();
     final hasId = activeFields.any((field) => field.name == 'id');
-    final annotationUri = zorphyRootAnnotationUri(coreVersion);
+    final annotationUri = zorphyAnnotationSurfaceUri(coreVersion);
     return _library(
       typeName: type.name,
       partName: partName,
@@ -81,10 +81,10 @@ class GraphqlEntityEmitter {
     typeName: type.name,
     partName: partName,
     imports: imports,
-    annotationUri: zorphyRootAnnotationUri(coreVersion),
+    annotationUri: zorphyAnnotationSurfaceUri(coreVersion),
     annotation: refer(
       'ZorphyValue',
-      zorphyRootAnnotationUri(coreVersion),
+      zorphyAnnotationSurfaceUri(coreVersion),
     ).call([]),
     members: [
       for (final field in type.inputFields)
