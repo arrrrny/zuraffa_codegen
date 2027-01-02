@@ -434,8 +434,8 @@ void main() {
         // constraint nor the floor. The sibling emitter guards the identical
         // mutant (issue #2383, "a partial overlap emits the intersection
         // itself"); the testing file's companion pubspec did not. A declared
-        // `>=3.0.0 <3.20.0` against the floor `^3.11.8` partially overlaps:
-        // the intersection `>=3.11.8 <3.20.0` is non-empty and neither side,
+        // `>=3.0.0 <3.20.0` against the floor `^3.11.9` partially overlaps:
+        // the intersection `>=3.11.9 <3.20.0` is non-empty and neither side,
         // so the fixed emitter emits the narrowed intersection and the
         // `==`→`!=` mutant would emit the raw declared string.
         const declared = '>=3.0.0 <3.20.0';
@@ -452,11 +452,11 @@ void main() {
                 as YamlMap;
         expect(
           dependencies['zorphy_annotation'],
-          '>=3.11.8 <3.20.0',
+          '>=3.11.9 <3.20.0',
           reason:
               'issue #2629: a partial overlap between the declared '
-              'constraint (>=3.0.0 <3.20.0) and the floor (^3.11.8) emits the '
-              'narrowed intersection (>=3.11.8 <3.20.0), not the declared '
+              'constraint (>=3.0.0 <3.20.0) and the floor (^3.11.9) emits the '
+              'narrowed intersection (>=3.11.9 <3.20.0), not the declared '
               'line — the builtin.op.eq_0 mutant (==→!=) would emit the '
               'declared string',
         );
@@ -694,7 +694,7 @@ void main() {
   // zorphy_annotation at all — so the mutant passed every test. Two inputs
   // kill it, because they are the two branches where `||` and `&&` differ:
   //
-  // - declared inside the floor ('^3.12.0' vs the '^3.11.8' floor): the
+  // - declared inside the floor ('^3.12.0' vs the '^3.11.9' floor): the
   //   intersection equals the declared constraint and is not empty, so the
   //   original emits the manifest string verbatim ('^3.12.0') and the mutant
   //   falls through to the canonicalized intersection
@@ -712,7 +712,7 @@ void main() {
 
     test('a declared constraint inside the floor is emitted verbatim '
         '(the == declared branch builtin.or_0 rewrites)', () {
-      // '^3.12.0' intersects the '^3.11.8' floor to itself and is not the
+      // '^3.12.0' intersects the '^3.11.9' floor to itself and is not the
       // floor, so the original takes the `== declared` branch and emits the
       // manifest string; the mutant takes the fall-through and emits
       // '>=3.12.0 <4.0.0'.
@@ -738,7 +738,7 @@ void main() {
 
     test('a declared constraint disjoint from the floor is kept verbatim '
         '(the isEmpty branch builtin.or_0 rewrites)', () {
-      // Disjoint from the '^3.11.8' floor: the intersection is empty, so
+      // Disjoint from the '^3.11.9' floor: the intersection is empty, so
       // the original keeps the manifest string; the mutant emits '<empty>'.
       final m = Manifest(
         coreVersion: '8.0.0-dev.1',
