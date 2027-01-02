@@ -859,13 +859,18 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
 
   @override
   Future<Result<void, AppFailure>> write(String key, Object? value) {
-    final result = _tail.then((_) => _write(key, value));
+    final initiatedAfterDispose = _disposed;
+    final result = _tail.then((_) => _write(key, value, initiatedAfterDispose));
     _tail = result.then<void>((_) {}, onError: (Object _) {});
     return result;
   }
 
-  Future<Result<void, AppFailure>> _write(String key, Object? value) async {
-    if (_disposed) {
+  Future<Result<void, AppFailure>> _write(
+    String key,
+    Object? value,
+    bool initiatedAfterDispose,
+  ) async {
+    if (initiatedAfterDispose && _disposed) {
       return Result<void, AppFailure>.err(
         AppFailure.storage(
           message: 'FileKeyValueStoreProvider has been disposed',
@@ -1389,6 +1394,67 @@ final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
             'hang):\n${run.stdout}\n${run.stderr}',
       );
       expect(run.stdout, contains('VCLOCK_DUP_OK'));
+    });
+
+    // Issue #2739: the disposed guard must fence writes INITIATED after
+    // dispose(), not writes merely EXECUTING after it. A write initiated
+    // before dispose() and still QUEUED behind an in-flight write must
+    // complete OK once the gate opens; a write initiated after dispose is
+    // still fenced (the #2128 fence stays). Fails on the pre-fix emitter
+    // (the queued write is retroactively fenced: key_value_store.disposed)
+    // and passes after the flag fix.
+    test('fileKeyValueStore: a write queued before dispose still completes (not fenced) (issue #2739)', () async {
+      final temp = await Directory.systemTemp.createTemp(
+        'zcg_kv_dispose_queued_',
+      );
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+
+      for (final op in const CapabilityFactory().emit(
+        coreVersion: '8.0.0-dev.5',
+        capabilities: const <String>['key_value_store'],
+      )) {
+        final file = File('${temp.path}/${op.path}');
+        await file.parent.create(recursive: true);
+        await file.writeAsString(op.content!);
+      }
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: l3_kv_dispose_proof\n'
+        'environment:\n'
+        '  sdk: ^3.9.0\n'
+        'dependencies:\n'
+        '  zuraffa_core: ^8.0.0-dev.5\n'
+        '  zorphy_annotation: ${lockedZorphyAnnotation()}\n',
+      );
+      final proof = File('${temp.path}/bin/proof.dart');
+      await proof.parent.create(recursive: true);
+      await proof.writeAsString(_kvDisposeQueuedProofScript);
+
+      final pubCache = Platform.environment['PUB_CACHE'];
+      final env = {
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      };
+      final get = await Process.run(
+        Platform.resolvedExecutable,
+        ['pub', 'get'],
+        workingDirectory: temp.path,
+        environment: env,
+      );
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      final run = await Process.run(
+        Platform.resolvedExecutable,
+        ['run', 'bin/proof.dart'],
+        workingDirectory: temp.path,
+        environment: env,
+      );
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the queued-before-dispose write broke:\n${run.stdout}\n${run.stderr}',
+      );
+      expect(run.stdout, contains('KV_DISPOSE_QUEUED_OK'));
     });
 
     test('virtualClock runtime: advance is exact to microseconds and clamps a negative delta (no rewind)', () async {
@@ -2236,6 +2302,59 @@ Future<void> main() async {
   }
 
   stdout.writeln('VCLOCK_DUP_OK');
+}
+''';
+
+/// Issue #2739 proof: the disposed guard fences writes INITIATED after
+/// dispose(), not writes merely EXECUTING after it. A write initiated before
+/// dispose() and still QUEUED behind an in-flight write must complete ok once
+/// the gate opens; a write initiated after dispose is still fenced.
+const String _kvDisposeQueuedProofScript = r'''
+import 'dart:async';
+
+import 'package:l3_kv_dispose_proof/src/data/providers/file_key_value_store_provider.dart';
+
+Future<void> main() async {
+  final slowEntered = Completer<void>();
+  final slowGate = Completer<void>();
+  final store = FileKeyValueStoreProvider(
+    rows: (_) async => <Map<String, Object?>>[],
+    put: (String collection, Object key, Map<String, Object?> row) async {
+      if (key == 'slow') {
+        slowEntered.complete();
+        await slowGate.future;
+      }
+    },
+  );
+
+  final slow = store.write('slow', 1);
+  await slowEntered.future;                 // slow _write in flight, past the fence
+  final queued = store.write('queued', 2);  // queued behind slow, NOT started
+  store.dispose();                          // dispose while slow in flight, queued pending
+  slowGate.complete();
+
+  final slowResult = await slow;
+  if (slowResult.isErr) {
+    throw StateError(
+      'the in-flight write (started before dispose) must complete ok: $slowResult',
+    );
+  }
+  final queuedResult = await queued;
+  if (queuedResult.isErr) {
+    throw StateError(
+      'a write initiated before dispose and queued behind an in-flight write '
+      'was fenced by dispose: $queuedResult',
+    );
+  }
+
+  // The #2128 post-dispose fence still holds for a write INITIATED after dispose.
+  final afterResult = await store.write('after', 3);
+  if (afterResult.errorOrNull?.code != 'key_value_store.disposed') {
+    throw StateError(
+      'a write initiated after dispose must be fenced: $afterResult',
+    );
+  }
+  print('KV_DISPOSE_QUEUED_OK');
 }
 ''';
 

@@ -45,7 +45,12 @@ void main() {
       // Writes are serialized through one tail chain, so disk order matches
       // the cache and the watcher notifications.
       expect(source, contains('Future<void> _tail = Future<void>.value();'));
-      expect(source, contains('_tail.then((_) => _write(key, value))'));
+      expect(
+        source,
+        contains(
+          '_tail.then((_) => _write(key, value, initiatedAfterDispose))',
+        ),
+      );
       expect(source, contains('Future<Result<void, AppFailure>> _write('));
       // A write caches only a value that cannot mutate behind the cache: a
       // collection or object drops the hydrated cache so the next read
@@ -147,6 +152,22 @@ void main() {
         source,
         contains("message: 'FileKeyValueStoreProvider has been disposed'"),
       );
+    });
+
+    test('write fences on post-dispose initiation, not mere execution (issue #2739)', () {
+      final source = emit((b) => b.configureFileKeyValueStore());
+      // The fence must be conditioned on the write being INITIATED after
+      // dispose: a queued pre-dispose write must not be retroactively fenced
+      // when it executes later (issue #2739), while the post-dispose fence
+      // itself still precedes put().
+      expect(source, contains('initiatedAfterDispose'));
+      expect(source, contains('initiatedAfterDispose && _disposed'));
+      final guard = source.indexOf("code: 'key_value_store.disposed'");
+      final put = source.indexOf(
+        'await put(collection, key, <String, Object?>{',
+      );
+      expect(guard, greaterThan(-1));
+      expect(guard, lessThan(put));
     });
   });
 }
