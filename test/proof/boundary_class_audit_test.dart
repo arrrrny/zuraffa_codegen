@@ -221,4 +221,74 @@ class PlainService {
       },
     );
   });
+
+  group('ZFA007 presentation @ZorphyState value models (#2781)', () {
+    // Issue #2781: a framework/presentation @ZorphyState value model is an
+    // immutable value projection, not an async behavioral API. Its methods
+    // must not be forced to return AsyncSlice<T> — only genuine state models
+    // (or models outside a presentation path) carry that contract. The
+    // remediation exempts presentation value constructors/factories and
+    // primitive state getters from the async-slice shape check while
+    // preserving lifecycle boolean grading.
+    test(
+      'does not require AsyncSlice<T> from a presentation value model method',
+      () {
+        const source = '''
+@ZorphyState()
+class BrowserDomainState {
+  const BrowserDomainState({required this.tabId});
+
+  final String tabId;
+
+  String get id => tabId;
+
+  String describe() => tabId;
+}
+''';
+        expect(
+          codes(source, filePath: 'lib/src/presentation/browser_state.dart'),
+          isNot(contains('ZFA007')),
+        );
+      },
+    );
+
+    test(
+      'still grades a lifecycle boolean field on a presentation value model',
+      () {
+        const source = '''
+@ZorphyState()
+class ProductState {
+  final bool isLoading;
+  const ProductState(this.isLoading);
+}
+''';
+        expect(
+          codes(
+            source,
+            filePath: 'lib/src/presentation/state/product_state.dart',
+          ),
+          contains('ZFA007'),
+        );
+      },
+    );
+
+    test(
+      'still grades a behavioral @ZorphyState model outside presentation',
+      () {
+        const source = '''
+@ZorphyState()
+class CheckoutState {
+  final bool isLoading;
+  const CheckoutState(this.isLoading);
+
+  String fetch(String id) => id;
+}
+''';
+        expect(
+          codes(source, filePath: 'lib/src/domain/state/checkout_state.dart'),
+          contains('ZFA007'),
+        );
+      },
+    );
+  });
 }
