@@ -145,4 +145,77 @@ void main() {
         '}\n';
     expect(codes(source), contains('ZFA007'));
   });
+
+  group('ZFA006 skips @ZorphyValue value models and Object overrides (#2753)', () {
+    // A @ZorphyValue archetype whose class name happens to end in Service is
+    // a value model, not a trusted boundary: its Object overrides, its wire
+    // codec and its value helpers are not boundary contracts (#2753).
+    test('never reports a @ZorphyValue model named *Service (ZFA006)', () {
+      const source = '''
+part 'page_service.zorphy.dart';
+
+@ZorphyValue()
+class PageService {
+  final String id;
+  final List<String> sessions;
+
+  const PageService({required this.id, this.sessions = const <String>[]});
+
+  @override
+  bool operator ==(Object other) => other is PageService && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+
+  @override
+  String toString() => 'PageService';
+
+  String capabilityByName(ZfaContext ctx) => id;
+
+  List<String> sessionsFor(ZfaContext ctx) => sessions;
+
+  Map<String, Object> toWire() => {'id': id, 'sessions': sessions};
+
+  List<String> unverifiedCapabilities() => const <String>[];
+
+  PageService withVerification(ZfaContext ctx) => this;
+}
+''';
+      expect(codes(source), isNot(contains('ZFA006')));
+    });
+
+    // The Object-override exemption holds on every class, not only @ZorphyValue
+    // models: a plain *Service overriding ==/hashCode/toString is not graded
+    // on those members (#2753).
+    test('never reports Object overrides (==/hashCode/toString) on a plain *Service', () {
+      const source = '''
+class PlainService {
+  final String id;
+
+  const PlainService(this.id);
+
+  @override
+  bool operator ==(Object other) => other is PlainService && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+
+  @override
+  String toString() => 'PlainService';
+}
+''';
+      expect(codes(source), isNot(contains('ZFA006')));
+    });
+
+    // The exemption is narrow, not a blanket skip for *Service names: a plain
+    // *Service with a real non-conforming method is still graded (guard).
+    test('still grades a plain *Service method that is not an Object override', () {
+      const source = '''
+class PlainService {
+  Future<String> fetch(String id) async => id;
+}
+''';
+      expect(codes(source), contains('ZFA006'));
+    });
+  });
 }
