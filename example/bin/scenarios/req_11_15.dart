@@ -308,7 +308,7 @@ class Result<T, E> {}
     );
     checkEq(
       zuraffaCi as String,
-      '^1.5.9',
+      '^1.5.16',
       'emitted pubspec zuraffa_ci constraint',
     );
 
