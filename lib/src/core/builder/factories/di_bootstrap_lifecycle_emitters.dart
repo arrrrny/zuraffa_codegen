@@ -9,7 +9,7 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
       )
       ..name = 'ZfaStartupReport'
       ..modifier = ClassModifier.final$
-      ..fields.addAll(<cb.Field>[
+      ..fields.addAll(<Field>[
         _finalField('recoveredTasks', 'int'),
         _finalField('failedRecoveries', 'List<ZfaTaskRecoveryOutcome>'),
         _finalField('waitingTasks', 'int'),

@@ -435,7 +435,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
   }
 
   /// The `expectedDurableTaskNames` constant: one entry per durable use case.
-  cb.Field _expectedTaskNamesField(DiBootstrapSpec spec) => cb.Field((f) {
+  Field _expectedTaskNamesField(DiBootstrapSpec spec) => Field((f) {
     f
       ..name = 'expectedDurableTaskNames'
       ..static = true
@@ -447,7 +447,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
   });
 
   /// A final field of [type] named [name].
-  cb.Field _finalField(String name, String type) => cb.Field((f) {
+  Field _finalField(String name, String type) => Field((f) {
     f
       ..name = name
       ..modifier = FieldModifier.final$

@@ -7,7 +7,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
   /// emission spreads the same list back onto the class. The static
   /// `expectedDurableTaskNames` is deliberately NOT here — statics are not
   /// inherited, so it stays on the root class and the public API is unchanged.
-  List<cb.Field> _bootstrapInstanceFields(
+  List<Field> _bootstrapInstanceFields(
     DiBootstrapSpec spec,
     String coreVersion,
   ) {
@@ -15,7 +15,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
       ...DiBootstrapCoreEmitters._runtimeFields,
       ..._useCaseFields(spec),
     ];
-    final fields = <cb.Field>[
+    final fields = <Field>[
       _finalField('_container', 'ZfaContainer'),
       _finalField('_registry', 'ZfaTypeRegistry'),
       _finalField('_startedModules', 'List<ZfaModule>'),
@@ -23,7 +23,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
       _finalField('_closeStorage', 'Future<void> Function()'),
       // The injected storage-close failure (#1325): awaited AFTER the real
       // close, so the single-owner lock is always released before it runs.
-      cb.Field((f) {
+      Field((f) {
         f
           ..docs.add(
             '/// The injected storage-close failure (#1325), awaited after\n'
@@ -35,7 +35,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
       }),
       // Mutable: dispose nulls it after the one close, so a retry after an
       // incomplete container drain cannot close the transport twice.
-      cb.Field(
+      Field(
         (f) => f
           ..name = '_closeSyncTransport'
           ..type = refer('Future<void> Function()?'),
@@ -43,7 +43,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
       // issue #2227: the memoized shutdown future. A concurrent dispose()
       // awaits this same future instead of returning early; a failed shutdown
       // clears it so the bootstrap stays retryable.
-      cb.Field((f) {
+      Field((f) {
         f
           ..name = '_disposeFuture'
           ..type = refer('Future<void>?');
@@ -51,7 +51,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
       // issue #2227: the ZfaStore the bootstrap constructed itself (eager
       // singletons with no caller store), owned and released by dispose() and
       // by the startup failure paths. Null when the caller owns the store.
-      cb.Field((f) {
+      Field((f) {
         f
           ..name = 'ownedStore'
           ..type = refer('ZfaStore?')
@@ -61,7 +61,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
       // expired with durable work still in flight. The storage close proceeds
       // unless the container drain fails, so a host reads this to tell a clean
       // shutdown from a bounded one.
-      cb.Field((f) {
+      Field((f) {
         f
           ..docs.add(
             '/// Whether the last [dispose] hit [drainTimeout] with durable\n'
@@ -104,7 +104,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
       // Retained so dispose() can cancel the module schedules registered on
       // that scheduler: the port's cancelAll takes the ambient context.
       fields.add(
-        cb.Field((f) {
+        Field((f) {
           f
             ..docs.add(
               '/// The context [run] composed the application under, kept so\n'
@@ -121,7 +121,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
       // exhaustive switch in dispose(). Gated like the scheduler field so an
       // old kernel's emitted class is byte-identical.
       fields.add(
-        cb.Field((f) {
+        Field((f) {
           f
             ..docs.add(
               '/// How [dispose] treats OS-persisted background schedules: '
@@ -250,7 +250,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
     b
       ..name = spec.className
       ..modifier = ClassModifier.final$
-      ..fields.addAll(<cb.Field>[
+      ..fields.addAll(<Field>[
         _expectedTaskNamesField(spec),
         ..._bootstrapInstanceFields(spec, coreVersion),
       ])
@@ -311,7 +311,7 @@ extension DiBootstrapCoreBuilders on DiBootstrapFactory {
         b
           ..name = spec.className
           ..modifier = ClassModifier.final$
-          ..fields.addAll(<cb.Field>[
+          ..fields.addAll(<Field>[
             _expectedTaskNamesField(spec),
             ..._bootstrapInstanceFields(spec, coreVersion),
           ])

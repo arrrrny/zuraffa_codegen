@@ -61,13 +61,13 @@ extension _TestingFactoryFaulted on TestingFactory {
         '/// rejected while the new owner completes.',
       ])
       ..fields.addAll([
-        cb.Field(
+        Field(
           (f) => f
             ..name = 'storage'
             ..modifier = FieldModifier.final$
             ..type = refer('ZfaTaskStorage'),
         ),
-        cb.Field(
+        Field(
           (f) => f
             ..name = 'clock'
             ..modifier = FieldModifier.final$

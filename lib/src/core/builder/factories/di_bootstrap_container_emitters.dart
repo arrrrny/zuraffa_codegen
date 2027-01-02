@@ -17,24 +17,24 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
   /// same entity share one handle instead of opening a second over the rows.
   void _configureContainer(ClassBuilder b) {
     b
-      ..fields.addAll(<cb.Field>[
+      ..fields.addAll(<Field>[
         _finalField('parent', 'ZfaContainer?'),
         _finalField('registry', 'ZfaTypeRegistry'),
-        cb.Field(
+        Field(
           (f) => f
             ..name = '_store'
             ..type = refer('ZfaStore?'),
         ),
         _finalField('outboxStorage', 'ZfaOutboxStorage'),
         _finalField('reactionBus', 'ZfaReactionBus'),
-        cb.Field(
+        Field(
           (f) => f
             ..name = '_services'
             ..modifier = FieldModifier.final$
             ..type = refer('Map<Type, Object>')
             ..assignment = const Code('<Type, Object>{}'),
         ),
-        cb.Field(
+        Field(
           (f) => f
             ..name = '_storeAdapters'
             ..modifier = FieldModifier.final$
@@ -45,7 +45,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
               '<String, ZfaStoreAdapter<ZorphyEntityBase<Object?>>>{}',
             ),
         ),
-        cb.Field(
+        Field(
           (f) => f
             ..name = '_storeAdapterDisposals'
             ..modifier = FieldModifier.final$
@@ -54,7 +54,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
               '<ZfaStoreAdapter<ZorphyEntityBase<Object?>>>[]',
             ),
         ),
-        cb.Field(
+        Field(
           (f) => f
             ..name = '_syncOutboxes'
             ..modifier = FieldModifier.final$
@@ -65,13 +65,13 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
               '<String, ZfaSyncOutbox<ZorphyEntityBase<Object?>, Object?>>{}',
             ),
         ),
-        cb.Field(
+        Field(
           (f) => f
             ..name = '_disposed'
             ..type = refer('bool')
             ..assignment = literalFalse.code,
         ),
-        cb.Field(
+        Field(
           (f) => f
             ..name = '_disposing'
             ..type = refer('bool')

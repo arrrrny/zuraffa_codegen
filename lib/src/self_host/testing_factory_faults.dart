@@ -43,25 +43,25 @@ extension _TestingFactoryFaults on TestingFactory {
         '/// One queued fault: a failure, a delay, a hang or a torn write.',
       )
       ..fields.addAll([
-        cb.Field(
+        Field(
           (f) => f
             ..name = 'failure'
             ..modifier = FieldModifier.final$
             ..type = refer('AppFailure?'),
         ),
-        cb.Field(
+        Field(
           (f) => f
             ..name = 'delay'
             ..modifier = FieldModifier.final$
             ..type = refer('Duration?'),
         ),
-        cb.Field(
+        Field(
           (f) => f
             ..name = 'signal'
             ..modifier = FieldModifier.final$
             ..type = refer('Future<void>?'),
         ),
-        cb.Field(
+        Field(
           (f) => f
             ..name = 'torn'
             ..modifier = FieldModifier.final$
@@ -151,27 +151,27 @@ extension _TestingFactoryFaults on TestingFactory {
       ])
       ..implements.add(refer(spec.portType))
       ..fields.addAll([
-        cb.Field(
+        Field(
           (f) => f
             ..name = 'delegate'
             ..modifier = FieldModifier.final$
             ..type = refer(spec.portType),
         ),
-        cb.Field(
+        Field(
           (f) => f
             ..name = '_faults'
             ..modifier = FieldModifier.final$
             ..type = refer('Map<${spec.opEnum}, List<_ArmedFault>>')
             ..assignment = Code('<${spec.opEnum}, List<_ArmedFault>>{}'),
         ),
-        cb.Field(
+        Field(
           (f) => f
             ..name = '_calls'
             ..modifier = FieldModifier.final$
             ..type = refer('List<${spec.opEnum}>')
             ..assignment = Code('<${spec.opEnum}>[]'),
         ),
-        cb.Field(
+        Field(
           (f) => f
             ..name = '_faultLog'
             ..modifier = FieldModifier.final$
