@@ -163,11 +163,13 @@ final class CollectionListOptions
     final Object? raw_filterOperator = rawMap['filterOperator'];
     LogicalOperator? _filterOperator;
     if (raw_filterOperator != null) {
-      _filterOperator = ZorphyPatchWire.enumByName<LogicalOperator>(
+      _filterOperator = _boundaryEnumFromWire<LogicalOperator>(
         LogicalOperator.values,
         raw_filterOperator,
+        (v) => LogicalOperator.fromWire(v),
         filterOperatorPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_skip = rawMap['skip'];
@@ -239,7 +241,7 @@ final class CollectionListOptions
     }
     final _filterOperator = this.filterOperator;
     if (_filterOperator != null) {
-      map['filterOperator'] = _filterOperator.name;
+      map['filterOperator'] = _filterOperator.toWire();
     }
     final _skip = this.skip;
     if (_skip != null) {
@@ -410,6 +412,23 @@ class CollectionListOptionsMockData {
   }
 }
 
+class CollectionListOptionsWireFixtures {
+  CollectionListOptionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CollectionListOptionsMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['skip'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['take'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['topLevelOnly'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -465,6 +484,42 @@ Map<String, Object?>? _boundaryObject(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [CollectionListOptions] — one per writable field.
@@ -687,41 +742,96 @@ final class _CollectionListOptionsDescriptor
     implements ZorphyValueDescriptor<CollectionListOptions> {
   const _CollectionListOptionsDescriptor._();
 
+  static final List<ZorphyDescriptorField<CollectionListOptions, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CollectionListOptions, Object?>(
+      'filter',
+      (entity) => entity.filter,
+      (entity, value) =>
+          entity.copyWith(filter: value as CollectionFilterParameter?),
+    )),
+    (ZorphyDescriptorField<CollectionListOptions, Object?>(
+      'filterOperator',
+      (entity) => entity.filterOperator,
+      (entity, value) =>
+          entity.copyWith(filterOperator: value as LogicalOperator?),
+    )),
+    (ZorphyDescriptorField<CollectionListOptions, Object?>(
+      'skip',
+      (entity) => entity.skip,
+      (entity, value) => entity.copyWith(skip: value as int?),
+    )),
+    (ZorphyDescriptorField<CollectionListOptions, Object?>(
+      'sort',
+      (entity) => entity.sort,
+      (entity, value) =>
+          entity.copyWith(sort: value as CollectionSortParameter?),
+    )),
+    (ZorphyDescriptorField<CollectionListOptions, Object?>(
+      'take',
+      (entity) => entity.take,
+      (entity, value) => entity.copyWith(take: value as int?),
+    )),
+    (ZorphyDescriptorField<CollectionListOptions, Object?>(
+      'topLevelOnly',
+      (entity) => entity.topLevelOnly,
+      (entity, value) => entity.copyWith(topLevelOnly: value as bool?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CollectionListOptions.filterPointer,
+    CollectionListOptions.filterOperatorPointer,
+    CollectionListOptions.skipPointer,
+    CollectionListOptions.sortPointer,
+    CollectionListOptions.takePointer,
+    CollectionListOptions.topLevelOnlyPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CollectionListOptions.filterPointer,
+    CollectionListOptions.filterOperatorPointer,
+    CollectionListOptions.skipPointer,
+    CollectionListOptions.sortPointer,
+    CollectionListOptions.takePointer,
+    CollectionListOptions.topLevelOnlyPointer,
+  ];
+
   String get typeName {
     return 'CollectionListOptions';
   }
 
-  List<Field<CollectionListOptions, Object?>> get fields {
+  List<ZorphyDescriptorField<CollectionListOptions, Object?>> get fields {
     return [
-      Field<CollectionListOptions, Object?>(
+      ZorphyDescriptorField<CollectionListOptions, Object?>(
         'filter',
         (entity) => entity.filter,
         (entity, value) =>
             entity.copyWith(filter: value as CollectionFilterParameter?),
       ),
-      Field<CollectionListOptions, Object?>(
+      ZorphyDescriptorField<CollectionListOptions, Object?>(
         'filterOperator',
         (entity) => entity.filterOperator,
         (entity, value) =>
             entity.copyWith(filterOperator: value as LogicalOperator?),
       ),
-      Field<CollectionListOptions, Object?>(
+      ZorphyDescriptorField<CollectionListOptions, Object?>(
         'skip',
         (entity) => entity.skip,
         (entity, value) => entity.copyWith(skip: value as int?),
       ),
-      Field<CollectionListOptions, Object?>(
+      ZorphyDescriptorField<CollectionListOptions, Object?>(
         'sort',
         (entity) => entity.sort,
         (entity, value) =>
             entity.copyWith(sort: value as CollectionSortParameter?),
       ),
-      Field<CollectionListOptions, Object?>(
+      ZorphyDescriptorField<CollectionListOptions, Object?>(
         'take',
         (entity) => entity.take,
         (entity, value) => entity.copyWith(take: value as int?),
       ),
-      Field<CollectionListOptions, Object?>(
+      ZorphyDescriptorField<CollectionListOptions, Object?>(
         'topLevelOnly',
         (entity) => entity.topLevelOnly,
         (entity, value) => entity.copyWith(topLevelOnly: value as bool?),
@@ -740,12 +850,25 @@ final class _CollectionListOptionsDescriptor
     return CollectionListOptions.fromWire(raw, mode: mode);
   }
 
-  Field<CollectionListOptions, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CollectionListOptions, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CollectionListOptions, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

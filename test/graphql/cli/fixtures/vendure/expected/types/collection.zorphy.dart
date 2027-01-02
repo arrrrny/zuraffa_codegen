@@ -420,11 +420,13 @@ final class Collection
     final Object? raw_languageCode = rawMap['languageCode'];
     LanguageCode? _languageCode;
     if (raw_languageCode != null) {
-      _languageCode = ZorphyPatchWire.enumByName<LanguageCode>(
+      _languageCode = _boundaryEnumFromWire<LanguageCode>(
         LanguageCode.values,
         raw_languageCode,
+        (v) => LanguageCode.fromWire(v),
         languageCodePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_name = rawMap['name'];
@@ -599,7 +601,7 @@ final class Collection
     map['id'] = this.id;
     final _languageCode = this.languageCode;
     if (_languageCode != null) {
-      map['languageCode'] = _languageCode.name;
+      map['languageCode'] = _languageCode.toWire();
     }
     map['name'] = this.name;
     final _parent = this.parent;
@@ -638,14 +640,22 @@ final class Collection
     final separator = pointer.indexOf('/', 1);
     if (separator > 0) {
       final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/productVariants/')) {
-        final nested = ProductVariantList.resolvePath(remainder);
+      if (pointer.startsWith('/parent/')) {
+        final nested = Collection.resolvePath(remainder);
         if (nested == null) return null;
-        return ZorphyLens<Collection, ProductVariantList>(
-          path: productVariantsPointer,
-          get: (root) => root.productVariants,
-          set: (root, value) => root.copyWith(productVariants: value),
-        ).then(nested);
+        return ZorphyLens<Collection, Object?>(
+          path: parentPointer + nested.path,
+          get: (root) {
+            final parent = root.parent;
+            return parent == null ? null : nested.get(parent);
+          },
+          set: (root, value) {
+            final parent = root.parent;
+            if (parent == null) return root;
+            if (value == null) return root;
+            return root.copyWith(parent: nested.set(parent, value));
+          },
+        );
       }
     }
     return switch (pointer) {
@@ -1499,15 +1509,9 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
   Collection apply(covariant Collection target) {
     if (isEmpty) return target;
     return target.copyWith(
-      assets: this.assets.isUnchanged
-          ? target.assets
-          : this.assets.isDelta
-          ? this.assets.deltaOrNull!.apply(target.assets)
-          : this.assets.valueOrNull,
+      assets: this.assets.isUnchanged ? target.assets : this.assets.valueOrNull,
       breadcrumbs: this.breadcrumbs.isUnchanged
           ? target.breadcrumbs
-          : this.breadcrumbs.isDelta
-          ? this.breadcrumbs.deltaOrNull!.apply(target.breadcrumbs)
           : this.breadcrumbs.valueOrNull,
       children: this.children.isUnchanged
           ? target.children
@@ -1545,8 +1549,6 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
       slug: this.slug.isUnchanged ? target.slug : this.slug.valueOrNull,
       translations: this.translations.isUnchanged
           ? target.translations
-          : this.translations.isDelta
-          ? this.translations.deltaOrNull!.apply(target.translations)
           : this.translations.valueOrNull,
       updatedAt: this.updatedAt.isUnchanged
           ? target.updatedAt
@@ -1566,36 +1568,10 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
     }
     if (isEmpty) return next;
     return CollectionPatch(
-      assets: next.assets.isUnchanged
-          ? this.assets
-          : next.assets.isSet
-          ? next.assets
-          : this.assets.isUnchanged
-          ? next.assets
-          : this.assets.isDelta
-          ? PatchValue.delta(
-              this.assets.deltaOrNull!.compose(next.assets.deltaOrNull!),
-            )
-          : PatchValue.set(
-              next.assets.deltaOrNull!.apply(this.assets.valueOrNull!),
-            ),
+      assets: next.assets.isUnchanged ? this.assets : next.assets,
       breadcrumbs: next.breadcrumbs.isUnchanged
           ? this.breadcrumbs
-          : next.breadcrumbs.isSet
-          ? next.breadcrumbs
-          : this.breadcrumbs.isUnchanged
-          ? next.breadcrumbs
-          : this.breadcrumbs.isDelta
-          ? PatchValue.delta(
-              this.breadcrumbs.deltaOrNull!.compose(
-                next.breadcrumbs.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.breadcrumbs.deltaOrNull!.apply(
-                this.breadcrumbs.valueOrNull!,
-              ),
-            ),
+          : next.breadcrumbs,
       children: next.children.isUnchanged ? this.children : next.children,
       createdAt: next.createdAt.isUnchanged ? this.createdAt : next.createdAt,
       customFields: next.customFields.isUnchanged
@@ -1622,21 +1598,7 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
       slug: next.slug.isUnchanged ? this.slug : next.slug,
       translations: next.translations.isUnchanged
           ? this.translations
-          : next.translations.isSet
-          ? next.translations
-          : this.translations.isUnchanged
-          ? next.translations
-          : this.translations.isDelta
-          ? PatchValue.delta(
-              this.translations.deltaOrNull!.compose(
-                next.translations.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.translations.deltaOrNull!.apply(
-                this.translations.valueOrNull!,
-              ),
-            ),
+          : next.translations,
       updatedAt: next.updatedAt.isUnchanged ? this.updatedAt : next.updatedAt,
     );
   }
@@ -1646,15 +1608,9 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
     return CollectionPatch(
       assets: this.assets.isUnchanged
           ? const PatchValue.unchanged()
-          : this.assets.isDelta
-          ? PatchValue.delta(this.assets.deltaOrNull!.invert(before.assets))
           : PatchValue.set(before.assets),
       breadcrumbs: this.breadcrumbs.isUnchanged
           ? const PatchValue.unchanged()
-          : this.breadcrumbs.isDelta
-          ? PatchValue.delta(
-              this.breadcrumbs.deltaOrNull!.invert(before.breadcrumbs),
-            )
           : PatchValue.set(before.breadcrumbs),
       children: this.children.isUnchanged
           ? const PatchValue.unchanged()
@@ -1700,10 +1656,6 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
           : PatchValue.set(before.slug),
       translations: this.translations.isUnchanged
           ? const PatchValue.unchanged()
-          : this.translations.isDelta
-          ? PatchValue.delta(
-              this.translations.deltaOrNull!.invert(before.translations),
-            )
           : PatchValue.set(before.translations),
       updatedAt: this.updatedAt.isUnchanged
           ? const PatchValue.unchanged()
@@ -1718,20 +1670,10 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
       wire['assets'] = this.assets.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.assets.isDelta)
-      wire['assets'] = (this.assets.deltaOrNull! as ListPatchDelta<Asset>)
-          .mapElements((element) => element.toWire())
-          .toWire();
     if (this.breadcrumbs.isSet)
       wire['breadcrumbs'] = this.breadcrumbs.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.breadcrumbs.isDelta)
-      wire['breadcrumbs'] =
-          (this.breadcrumbs.deltaOrNull!
-                  as ListPatchDelta<CollectionBreadcrumb>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.children.isSet)
       wire['children'] = this.children.valueOrNull
           ?.map((element) => element.toWire())
@@ -1764,12 +1706,6 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
       wire['translations'] = this.translations.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.translations.isDelta)
-      wire['translations'] =
-          (this.translations.deltaOrNull!
-                  as ListPatchDelta<CollectionTranslation>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.updatedAt.isSet)
       wire['updatedAt'] = this.updatedAt.valueOrNull?.toIso8601String();
     return wire;
@@ -1787,23 +1723,11 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
   static CollectionPatch diff(Collection previous, Collection next) {
     if (identical(previous, next)) return CollectionPatch();
     final patch_assets = !zorphyCollectionEquals(previous.assets, next.assets)
-        ? PatchValue<List<Asset>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.assets,
-              next.assets,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<Asset>>.set(next.assets)
         : const PatchValue<List<Asset>>.unchanged();
     final patch_breadcrumbs =
         !zorphyCollectionEquals(previous.breadcrumbs, next.breadcrumbs)
-        ? PatchValue<List<CollectionBreadcrumb>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.breadcrumbs,
-              next.breadcrumbs,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<CollectionBreadcrumb>>.set(next.breadcrumbs)
         : const PatchValue<List<CollectionBreadcrumb>>.unchanged();
     final patch_children =
         !zorphyCollectionEquals(previous.children, next.children)
@@ -1852,13 +1776,7 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
         : const PatchValue<String>.unchanged();
     final patch_translations =
         !zorphyCollectionEquals(previous.translations, next.translations)
-        ? PatchValue<List<CollectionTranslation>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.translations,
-              next.translations,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<CollectionTranslation>>.set(next.translations)
         : const PatchValue<List<CollectionTranslation>>.unchanged();
     final patch_updatedAt = previous.updatedAt != next.updatedAt
         ? PatchValue<DateTime>.set(next.updatedAt)
@@ -1886,8 +1804,11 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
   }
 
   static ZorphyBoundaryResult<CollectionPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1899,66 +1820,34 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
         violations,
       );
       assetsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<Asset>(
-            rawValue,
-            '$prefix/assets',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Asset.fromWire(map).fold<Asset?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null ? null : PatchValue<List<Asset>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<Asset>(
-            rawValue,
-            '$prefix/assets',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Asset.fromWire(map).fold<Asset?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Asset>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/assets',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+        final assetsDecoded = ZorphyPatchWire.listValue<Asset>(
+          rawValue,
+          '$prefix/assets',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : Asset.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Asset?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return assetsDecoded == null
+            ? null
+            : PatchValue<List<Asset>>.set(assetsDecoded);
       })();
     }
     PatchValue<List<CollectionBreadcrumb>>? breadcrumbsValue;
@@ -1969,72 +1858,37 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
         violations,
       );
       breadcrumbsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<CollectionBreadcrumb>(
-            rawValue,
-            '$prefix/breadcrumbs',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : CollectionBreadcrumb.fromWire(
-                      map,
-                    ).fold<CollectionBreadcrumb?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<CollectionBreadcrumb>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<CollectionBreadcrumb>(
-            rawValue,
-            '$prefix/breadcrumbs',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : CollectionBreadcrumb.fromWire(
-                      map,
-                    ).fold<CollectionBreadcrumb?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<CollectionBreadcrumb>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/breadcrumbs',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
-        );
-        return null;
+        final breadcrumbsDecoded =
+            ZorphyPatchWire.listValue<CollectionBreadcrumb>(
+              rawValue,
+              '$prefix/breadcrumbs',
+              violations,
+              (element, elementPath, violations) => (() {
+                final map = ZorphyPatchWire.asObject(
+                  element,
+                  elementPath,
+                  violations,
+                );
+                return map == null
+                    ? null
+                    : CollectionBreadcrumb.fromWire(
+                        map,
+                        mode: mode,
+                        maxDepth: maxDepth,
+                        depth: (depth) + 1,
+                      ).fold<CollectionBreadcrumb?>((decoded) => decoded, (
+                        error,
+                      ) {
+                        violations.addAll(
+                          ZorphyPatchWire.prefix(error.violations, elementPath),
+                        );
+                        return null;
+                      });
+              })(),
+            );
+        return breadcrumbsDecoded == null
+            ? null
+            : PatchValue<List<CollectionBreadcrumb>>.set(breadcrumbsDecoded);
       })();
     }
     PatchValue<List<Collection>?>? childrenValue;
@@ -2058,13 +1912,17 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
             );
             return map == null
                 ? null
-                : Collection.fromWire(map)
-                      .fold<Collection?>((decoded) => decoded, (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      });
+                : Collection.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Collection?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
           })(),
         );
         return childrenDecoded == null
@@ -2144,7 +2002,12 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
           );
           return map == null
               ? null
-              : Asset.fromWire(map).fold<Asset?>((decoded) => decoded, (error) {
+              : Asset.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Asset?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(
                       error.violations,
@@ -2181,6 +2044,9 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
                 ? null
                 : ConfigurableOperation.fromWire(
                     map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
                   ).fold<ConfigurableOperation?>((decoded) => decoded, (error) {
                     violations.addAll(
                       ZorphyPatchWire.prefix(error.violations, elementPath),
@@ -2224,6 +2090,7 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
           rawValue,
           '$prefix/languageCode',
           violations,
+          mode: mode,
         );
         return languageCodeDecoded == null
             ? null
@@ -2265,6 +2132,9 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
               ? null
               : Collection.fromWire(
                   map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
                 ).fold<Collection?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(error.violations, '$prefix/parent'),
@@ -2329,16 +2199,20 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
           );
           return map == null
               ? null
-              : ProductVariantList.fromWire(map)
-                    .fold<ProductVariantList?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/productVariants',
-                        ),
-                      );
-                      return null;
-                    });
+              : ProductVariantList.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ProductVariantList?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/productVariants',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return productVariantsDecoded == null
             ? null
@@ -2369,72 +2243,37 @@ final class CollectionPatch implements ZorphyPatch<Collection> {
         violations,
       );
       translationsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<CollectionTranslation>(
-            rawValue,
-            '$prefix/translations',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : CollectionTranslation.fromWire(
-                      map,
-                    ).fold<CollectionTranslation?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<CollectionTranslation>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<CollectionTranslation>(
-            rawValue,
-            '$prefix/translations',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : CollectionTranslation.fromWire(
-                      map,
-                    ).fold<CollectionTranslation?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<CollectionTranslation>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/translations',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
-        );
-        return null;
+        final translationsDecoded =
+            ZorphyPatchWire.listValue<CollectionTranslation>(
+              rawValue,
+              '$prefix/translations',
+              violations,
+              (element, elementPath, violations) => (() {
+                final map = ZorphyPatchWire.asObject(
+                  element,
+                  elementPath,
+                  violations,
+                );
+                return map == null
+                    ? null
+                    : CollectionTranslation.fromWire(
+                        map,
+                        mode: mode,
+                        maxDepth: maxDepth,
+                        depth: (depth) + 1,
+                      ).fold<CollectionTranslation?>((decoded) => decoded, (
+                        error,
+                      ) {
+                        violations.addAll(
+                          ZorphyPatchWire.prefix(error.violations, elementPath),
+                        );
+                        return null;
+                      });
+              })(),
+            );
+        return translationsDecoded == null
+            ? null
+            : PatchValue<List<CollectionTranslation>>.set(translationsDecoded);
       })();
     }
     PatchValue<DateTime>? updatedAtValue;
@@ -2716,6 +2555,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [Collection] — one per writable field.
@@ -3255,6 +3130,349 @@ final class _CollectionDescriptor
         ZorphySingleKeyDigestible<Collection> {
   const _CollectionDescriptor._();
 
+  static final List<ZorphyDescriptorField<Collection, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Collection, Object?>(
+      'assets',
+      (entity) => entity.assets,
+      (entity, value) => entity.copyWith(assets: value as List<Asset>),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'breadcrumbs',
+      (entity) => entity.breadcrumbs,
+      (entity, value) =>
+          entity.copyWith(breadcrumbs: value as List<CollectionBreadcrumb>),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'children',
+      (entity) => entity.children,
+      (entity, value) => entity.copyWith(children: value as List<Collection>?),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'featuredAsset',
+      (entity) => entity.featuredAsset,
+      (entity, value) => entity.copyWith(featuredAsset: value as Asset?),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'filters',
+      (entity) => entity.filters,
+      (entity, value) =>
+          entity.copyWith(filters: value as List<ConfigurableOperation>),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode?),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'assets',
+      (entity) => entity.parent != null ? entity.parent!.assets : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(assets: value as List<Asset>),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'breadcrumbs',
+      (entity) => entity.parent != null ? entity.parent!.breadcrumbs : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(
+                breadcrumbs: value as List<CollectionBreadcrumb>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'children',
+      (entity) => entity.parent != null ? entity.parent!.children : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(
+                children: value as List<Collection>?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'createdAt',
+      (entity) => entity.parent != null ? entity.parent!.createdAt : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(createdAt: value as DateTime),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'customFields',
+      (entity) => entity.parent != null ? entity.parent!.customFields : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(customFields: value),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'description',
+      (entity) => entity.parent != null ? entity.parent!.description : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(description: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'featuredAsset',
+      (entity) => entity.parent != null ? entity.parent!.featuredAsset : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(featuredAsset: value as Asset?),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'filters',
+      (entity) => entity.parent != null ? entity.parent!.filters : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(
+                filters: value as List<ConfigurableOperation>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'id',
+      (entity) => entity.parent != null ? entity.parent!.id : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(id: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'languageCode',
+      (entity) => entity.parent != null ? entity.parent!.languageCode : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(
+                languageCode: value as LanguageCode?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'name',
+      (entity) => entity.parent != null ? entity.parent!.name : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(name: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'parent',
+      (entity) => entity.parent != null ? entity.parent!.parent : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(parent: value as Collection?),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'parentId',
+      (entity) => entity.parent != null ? entity.parent!.parentId : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(parentId: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'position',
+      (entity) => entity.parent != null ? entity.parent!.position : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(position: value as int),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'productVariants',
+      (entity) => entity.parent != null ? entity.parent!.productVariants : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(
+                productVariants: value as ProductVariantList,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'slug',
+      (entity) => entity.parent != null ? entity.parent!.slug : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(slug: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'translations',
+      (entity) => entity.parent != null ? entity.parent!.translations : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(
+                translations: value as List<CollectionTranslation>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'updatedAt',
+      (entity) => entity.parent != null ? entity.parent!.updatedAt : null,
+      (entity, value) => entity.parent != null
+          ? entity.copyWith(
+              parent: entity.parent!.copyWith(updatedAt: value as DateTime),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'parentId',
+      (entity) => entity.parentId,
+      (entity, value) => entity.copyWith(parentId: value as String),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'position',
+      (entity) => entity.position,
+      (entity, value) => entity.copyWith(position: value as int),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'productVariants',
+      (entity) => entity.productVariants,
+      (entity, value) =>
+          entity.copyWith(productVariants: value as ProductVariantList),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'slug',
+      (entity) => entity.slug,
+      (entity, value) => entity.copyWith(slug: value as String),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) =>
+          entity.copyWith(translations: value as List<CollectionTranslation>),
+    )),
+    (ZorphyDescriptorField<Collection, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Collection.assetsPointer,
+    Collection.breadcrumbsPointer,
+    Collection.childrenPointer,
+    Collection.createdAtPointer,
+    Collection.customFieldsPointer,
+    Collection.descriptionPointer,
+    Collection.featuredAssetPointer,
+    Collection.filtersPointer,
+    Collection.idPointer,
+    Collection.languageCodePointer,
+    Collection.namePointer,
+    '/parent/assets',
+    '/parent/breadcrumbs',
+    '/parent/children',
+    '/parent/createdAt',
+    '/parent/customFields',
+    '/parent/description',
+    '/parent/featuredAsset',
+    '/parent/filters',
+    '/parent/id',
+    '/parent/languageCode',
+    '/parent/name',
+    '/parent/parent',
+    '/parent/parentId',
+    '/parent/position',
+    '/parent/productVariants',
+    '/parent/slug',
+    '/parent/translations',
+    '/parent/updatedAt',
+    Collection.parentIdPointer,
+    Collection.positionPointer,
+    Collection.productVariantsPointer,
+    Collection.slugPointer,
+    Collection.translationsPointer,
+    Collection.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Collection.assetsPointer,
+    Collection.breadcrumbsPointer,
+    Collection.childrenPointer,
+    Collection.createdAtPointer,
+    Collection.customFieldsPointer,
+    Collection.descriptionPointer,
+    Collection.featuredAssetPointer,
+    Collection.filtersPointer,
+    Collection.idPointer,
+    Collection.languageCodePointer,
+    Collection.namePointer,
+    '/parent/assets',
+    '/parent/breadcrumbs',
+    '/parent/children',
+    '/parent/createdAt',
+    '/parent/customFields',
+    '/parent/description',
+    '/parent/featuredAsset',
+    '/parent/filters',
+    '/parent/id',
+    '/parent/languageCode',
+    '/parent/name',
+    '/parent/parent',
+    '/parent/parentId',
+    '/parent/position',
+    '/parent/productVariants',
+    '/parent/slug',
+    '/parent/translations',
+    '/parent/updatedAt',
+    Collection.parentIdPointer,
+    Collection.positionPointer,
+    Collection.productVariantsPointer,
+    Collection.slugPointer,
+    Collection.translationsPointer,
+    Collection.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'Collection';
   }
@@ -3268,9 +3486,9 @@ final class _CollectionDescriptor
     return null;
   }
 
-  List<Field<Collection, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Collection, Object?>> get principalKeyFields {
     return [
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -3278,7 +3496,7 @@ final class _CollectionDescriptor
     ];
   }
 
-  Field<Collection, Object?> get principalKeyField {
+  ZorphyDescriptorField<Collection, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -3342,100 +3560,100 @@ final class _CollectionDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Collection, Object?>> get fields {
+  List<ZorphyDescriptorField<Collection, Object?>> get fields {
     return [
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'assets',
         (entity) => entity.assets,
         (entity, value) => entity.copyWith(assets: value as List<Asset>),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'breadcrumbs',
         (entity) => entity.breadcrumbs,
         (entity, value) =>
             entity.copyWith(breadcrumbs: value as List<CollectionBreadcrumb>),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'children',
         (entity) => entity.children,
         (entity, value) =>
             entity.copyWith(children: value as List<Collection>?),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'featuredAsset',
         (entity) => entity.featuredAsset,
         (entity, value) => entity.copyWith(featuredAsset: value as Asset?),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'filters',
         (entity) => entity.filters,
         (entity, value) =>
             entity.copyWith(filters: value as List<ConfigurableOperation>),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) =>
             entity.copyWith(languageCode: value as LanguageCode?),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'parent',
         (entity) => entity.parent,
         (entity, value) => entity.copyWith(parent: value as Collection?),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'parentId',
         (entity) => entity.parentId,
         (entity, value) => entity.copyWith(parentId: value as String),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'position',
         (entity) => entity.position,
         (entity, value) => entity.copyWith(position: value as int),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'productVariants',
         (entity) => entity.productVariants,
         (entity, value) =>
             entity.copyWith(productVariants: value as ProductVariantList),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'slug',
         (entity) => entity.slug,
         (entity, value) => entity.copyWith(slug: value as String),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'translations',
         (entity) => entity.translations,
         (entity, value) =>
             entity.copyWith(translations: value as List<CollectionTranslation>),
       ),
-      Field<Collection, Object?>(
+      ZorphyDescriptorField<Collection, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -3494,23 +3712,15 @@ final class _CollectionDescriptor
     return entity.id;
   }
 
-  Field<Collection, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Collection, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<Collection> a,
     ZorphyPatch<Collection> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Collection> composePatches(
@@ -3518,5 +3728,23 @@ final class _CollectionDescriptor
     ZorphyPatch<Collection> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Collection, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

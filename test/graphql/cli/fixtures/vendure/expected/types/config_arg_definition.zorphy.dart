@@ -402,6 +402,30 @@ class ConfigArgDefinitionMockData {
   }
 }
 
+class ConfigArgDefinitionWireFixtures {
+  ConfigArgDefinitionWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ConfigArgDefinitionMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['label'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('list'));
+    maps.add(Map<String, Object?>.of(base)..['list'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('required'));
+    maps.add(Map<String, Object?>.of(base)..['required'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..['type'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -687,48 +711,114 @@ final class _ConfigArgDefinitionDescriptor
     implements ZorphyValueDescriptor<ConfigArgDefinition> {
   const _ConfigArgDefinitionDescriptor._();
 
+  static final List<ZorphyDescriptorField<ConfigArgDefinition, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ConfigArgDefinition, Object?>(
+      'defaultValue',
+      (entity) => entity.defaultValue,
+      (entity, value) => entity.copyWith(defaultValue: value),
+    )),
+    (ZorphyDescriptorField<ConfigArgDefinition, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String?),
+    )),
+    (ZorphyDescriptorField<ConfigArgDefinition, Object?>(
+      'label',
+      (entity) => entity.label,
+      (entity, value) => entity.copyWith(label: value as String?),
+    )),
+    (ZorphyDescriptorField<ConfigArgDefinition, Object?>(
+      'list\$',
+      (entity) => entity.list$,
+      (entity, value) => entity.copyWith(list$: value as bool),
+    )),
+    (ZorphyDescriptorField<ConfigArgDefinition, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<ConfigArgDefinition, Object?>(
+      'required\$',
+      (entity) => entity.required$,
+      (entity, value) => entity.copyWith(required$: value as bool),
+    )),
+    (ZorphyDescriptorField<ConfigArgDefinition, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as String),
+    )),
+    (ZorphyDescriptorField<ConfigArgDefinition, Object?>(
+      'ui',
+      (entity) => entity.ui,
+      (entity, value) => entity.copyWith(ui: value),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ConfigArgDefinition.defaultValuePointer,
+    ConfigArgDefinition.descriptionPointer,
+    ConfigArgDefinition.labelPointer,
+    ConfigArgDefinition.list$Pointer,
+    ConfigArgDefinition.namePointer,
+    ConfigArgDefinition.required$Pointer,
+    ConfigArgDefinition.typePointer,
+    ConfigArgDefinition.uiPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ConfigArgDefinition.defaultValuePointer,
+    ConfigArgDefinition.descriptionPointer,
+    ConfigArgDefinition.labelPointer,
+    '/list',
+    ConfigArgDefinition.namePointer,
+    '/required',
+    ConfigArgDefinition.typePointer,
+    ConfigArgDefinition.uiPointer,
+  ];
+
   String get typeName {
     return 'ConfigArgDefinition';
   }
 
-  List<Field<ConfigArgDefinition, Object?>> get fields {
+  List<ZorphyDescriptorField<ConfigArgDefinition, Object?>> get fields {
     return [
-      Field<ConfigArgDefinition, Object?>(
+      ZorphyDescriptorField<ConfigArgDefinition, Object?>(
         'defaultValue',
         (entity) => entity.defaultValue,
         (entity, value) => entity.copyWith(defaultValue: value),
       ),
-      Field<ConfigArgDefinition, Object?>(
+      ZorphyDescriptorField<ConfigArgDefinition, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String?),
       ),
-      Field<ConfigArgDefinition, Object?>(
+      ZorphyDescriptorField<ConfigArgDefinition, Object?>(
         'label',
         (entity) => entity.label,
         (entity, value) => entity.copyWith(label: value as String?),
       ),
-      Field<ConfigArgDefinition, Object?>(
+      ZorphyDescriptorField<ConfigArgDefinition, Object?>(
         'list\$',
         (entity) => entity.list$,
         (entity, value) => entity.copyWith(list$: value as bool),
       ),
-      Field<ConfigArgDefinition, Object?>(
+      ZorphyDescriptorField<ConfigArgDefinition, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<ConfigArgDefinition, Object?>(
+      ZorphyDescriptorField<ConfigArgDefinition, Object?>(
         'required\$',
         (entity) => entity.required$,
         (entity, value) => entity.copyWith(required$: value as bool),
       ),
-      Field<ConfigArgDefinition, Object?>(
+      ZorphyDescriptorField<ConfigArgDefinition, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as String),
       ),
-      Field<ConfigArgDefinition, Object?>(
+      ZorphyDescriptorField<ConfigArgDefinition, Object?>(
         'ui',
         (entity) => entity.ui,
         (entity, value) => entity.copyWith(ui: value),
@@ -747,12 +837,25 @@ final class _ConfigArgDefinitionDescriptor
     return ConfigArgDefinition.fromWire(raw, mode: mode);
   }
 
-  Field<ConfigArgDefinition, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ConfigArgDefinition, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ConfigArgDefinition, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

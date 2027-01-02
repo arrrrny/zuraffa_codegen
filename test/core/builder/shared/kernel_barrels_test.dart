@@ -301,9 +301,19 @@ void main() {
       expect(kernelZorphyAnnotationHidesField('8.0.0-dev.71'), isFalse);
     });
 
-    test('is true from dev.72 on', () {
+    test('is true only for the dev.72-dev.75 hide era', () {
       expect(kernelZorphyAnnotationHidesField('8.0.0-dev.72'), isTrue);
       expect(kernelZorphyAnnotationHidesField('8.0.0-dev.73'), isTrue);
+      // dev.75 is the last kernel with a bare `Field` to hide; from dev.76
+      // the class no longer exists (zorphy 5.0.0 renamed it
+      // `ZorphyDescriptorField`, #2682) and the umbrella hides nothing again
+      // while re-exporting the renamed descriptor unqualified. Keeping the
+      // gate true past the era would emit a direct
+      // `package:zorphy_annotation` import the umbrella already covers —
+      // `unnecessary_import` and fatal under `--fatal-infos`.
+      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.75'), isTrue);
+      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.76'), isFalse);
+      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.77'), isFalse);
     });
 
     test('an absent or unparsable target answers false', () {
@@ -343,13 +353,14 @@ void main() {
       );
     });
 
-    test('uses the annotation package before dev.68 and from dev.72 on', () {
+    test('uses the annotation package before dev.68 and in the hide era', () {
       expect(
         zorphyRootAnnotationUri('8.0.0-dev.67'),
         'package:zorphy_annotation/zorphy_annotation.dart',
       );
-      // From dev.72 the umbrella hides `Field`, which a generated `.zorphy.dart`
-      // part names, so the root imports the annotation package directly.
+      // dev.72-dev.75: the umbrella hides `Field`, which a generated
+      // `.zorphy.dart` part names, so the root imports the annotation
+      // package directly.
       expect(
         zorphyRootAnnotationUri('8.0.0-dev.72'),
         'package:zorphy_annotation/zorphy_annotation.dart',
@@ -357,6 +368,25 @@ void main() {
       expect(
         zorphyRootAnnotationUri('8.0.0-dev.73'),
         'package:zorphy_annotation/zorphy_annotation.dart',
+      );
+      expect(
+        zorphyRootAnnotationUri('8.0.0-dev.75'),
+        'package:zorphy_annotation/zorphy_annotation.dart',
+      );
+    });
+
+    test('returns to the umbrella barrel from dev.76', () {
+      // From dev.76 the bare `Field` is gone (zorphy 5.0.0 renamed it
+      // `ZorphyDescriptorField`, #2682) and the umbrella re-exports the
+      // renamed descriptor unqualified, so a direct annotation import is
+      // redundant and fatal under `--fatal-infos`.
+      expect(
+        zorphyRootAnnotationUri('8.0.0-dev.76'),
+        'package:zuraffa_core/zuraffa_core.dart',
+      );
+      expect(
+        zorphyRootAnnotationUri('8.0.0-dev.77'),
+        'package:zuraffa_core/zuraffa_core.dart',
       );
     });
 

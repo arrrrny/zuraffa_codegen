@@ -371,13 +371,14 @@ final class Product
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -572,7 +573,7 @@ final class Product
       );
     }
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['optionGroups'] = this.optionGroups
         .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
@@ -607,19 +608,6 @@ final class Product
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<Product, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/variantList/')) {
-        final nested = ProductVariantList.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<Product, ProductVariantList>(
-          path: variantListPointer,
-          get: (root) => root.variantList,
-          set: (root, value) => root.copyWith(variantList: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       assetsPointer => ZorphyLens<Product, Object?>(
         path: assetsPointer,
@@ -1350,15 +1338,9 @@ final class ProductPatch implements ZorphyPatch<Product> {
   Product apply(covariant Product target) {
     if (isEmpty) return target;
     return target.copyWith(
-      assets: this.assets.isUnchanged
-          ? target.assets
-          : this.assets.isDelta
-          ? this.assets.deltaOrNull!.apply(target.assets)
-          : this.assets.valueOrNull,
+      assets: this.assets.isUnchanged ? target.assets : this.assets.valueOrNull,
       collections: this.collections.isUnchanged
           ? target.collections
-          : this.collections.isDelta
-          ? this.collections.deltaOrNull!.apply(target.collections)
           : this.collections.valueOrNull,
       createdAt: this.createdAt.isUnchanged
           ? target.createdAt
@@ -1371,8 +1353,6 @@ final class ProductPatch implements ZorphyPatch<Product> {
           : this.description.valueOrNull,
       facetValues: this.facetValues.isUnchanged
           ? target.facetValues
-          : this.facetValues.isDelta
-          ? this.facetValues.deltaOrNull!.apply(target.facetValues)
           : this.facetValues.valueOrNull,
       featuredAsset: this.featuredAsset.isUnchanged
           ? target.featuredAsset
@@ -1384,14 +1364,10 @@ final class ProductPatch implements ZorphyPatch<Product> {
       name: this.name.isUnchanged ? target.name : this.name.valueOrNull,
       optionGroups: this.optionGroups.isUnchanged
           ? target.optionGroups
-          : this.optionGroups.isDelta
-          ? this.optionGroups.deltaOrNull!.apply(target.optionGroups)
           : this.optionGroups.valueOrNull,
       slug: this.slug.isUnchanged ? target.slug : this.slug.valueOrNull,
       translations: this.translations.isUnchanged
           ? target.translations
-          : this.translations.isDelta
-          ? this.translations.deltaOrNull!.apply(target.translations)
           : this.translations.valueOrNull,
       updatedAt: this.updatedAt.isUnchanged
           ? target.updatedAt
@@ -1401,8 +1377,6 @@ final class ProductPatch implements ZorphyPatch<Product> {
           : this.variantList.valueOrNull,
       variants: this.variants.isUnchanged
           ? target.variants
-          : this.variants.isDelta
-          ? this.variants.deltaOrNull!.apply(target.variants)
           : this.variants.valueOrNull,
     );
   }
@@ -1419,36 +1393,10 @@ final class ProductPatch implements ZorphyPatch<Product> {
     }
     if (isEmpty) return next;
     return ProductPatch(
-      assets: next.assets.isUnchanged
-          ? this.assets
-          : next.assets.isSet
-          ? next.assets
-          : this.assets.isUnchanged
-          ? next.assets
-          : this.assets.isDelta
-          ? PatchValue.delta(
-              this.assets.deltaOrNull!.compose(next.assets.deltaOrNull!),
-            )
-          : PatchValue.set(
-              next.assets.deltaOrNull!.apply(this.assets.valueOrNull!),
-            ),
+      assets: next.assets.isUnchanged ? this.assets : next.assets,
       collections: next.collections.isUnchanged
           ? this.collections
-          : next.collections.isSet
-          ? next.collections
-          : this.collections.isUnchanged
-          ? next.collections
-          : this.collections.isDelta
-          ? PatchValue.delta(
-              this.collections.deltaOrNull!.compose(
-                next.collections.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.collections.deltaOrNull!.apply(
-                this.collections.valueOrNull!,
-              ),
-            ),
+          : next.collections,
       createdAt: next.createdAt.isUnchanged ? this.createdAt : next.createdAt,
       customFields: next.customFields.isUnchanged
           ? this.customFields
@@ -1458,21 +1406,7 @@ final class ProductPatch implements ZorphyPatch<Product> {
           : next.description,
       facetValues: next.facetValues.isUnchanged
           ? this.facetValues
-          : next.facetValues.isSet
-          ? next.facetValues
-          : this.facetValues.isUnchanged
-          ? next.facetValues
-          : this.facetValues.isDelta
-          ? PatchValue.delta(
-              this.facetValues.deltaOrNull!.compose(
-                next.facetValues.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.facetValues.deltaOrNull!.apply(
-                this.facetValues.valueOrNull!,
-              ),
-            ),
+          : next.facetValues,
       featuredAsset: next.featuredAsset.isUnchanged
           ? this.featuredAsset
           : next.featuredAsset,
@@ -1483,56 +1417,16 @@ final class ProductPatch implements ZorphyPatch<Product> {
       name: next.name.isUnchanged ? this.name : next.name,
       optionGroups: next.optionGroups.isUnchanged
           ? this.optionGroups
-          : next.optionGroups.isSet
-          ? next.optionGroups
-          : this.optionGroups.isUnchanged
-          ? next.optionGroups
-          : this.optionGroups.isDelta
-          ? PatchValue.delta(
-              this.optionGroups.deltaOrNull!.compose(
-                next.optionGroups.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.optionGroups.deltaOrNull!.apply(
-                this.optionGroups.valueOrNull!,
-              ),
-            ),
+          : next.optionGroups,
       slug: next.slug.isUnchanged ? this.slug : next.slug,
       translations: next.translations.isUnchanged
           ? this.translations
-          : next.translations.isSet
-          ? next.translations
-          : this.translations.isUnchanged
-          ? next.translations
-          : this.translations.isDelta
-          ? PatchValue.delta(
-              this.translations.deltaOrNull!.compose(
-                next.translations.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.translations.deltaOrNull!.apply(
-                this.translations.valueOrNull!,
-              ),
-            ),
+          : next.translations,
       updatedAt: next.updatedAt.isUnchanged ? this.updatedAt : next.updatedAt,
       variantList: next.variantList.isUnchanged
           ? this.variantList
           : next.variantList,
-      variants: next.variants.isUnchanged
-          ? this.variants
-          : next.variants.isSet
-          ? next.variants
-          : this.variants.isUnchanged
-          ? next.variants
-          : this.variants.isDelta
-          ? PatchValue.delta(
-              this.variants.deltaOrNull!.compose(next.variants.deltaOrNull!),
-            )
-          : PatchValue.set(
-              next.variants.deltaOrNull!.apply(this.variants.valueOrNull!),
-            ),
+      variants: next.variants.isUnchanged ? this.variants : next.variants,
     );
   }
 
@@ -1541,15 +1435,9 @@ final class ProductPatch implements ZorphyPatch<Product> {
     return ProductPatch(
       assets: this.assets.isUnchanged
           ? const PatchValue.unchanged()
-          : this.assets.isDelta
-          ? PatchValue.delta(this.assets.deltaOrNull!.invert(before.assets))
           : PatchValue.set(before.assets),
       collections: this.collections.isUnchanged
           ? const PatchValue.unchanged()
-          : this.collections.isDelta
-          ? PatchValue.delta(
-              this.collections.deltaOrNull!.invert(before.collections),
-            )
           : PatchValue.set(before.collections),
       createdAt: this.createdAt.isUnchanged
           ? const PatchValue.unchanged()
@@ -1562,10 +1450,6 @@ final class ProductPatch implements ZorphyPatch<Product> {
           : PatchValue.set(before.description),
       facetValues: this.facetValues.isUnchanged
           ? const PatchValue.unchanged()
-          : this.facetValues.isDelta
-          ? PatchValue.delta(
-              this.facetValues.deltaOrNull!.invert(before.facetValues),
-            )
           : PatchValue.set(before.facetValues),
       featuredAsset: this.featuredAsset.isUnchanged
           ? const PatchValue.unchanged()
@@ -1581,20 +1465,12 @@ final class ProductPatch implements ZorphyPatch<Product> {
           : PatchValue.set(before.name),
       optionGroups: this.optionGroups.isUnchanged
           ? const PatchValue.unchanged()
-          : this.optionGroups.isDelta
-          ? PatchValue.delta(
-              this.optionGroups.deltaOrNull!.invert(before.optionGroups),
-            )
           : PatchValue.set(before.optionGroups),
       slug: this.slug.isUnchanged
           ? const PatchValue.unchanged()
           : PatchValue.set(before.slug),
       translations: this.translations.isUnchanged
           ? const PatchValue.unchanged()
-          : this.translations.isDelta
-          ? PatchValue.delta(
-              this.translations.deltaOrNull!.invert(before.translations),
-            )
           : PatchValue.set(before.translations),
       updatedAt: this.updatedAt.isUnchanged
           ? const PatchValue.unchanged()
@@ -1604,8 +1480,6 @@ final class ProductPatch implements ZorphyPatch<Product> {
           : PatchValue.set(before.variantList),
       variants: this.variants.isUnchanged
           ? const PatchValue.unchanged()
-          : this.variants.isDelta
-          ? PatchValue.delta(this.variants.deltaOrNull!.invert(before.variants))
           : PatchValue.set(before.variants),
     );
   }
@@ -1617,19 +1491,10 @@ final class ProductPatch implements ZorphyPatch<Product> {
       wire['assets'] = this.assets.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.assets.isDelta)
-      wire['assets'] = (this.assets.deltaOrNull! as ListPatchDelta<Asset>)
-          .mapElements((element) => element.toWire())
-          .toWire();
     if (this.collections.isSet)
       wire['collections'] = this.collections.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.collections.isDelta)
-      wire['collections'] =
-          (this.collections.deltaOrNull! as ListPatchDelta<Collection>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.createdAt.isSet)
       wire['createdAt'] = this.createdAt.valueOrNull?.toIso8601String();
     if (this.customFields.isSet)
@@ -1640,11 +1505,6 @@ final class ProductPatch implements ZorphyPatch<Product> {
       wire['facetValues'] = this.facetValues.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.facetValues.isDelta)
-      wire['facetValues'] =
-          (this.facetValues.deltaOrNull! as ListPatchDelta<FacetValue>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.featuredAsset.isSet)
       wire['featuredAsset'] = this.featuredAsset.valueOrNull?.toWire();
     if (this.id.isSet) wire['id'] = this.id.valueOrNull;
@@ -1657,21 +1517,11 @@ final class ProductPatch implements ZorphyPatch<Product> {
       wire['optionGroups'] = this.optionGroups.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.optionGroups.isDelta)
-      wire['optionGroups'] =
-          (this.optionGroups.deltaOrNull! as ListPatchDelta<ProductOptionGroup>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.slug.isSet) wire['slug'] = this.slug.valueOrNull;
     if (this.translations.isSet)
       wire['translations'] = this.translations.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.translations.isDelta)
-      wire['translations'] =
-          (this.translations.deltaOrNull! as ListPatchDelta<ProductTranslation>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.updatedAt.isSet)
       wire['updatedAt'] = this.updatedAt.valueOrNull?.toIso8601String();
     if (this.variantList.isSet)
@@ -1680,11 +1530,6 @@ final class ProductPatch implements ZorphyPatch<Product> {
       wire['variants'] = this.variants.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.variants.isDelta)
-      wire['variants'] =
-          (this.variants.deltaOrNull! as ListPatchDelta<ProductVariant>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     return wire;
   }
 
@@ -1700,23 +1545,11 @@ final class ProductPatch implements ZorphyPatch<Product> {
   static ProductPatch diff(Product previous, Product next) {
     if (identical(previous, next)) return ProductPatch();
     final patch_assets = !zorphyCollectionEquals(previous.assets, next.assets)
-        ? PatchValue<List<Asset>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.assets,
-              next.assets,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<Asset>>.set(next.assets)
         : const PatchValue<List<Asset>>.unchanged();
     final patch_collections =
         !zorphyCollectionEquals(previous.collections, next.collections)
-        ? PatchValue<List<Collection>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.collections,
-              next.collections,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<Collection>>.set(next.collections)
         : const PatchValue<List<Collection>>.unchanged();
     final patch_createdAt = previous.createdAt != next.createdAt
         ? PatchValue<DateTime>.set(next.createdAt)
@@ -1729,13 +1562,7 @@ final class ProductPatch implements ZorphyPatch<Product> {
         : const PatchValue<String>.unchanged();
     final patch_facetValues =
         !zorphyCollectionEquals(previous.facetValues, next.facetValues)
-        ? PatchValue<List<FacetValue>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.facetValues,
-              next.facetValues,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<FacetValue>>.set(next.facetValues)
         : const PatchValue<List<FacetValue>>.unchanged();
     final patch_featuredAsset = previous.featuredAsset != next.featuredAsset
         ? PatchValue<Asset?>.set(next.featuredAsset)
@@ -1751,26 +1578,14 @@ final class ProductPatch implements ZorphyPatch<Product> {
         : const PatchValue<String>.unchanged();
     final patch_optionGroups =
         !zorphyCollectionEquals(previous.optionGroups, next.optionGroups)
-        ? PatchValue<List<ProductOptionGroup>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.optionGroups,
-              next.optionGroups,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<ProductOptionGroup>>.set(next.optionGroups)
         : const PatchValue<List<ProductOptionGroup>>.unchanged();
     final patch_slug = previous.slug != next.slug
         ? PatchValue<String>.set(next.slug)
         : const PatchValue<String>.unchanged();
     final patch_translations =
         !zorphyCollectionEquals(previous.translations, next.translations)
-        ? PatchValue<List<ProductTranslation>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.translations,
-              next.translations,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<ProductTranslation>>.set(next.translations)
         : const PatchValue<List<ProductTranslation>>.unchanged();
     final patch_updatedAt = previous.updatedAt != next.updatedAt
         ? PatchValue<DateTime>.set(next.updatedAt)
@@ -1780,13 +1595,7 @@ final class ProductPatch implements ZorphyPatch<Product> {
         : const PatchValue<ProductVariantList>.unchanged();
     final patch_variants =
         !zorphyCollectionEquals(previous.variants, next.variants)
-        ? PatchValue<List<ProductVariant>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.variants,
-              next.variants,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<ProductVariant>>.set(next.variants)
         : const PatchValue<List<ProductVariant>>.unchanged();
     return ProductPatch(
       assets: patch_assets,
@@ -1808,7 +1617,12 @@ final class ProductPatch implements ZorphyPatch<Product> {
     );
   }
 
-  static ZorphyBoundaryResult<ProductPatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<ProductPatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1820,66 +1634,34 @@ final class ProductPatch implements ZorphyPatch<Product> {
         violations,
       );
       assetsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<Asset>(
-            rawValue,
-            '$prefix/assets',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Asset.fromWire(map).fold<Asset?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null ? null : PatchValue<List<Asset>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<Asset>(
-            rawValue,
-            '$prefix/assets',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Asset.fromWire(map).fold<Asset?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Asset>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/assets',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+        final assetsDecoded = ZorphyPatchWire.listValue<Asset>(
+          rawValue,
+          '$prefix/assets',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : Asset.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Asset?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return assetsDecoded == null
+            ? null
+            : PatchValue<List<Asset>>.set(assetsDecoded);
       })();
     }
     PatchValue<List<Collection>>? collectionsValue;
@@ -1890,70 +1672,34 @@ final class ProductPatch implements ZorphyPatch<Product> {
         violations,
       );
       collectionsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<Collection>(
-            rawValue,
-            '$prefix/collections',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Collection.fromWire(map).fold<Collection?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
+        final collectionsDecoded = ZorphyPatchWire.listValue<Collection>(
+          rawValue,
+          '$prefix/collections',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : Collection.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Collection?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
                     );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Collection>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<Collection>(
-            rawValue,
-            '$prefix/collections',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Collection.fromWire(map).fold<Collection?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Collection>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/collections',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return collectionsDecoded == null
+            ? null
+            : PatchValue<List<Collection>>.set(collectionsDecoded);
       })();
     }
     PatchValue<DateTime>? createdAtValue;
@@ -2019,70 +1765,34 @@ final class ProductPatch implements ZorphyPatch<Product> {
         violations,
       );
       facetValuesValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<FacetValue>(
-            rawValue,
-            '$prefix/facetValues',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : FacetValue.fromWire(map).fold<FacetValue?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
+        final facetValuesDecoded = ZorphyPatchWire.listValue<FacetValue>(
+          rawValue,
+          '$prefix/facetValues',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : FacetValue.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<FacetValue?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
                     );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<FacetValue>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<FacetValue>(
-            rawValue,
-            '$prefix/facetValues',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : FacetValue.fromWire(map).fold<FacetValue?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<FacetValue>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/facetValues',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return facetValuesDecoded == null
+            ? null
+            : PatchValue<List<FacetValue>>.set(facetValuesDecoded);
       })();
     }
     PatchValue<Asset?>? featuredAssetValue;
@@ -2102,7 +1812,12 @@ final class ProductPatch implements ZorphyPatch<Product> {
           );
           return map == null
               ? null
-              : Asset.fromWire(map).fold<Asset?>((decoded) => decoded, (error) {
+              : Asset.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Asset?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(
                       error.violations,
@@ -2146,6 +1861,7 @@ final class ProductPatch implements ZorphyPatch<Product> {
           rawValue,
           '$prefix/languageCode',
           violations,
+          mode: mode,
         );
         return languageCodeDecoded == null
             ? null
@@ -2176,70 +1892,37 @@ final class ProductPatch implements ZorphyPatch<Product> {
         violations,
       );
       optionGroupsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<ProductOptionGroup>(
-            rawValue,
-            '$prefix/optionGroups',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : ProductOptionGroup.fromWire(map).fold<ProductOptionGroup?>(
-                      (decoded) => decoded,
-                      (error) {
+        final optionGroupsDecoded =
+            ZorphyPatchWire.listValue<ProductOptionGroup>(
+              rawValue,
+              '$prefix/optionGroups',
+              violations,
+              (element, elementPath, violations) => (() {
+                final map = ZorphyPatchWire.asObject(
+                  element,
+                  elementPath,
+                  violations,
+                );
+                return map == null
+                    ? null
+                    : ProductOptionGroup.fromWire(
+                        map,
+                        mode: mode,
+                        maxDepth: maxDepth,
+                        depth: (depth) + 1,
+                      ).fold<ProductOptionGroup?>((decoded) => decoded, (
+                        error,
+                      ) {
                         violations.addAll(
                           ZorphyPatchWire.prefix(error.violations, elementPath),
                         );
                         return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<ProductOptionGroup>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<ProductOptionGroup>(
-            rawValue,
-            '$prefix/optionGroups',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : ProductOptionGroup.fromWire(map).fold<ProductOptionGroup?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<ProductOptionGroup>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/optionGroups',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
-        );
-        return null;
+                      });
+              })(),
+            );
+        return optionGroupsDecoded == null
+            ? null
+            : PatchValue<List<ProductOptionGroup>>.set(optionGroupsDecoded);
       })();
     }
     PatchValue<String>? slugValue;
@@ -2266,70 +1949,37 @@ final class ProductPatch implements ZorphyPatch<Product> {
         violations,
       );
       translationsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<ProductTranslation>(
-            rawValue,
-            '$prefix/translations',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : ProductTranslation.fromWire(map).fold<ProductTranslation?>(
-                      (decoded) => decoded,
-                      (error) {
+        final translationsDecoded =
+            ZorphyPatchWire.listValue<ProductTranslation>(
+              rawValue,
+              '$prefix/translations',
+              violations,
+              (element, elementPath, violations) => (() {
+                final map = ZorphyPatchWire.asObject(
+                  element,
+                  elementPath,
+                  violations,
+                );
+                return map == null
+                    ? null
+                    : ProductTranslation.fromWire(
+                        map,
+                        mode: mode,
+                        maxDepth: maxDepth,
+                        depth: (depth) + 1,
+                      ).fold<ProductTranslation?>((decoded) => decoded, (
+                        error,
+                      ) {
                         violations.addAll(
                           ZorphyPatchWire.prefix(error.violations, elementPath),
                         );
                         return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<ProductTranslation>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<ProductTranslation>(
-            rawValue,
-            '$prefix/translations',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : ProductTranslation.fromWire(map).fold<ProductTranslation?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<ProductTranslation>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/translations',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
-        );
-        return null;
+                      });
+              })(),
+            );
+        return translationsDecoded == null
+            ? null
+            : PatchValue<List<ProductTranslation>>.set(translationsDecoded);
       })();
     }
     PatchValue<DateTime>? updatedAtValue;
@@ -2366,16 +2016,20 @@ final class ProductPatch implements ZorphyPatch<Product> {
           );
           return map == null
               ? null
-              : ProductVariantList.fromWire(map)
-                    .fold<ProductVariantList?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/variantList',
-                        ),
-                      );
-                      return null;
-                    });
+              : ProductVariantList.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ProductVariantList?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/variantList',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return variantListDecoded == null
             ? null
@@ -2390,70 +2044,34 @@ final class ProductPatch implements ZorphyPatch<Product> {
         violations,
       );
       variantsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<ProductVariant>(
-            rawValue,
-            '$prefix/variants',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : ProductVariant.fromWire(map).fold<ProductVariant?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
+        final variantsDecoded = ZorphyPatchWire.listValue<ProductVariant>(
+          rawValue,
+          '$prefix/variants',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : ProductVariant.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<ProductVariant?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
                     );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<ProductVariant>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<ProductVariant>(
-            rawValue,
-            '$prefix/variants',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : ProductVariant.fromWire(map).fold<ProductVariant?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<ProductVariant>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/variants',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return variantsDecoded == null
+            ? null
+            : PatchValue<List<ProductVariant>>.set(variantsDecoded);
       })();
     }
     if (violations.isNotEmpty) {
@@ -2709,6 +2327,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [Product] — one per writable field.
@@ -3176,6 +2830,134 @@ final class _ProductDescriptor
         ZorphySingleKeyDigestible<Product> {
   const _ProductDescriptor._();
 
+  static final List<ZorphyDescriptorField<Product, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Product, Object?>(
+      'assets',
+      (entity) => entity.assets,
+      (entity, value) => entity.copyWith(assets: value as List<Asset>),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'collections',
+      (entity) => entity.collections,
+      (entity, value) =>
+          entity.copyWith(collections: value as List<Collection>),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'facetValues',
+      (entity) => entity.facetValues,
+      (entity, value) =>
+          entity.copyWith(facetValues: value as List<FacetValue>),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'featuredAsset',
+      (entity) => entity.featuredAsset,
+      (entity, value) => entity.copyWith(featuredAsset: value as Asset?),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'optionGroups',
+      (entity) => entity.optionGroups,
+      (entity, value) =>
+          entity.copyWith(optionGroups: value as List<ProductOptionGroup>),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'slug',
+      (entity) => entity.slug,
+      (entity, value) => entity.copyWith(slug: value as String),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) =>
+          entity.copyWith(translations: value as List<ProductTranslation>),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'variantList',
+      (entity) => entity.variantList,
+      (entity, value) =>
+          entity.copyWith(variantList: value as ProductVariantList),
+    )),
+    (ZorphyDescriptorField<Product, Object?>(
+      'variants',
+      (entity) => entity.variants,
+      (entity, value) =>
+          entity.copyWith(variants: value as List<ProductVariant>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Product.assetsPointer,
+    Product.collectionsPointer,
+    Product.createdAtPointer,
+    Product.customFieldsPointer,
+    Product.descriptionPointer,
+    Product.facetValuesPointer,
+    Product.featuredAssetPointer,
+    Product.idPointer,
+    Product.languageCodePointer,
+    Product.namePointer,
+    Product.optionGroupsPointer,
+    Product.slugPointer,
+    Product.translationsPointer,
+    Product.updatedAtPointer,
+    Product.variantListPointer,
+    Product.variantsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Product.assetsPointer,
+    Product.collectionsPointer,
+    Product.createdAtPointer,
+    Product.customFieldsPointer,
+    Product.descriptionPointer,
+    Product.facetValuesPointer,
+    Product.featuredAssetPointer,
+    Product.idPointer,
+    Product.languageCodePointer,
+    Product.namePointer,
+    Product.optionGroupsPointer,
+    Product.slugPointer,
+    Product.translationsPointer,
+    Product.updatedAtPointer,
+    Product.variantListPointer,
+    Product.variantsPointer,
+  ];
+
   String get typeName {
     return 'Product';
   }
@@ -3189,9 +2971,9 @@ final class _ProductDescriptor
     return null;
   }
 
-  List<Field<Product, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Product, Object?>> get principalKeyFields {
     return [
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -3199,7 +2981,7 @@ final class _ProductDescriptor
     ];
   }
 
-  Field<Product, Object?> get principalKeyField {
+  ZorphyDescriptorField<Product, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -3263,89 +3045,89 @@ final class _ProductDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Product, Object?>> get fields {
+  List<ZorphyDescriptorField<Product, Object?>> get fields {
     return [
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'assets',
         (entity) => entity.assets,
         (entity, value) => entity.copyWith(assets: value as List<Asset>),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'collections',
         (entity) => entity.collections,
         (entity, value) =>
             entity.copyWith(collections: value as List<Collection>),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'facetValues',
         (entity) => entity.facetValues,
         (entity, value) =>
             entity.copyWith(facetValues: value as List<FacetValue>),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'featuredAsset',
         (entity) => entity.featuredAsset,
         (entity, value) => entity.copyWith(featuredAsset: value as Asset?),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'optionGroups',
         (entity) => entity.optionGroups,
         (entity, value) =>
             entity.copyWith(optionGroups: value as List<ProductOptionGroup>),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'slug',
         (entity) => entity.slug,
         (entity, value) => entity.copyWith(slug: value as String),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'translations',
         (entity) => entity.translations,
         (entity, value) =>
             entity.copyWith(translations: value as List<ProductTranslation>),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'variantList',
         (entity) => entity.variantList,
         (entity, value) =>
             entity.copyWith(variantList: value as ProductVariantList),
       ),
-      Field<Product, Object?>(
+      ZorphyDescriptorField<Product, Object?>(
         'variants',
         (entity) => entity.variants,
         (entity, value) =>
@@ -3405,20 +3187,12 @@ final class _ProductDescriptor
     return entity.id;
   }
 
-  Field<Product, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Product, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<Product> a, ZorphyPatch<Product> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Product> composePatches(
@@ -3426,5 +3200,23 @@ final class _ProductDescriptor
     ZorphyPatch<Product> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Product, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

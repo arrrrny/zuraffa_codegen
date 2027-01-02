@@ -415,7 +415,12 @@ final class TagPatch implements ZorphyPatch<Tag> {
     );
   }
 
-  static ZorphyBoundaryResult<TagPatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<TagPatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -740,6 +745,44 @@ final class _TagDescriptor
         ZorphySingleKeyDigestible<Tag> {
   const _TagDescriptor._();
 
+  static final List<ZorphyDescriptorField<Tag, Object?>> _descriptorAllFields =
+      [
+        (ZorphyDescriptorField<Tag, Object?>(
+          'createdAt',
+          (entity) => entity.createdAt,
+          (entity, value) => entity.copyWith(createdAt: value as DateTime),
+        )),
+        (ZorphyDescriptorField<Tag, Object?>(
+          'id',
+          (entity) => entity.id,
+          (entity, value) => entity.copyWith(id: value as String),
+        )),
+        (ZorphyDescriptorField<Tag, Object?>(
+          'updatedAt',
+          (entity) => entity.updatedAt,
+          (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+        )),
+        (ZorphyDescriptorField<Tag, Object?>(
+          'value',
+          (entity) => entity.value,
+          (entity, value) => entity.copyWith(value: value as String),
+        )),
+      ];
+
+  static final List<String> _descriptorPointers = [
+    Tag.createdAtPointer,
+    Tag.idPointer,
+    Tag.updatedAtPointer,
+    Tag.valuePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Tag.createdAtPointer,
+    Tag.idPointer,
+    Tag.updatedAtPointer,
+    Tag.valuePointer,
+  ];
+
   String get typeName {
     return 'Tag';
   }
@@ -753,9 +796,9 @@ final class _TagDescriptor
     return null;
   }
 
-  List<Field<Tag, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Tag, Object?>> get principalKeyFields {
     return [
-      Field<Tag, Object?>(
+      ZorphyDescriptorField<Tag, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -763,7 +806,7 @@ final class _TagDescriptor
     ];
   }
 
-  Field<Tag, Object?> get principalKeyField {
+  ZorphyDescriptorField<Tag, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -827,24 +870,24 @@ final class _TagDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Tag, Object?>> get fields {
+  List<ZorphyDescriptorField<Tag, Object?>> get fields {
     return [
-      Field<Tag, Object?>(
+      ZorphyDescriptorField<Tag, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Tag, Object?>(
+      ZorphyDescriptorField<Tag, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Tag, Object?>(
+      ZorphyDescriptorField<Tag, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<Tag, Object?>(
+      ZorphyDescriptorField<Tag, Object?>(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
@@ -902,20 +945,12 @@ final class _TagDescriptor
     return entity.id;
   }
 
-  Field<Tag, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Tag, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<Tag> a, ZorphyPatch<Tag> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Tag> composePatches(
@@ -923,5 +958,23 @@ final class _TagDescriptor
     ZorphyPatch<Tag> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Tag, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

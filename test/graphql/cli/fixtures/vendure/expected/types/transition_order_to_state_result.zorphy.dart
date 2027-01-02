@@ -9,6 +9,9 @@ sealed class TransitionOrderToStateResult
         TransitionOrderToStateResultGraphqlWire {
   const TransitionOrderToStateResult();
 
+  static const ZorphyValueDescriptor<TransitionOrderToStateResult> descriptor =
+      _TransitionOrderToStateResultDescriptor._();
+
   static const String orderPointer = '/order';
 
   static const String orderStateTransitionErrorPointer =
@@ -267,19 +270,6 @@ final class TransitionOrderToStateResultOrder
   static ZorphyLens<TransitionOrderToStateResultOrder, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/order/')) {
-        final nested = Order.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<TransitionOrderToStateResultOrder, Order>(
-          path: orderPointer,
-          get: (root) => root.order,
-          set: (root, value) => root.copyWith(order: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       orderPointer => ZorphyLens<TransitionOrderToStateResultOrder, Object?>(
         path: orderPointer,
@@ -483,24 +473,6 @@ final class TransitionOrderToStateResultOrderStateTransitionError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/orderStateTransitionError/')) {
-        final nested = OrderStateTransitionError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              TransitionOrderToStateResultOrderStateTransitionError,
-              OrderStateTransitionError
-            >(
-              path: orderStateTransitionErrorPointer,
-              get: (root) => root.orderStateTransitionError,
-              set: (root, value) =>
-                  root.copyWith(orderStateTransitionError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       orderStateTransitionErrorPointer =>
         ZorphyLens<
@@ -581,6 +553,31 @@ class TransitionOrderToStateResultMockData {
   }
 }
 
+class TransitionOrderToStateResultWireFixtures {
+  TransitionOrderToStateResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return TransitionOrderToStateResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(Map<String, Object?>.of(base)..remove('order'));
+    final base1 = validMap(seed: 1);
+    maps.add(
+      Map<String, Object?>.of(base1)..remove('orderStateTransitionError'),
+    );
+    return maps;
+  }
+}
+
 class TransitionOrderToStateResultOrderMockData {
   TransitionOrderToStateResultOrderMockData._();
 
@@ -614,6 +611,22 @@ class TransitionOrderToStateResultOrderMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class TransitionOrderToStateResultOrderWireFixtures {
+  TransitionOrderToStateResultOrderWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return TransitionOrderToStateResultOrderMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('order'));
+    return maps;
   }
 }
 
@@ -655,6 +668,25 @@ class TransitionOrderToStateResultOrderStateTransitionErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class TransitionOrderToStateResultOrderStateTransitionErrorWireFixtures {
+  TransitionOrderToStateResultOrderStateTransitionErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return TransitionOrderToStateResultOrderStateTransitionErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('orderStateTransitionError'),
+    );
+    return maps;
   }
 }
 
@@ -830,13 +862,33 @@ final class _TransitionOrderToStateResultOrderDescriptor
     implements ZorphyValueDescriptor<TransitionOrderToStateResultOrder> {
   const _TransitionOrderToStateResultOrderDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<TransitionOrderToStateResultOrder, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<TransitionOrderToStateResultOrder, Object?>(
+      'order',
+      (entity) => entity.order,
+      (entity, value) => entity.copyWith(order: value as Order),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    TransitionOrderToStateResultOrder.orderPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    TransitionOrderToStateResultOrder.orderPointer,
+  ];
+
   String get typeName {
     return 'TransitionOrderToStateResultOrder';
   }
 
-  List<Field<TransitionOrderToStateResultOrder, Object?>> get fields {
+  List<ZorphyDescriptorField<TransitionOrderToStateResultOrder, Object?>>
+  get fields {
     return [
-      Field<TransitionOrderToStateResultOrder, Object?>(
+      ZorphyDescriptorField<TransitionOrderToStateResultOrder, Object?>(
         'order',
         (entity) => entity.order,
         (entity, value) => entity.copyWith(order: value as Order),
@@ -855,14 +907,24 @@ final class _TransitionOrderToStateResultOrderDescriptor
     return TransitionOrderToStateResultOrder.fromWire(raw, mode: mode);
   }
 
-  Field<TransitionOrderToStateResultOrder, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<TransitionOrderToStateResultOrder, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<TransitionOrderToStateResultOrder, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -876,14 +938,51 @@ final class _TransitionOrderToStateResultOrderStateTransitionErrorDescriptor
         > {
   const _TransitionOrderToStateResultOrderStateTransitionErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      TransitionOrderToStateResultOrderStateTransitionError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      TransitionOrderToStateResultOrderStateTransitionError,
+      Object?
+    >(
+      'orderStateTransitionError',
+      (entity) => entity.orderStateTransitionError,
+      (entity, value) => entity.copyWith(
+        orderStateTransitionError: value as OrderStateTransitionError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    TransitionOrderToStateResultOrderStateTransitionError
+        .orderStateTransitionErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    TransitionOrderToStateResultOrderStateTransitionError
+        .orderStateTransitionErrorPointer,
+  ];
+
   String get typeName {
     return 'TransitionOrderToStateResultOrderStateTransitionError';
   }
 
-  List<Field<TransitionOrderToStateResultOrderStateTransitionError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      TransitionOrderToStateResultOrderStateTransitionError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<TransitionOrderToStateResultOrderStateTransitionError, Object?>(
+      ZorphyDescriptorField<
+        TransitionOrderToStateResultOrderStateTransitionError,
+        Object?
+      >(
         'orderStateTransitionError',
         (entity) => entity.orderStateTransitionError,
         (entity, value) => entity.copyWith(
@@ -910,13 +1009,88 @@ final class _TransitionOrderToStateResultOrderStateTransitionErrorDescriptor
     );
   }
 
-  Field<TransitionOrderToStateResultOrderStateTransitionError, Object?>?
+  ZorphyDescriptorField<
+    TransitionOrderToStateResultOrderStateTransitionError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    TransitionOrderToStateResultOrderStateTransitionError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [TransitionOrderToStateResult] (arrrrny/zorphy#1167).
+final class _TransitionOrderToStateResultDescriptor
+    implements ZorphyValueDescriptor<TransitionOrderToStateResult> {
+  const _TransitionOrderToStateResultDescriptor._();
+
+  static final List<
+    ZorphyDescriptorField<TransitionOrderToStateResult, Object?>
+  >
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'TransitionOrderToStateResult';
+  }
+
+  List<ZorphyDescriptorField<TransitionOrderToStateResult, Object?>>
+  get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(TransitionOrderToStateResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<TransitionOrderToStateResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return TransitionOrderToStateResult.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<TransitionOrderToStateResult, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<TransitionOrderToStateResult, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -981,28 +1155,39 @@ extension TransitionOrderToStateResultOrderStateTransitionErrorMorphing
 final class TransitionOrderToStateResultWireCodecs {
   TransitionOrderToStateResultWireCodecs._();
 
-  static final ZorphyWireCodecTable<TransitionOrderToStateResult> table =
-      ZorphyWireCodecTable<TransitionOrderToStateResult>(
-        <ZorphyWireCodecEntry<TransitionOrderToStateResult>>[
-          ZorphyWireCodecEntry<TransitionOrderToStateResult>(
-            typeName: 'transition_order_to_state_result_order',
-            matches: (Object? value) =>
-                value is TransitionOrderToStateResultOrder,
-            encode: (TransitionOrderToStateResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                TransitionOrderToStateResultOrder.fromWire(wire).valueOrNull,
-          ),
-          ZorphyWireCodecEntry<TransitionOrderToStateResult>(
-            typeName:
-                'transition_order_to_state_result_order_state_transition_error',
-            matches: (Object? value) =>
-                value is TransitionOrderToStateResultOrderStateTransitionError,
-            encode: (TransitionOrderToStateResult value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                TransitionOrderToStateResultOrderStateTransitionError.fromWire(
-                  wire,
-                ).valueOrNull,
-          ),
-        ],
-      );
+  static final ZorphyWireCodecTable<TransitionOrderToStateResult>
+  table = ZorphyWireCodecTable<TransitionOrderToStateResult>(<
+    ZorphyWireCodecEntry<TransitionOrderToStateResult>
+  >[
+    ZorphyWireCodecEntry<TransitionOrderToStateResult>(
+      typeName: 'transition_order_to_state_result_order',
+      matches: (Object? value) => value is TransitionOrderToStateResultOrder,
+      encode: (TransitionOrderToStateResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          TransitionOrderToStateResultOrder.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              TransitionOrderToStateResultOrder.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<TransitionOrderToStateResult>(
+      typeName: 'transition_order_to_state_result_order_state_transition_error',
+      matches: (Object? value) =>
+          value is TransitionOrderToStateResultOrderStateTransitionError,
+      encode: (TransitionOrderToStateResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          TransitionOrderToStateResultOrderStateTransitionError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              TransitionOrderToStateResultOrderStateTransitionError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+  ]);
 }

@@ -160,13 +160,14 @@ final class ProductTranslation
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -214,7 +215,7 @@ final class ProductTranslation
     map['createdAt'] = this.createdAt.toIso8601String();
     map['description'] = this.description;
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['slug'] = this.slug;
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -651,8 +652,11 @@ final class ProductTranslationPatch implements ZorphyPatch<ProductTranslation> {
   }
 
   static ZorphyBoundaryResult<ProductTranslationPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -721,6 +725,7 @@ final class ProductTranslationPatch implements ZorphyPatch<ProductTranslation> {
           rawValue,
           '$prefix/languageCode',
           violations,
+          mode: mode,
         );
         return languageCodeDecoded == null
             ? null
@@ -919,6 +924,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [ProductTranslation] — one per writable field.
@@ -1158,6 +1199,65 @@ final class _ProductTranslationDescriptor
         ZorphySingleKeyDigestible<ProductTranslation> {
   const _ProductTranslationDescriptor._();
 
+  static final List<ZorphyDescriptorField<ProductTranslation, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ProductTranslation, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<ProductTranslation, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<ProductTranslation, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<ProductTranslation, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<ProductTranslation, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<ProductTranslation, Object?>(
+      'slug',
+      (entity) => entity.slug,
+      (entity, value) => entity.copyWith(slug: value as String),
+    )),
+    (ZorphyDescriptorField<ProductTranslation, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ProductTranslation.createdAtPointer,
+    ProductTranslation.descriptionPointer,
+    ProductTranslation.idPointer,
+    ProductTranslation.languageCodePointer,
+    ProductTranslation.namePointer,
+    ProductTranslation.slugPointer,
+    ProductTranslation.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ProductTranslation.createdAtPointer,
+    ProductTranslation.descriptionPointer,
+    ProductTranslation.idPointer,
+    ProductTranslation.languageCodePointer,
+    ProductTranslation.namePointer,
+    ProductTranslation.slugPointer,
+    ProductTranslation.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'ProductTranslation';
   }
@@ -1171,9 +1271,10 @@ final class _ProductTranslationDescriptor
     return null;
   }
 
-  List<Field<ProductTranslation, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<ProductTranslation, Object?>>
+  get principalKeyFields {
     return [
-      Field<ProductTranslation, Object?>(
+      ZorphyDescriptorField<ProductTranslation, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1181,7 +1282,7 @@ final class _ProductTranslationDescriptor
     ];
   }
 
-  Field<ProductTranslation, Object?> get principalKeyField {
+  ZorphyDescriptorField<ProductTranslation, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1245,39 +1346,39 @@ final class _ProductTranslationDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<ProductTranslation, Object?>> get fields {
+  List<ZorphyDescriptorField<ProductTranslation, Object?>> get fields {
     return [
-      Field<ProductTranslation, Object?>(
+      ZorphyDescriptorField<ProductTranslation, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<ProductTranslation, Object?>(
+      ZorphyDescriptorField<ProductTranslation, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<ProductTranslation, Object?>(
+      ZorphyDescriptorField<ProductTranslation, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<ProductTranslation, Object?>(
+      ZorphyDescriptorField<ProductTranslation, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<ProductTranslation, Object?>(
+      ZorphyDescriptorField<ProductTranslation, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<ProductTranslation, Object?>(
+      ZorphyDescriptorField<ProductTranslation, Object?>(
         'slug',
         (entity) => entity.slug,
         (entity, value) => entity.copyWith(slug: value as String),
       ),
-      Field<ProductTranslation, Object?>(
+      ZorphyDescriptorField<ProductTranslation, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -1342,23 +1443,17 @@ final class _ProductTranslationDescriptor
     return entity.id;
   }
 
-  Field<ProductTranslation, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<ProductTranslation, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<ProductTranslation> a,
     ZorphyPatch<ProductTranslation> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<ProductTranslation> composePatches(
@@ -1366,5 +1461,22 @@ final class _ProductTranslationDescriptor
     ZorphyPatch<ProductTranslation> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<ProductTranslation, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

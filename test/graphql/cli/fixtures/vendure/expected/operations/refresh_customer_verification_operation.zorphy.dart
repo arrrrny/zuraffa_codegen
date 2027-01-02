@@ -206,6 +206,23 @@ class RefreshCustomerVerificationVariablesMockData {
   }
 }
 
+class RefreshCustomerVerificationVariablesWireFixtures {
+  RefreshCustomerVerificationVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RefreshCustomerVerificationVariablesMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('emailAddress'));
+    maps.add(Map<String, Object?>.of(base)..['emailAddress'] = 12345);
+    return maps;
+  }
+}
+
 final class RefreshCustomerVerificationData
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RefreshCustomerVerificationData.fromTrusted({
@@ -370,24 +387,6 @@ final class RefreshCustomerVerificationData
   static ZorphyLens<RefreshCustomerVerificationData, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/refreshCustomerVerification/')) {
-        final nested = RefreshCustomerVerificationResult.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              RefreshCustomerVerificationData,
-              RefreshCustomerVerificationResult
-            >(
-              path: refreshCustomerVerificationPointer,
-              get: (root) => root.refreshCustomerVerification,
-              set: (root, value) =>
-                  root.copyWith(refreshCustomerVerification: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       refreshCustomerVerificationPointer =>
         ZorphyLens<RefreshCustomerVerificationData, Object?>(
@@ -430,17 +429,8 @@ class RefreshCustomerVerificationDataMockData {
   RefreshCustomerVerificationDataMockData._();
 
   static RefreshCustomerVerificationData single({int seed = 0, int depth = 0}) {
-    if (depth > 8) {
-      throw UnsupportedError(
-        'RefreshCustomerVerificationDataMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
-      );
-    }
-    return RefreshCustomerVerificationData.fromTrusted(
-      refreshCustomerVerification:
-          RefreshCustomerVerificationResultMockData.single(
-            seed: seed,
-            depth: depth + 1,
-          ),
+    throw UnsupportedError(
+      'RefreshCustomerVerificationDataMockData has no seedable value: refreshCustomerVerification is RefreshCustomerVerificationResult, which this emitter cannot seed',
     );
   }
 
@@ -460,6 +450,23 @@ class RefreshCustomerVerificationDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RefreshCustomerVerificationDataWireFixtures {
+  RefreshCustomerVerificationDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RefreshCustomerVerificationDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('refreshCustomerVerification'),
+    );
+    return maps;
   }
 }
 
@@ -644,13 +651,33 @@ final class _RefreshCustomerVerificationVariablesDescriptor
     implements ZorphyValueDescriptor<RefreshCustomerVerificationVariables> {
   const _RefreshCustomerVerificationVariablesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<RefreshCustomerVerificationVariables, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RefreshCustomerVerificationVariables, Object?>(
+      'emailAddress',
+      (entity) => entity.emailAddress,
+      (entity, value) => entity.copyWith(emailAddress: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RefreshCustomerVerificationVariables.emailAddressPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RefreshCustomerVerificationVariables.emailAddressPointer,
+  ];
+
   String get typeName {
     return 'RefreshCustomerVerificationVariables';
   }
 
-  List<Field<RefreshCustomerVerificationVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<RefreshCustomerVerificationVariables, Object?>>
+  get fields {
     return [
-      Field<RefreshCustomerVerificationVariables, Object?>(
+      ZorphyDescriptorField<RefreshCustomerVerificationVariables, Object?>(
         'emailAddress',
         (entity) => entity.emailAddress,
         (entity, value) => entity.copyWith(emailAddress: value as String),
@@ -669,14 +696,24 @@ final class _RefreshCustomerVerificationVariablesDescriptor
     return RefreshCustomerVerificationVariables.fromWire(raw, mode: mode);
   }
 
-  Field<RefreshCustomerVerificationVariables, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RefreshCustomerVerificationVariables, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RefreshCustomerVerificationVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -687,13 +724,35 @@ final class _RefreshCustomerVerificationDataDescriptor
     implements ZorphyValueDescriptor<RefreshCustomerVerificationData> {
   const _RefreshCustomerVerificationDataDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<RefreshCustomerVerificationData, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RefreshCustomerVerificationData, Object?>(
+      'refreshCustomerVerification',
+      (entity) => entity.refreshCustomerVerification,
+      (entity, value) => entity.copyWith(
+        refreshCustomerVerification: value as RefreshCustomerVerificationResult,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RefreshCustomerVerificationData.refreshCustomerVerificationPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RefreshCustomerVerificationData.refreshCustomerVerificationPointer,
+  ];
+
   String get typeName {
     return 'RefreshCustomerVerificationData';
   }
 
-  List<Field<RefreshCustomerVerificationData, Object?>> get fields {
+  List<ZorphyDescriptorField<RefreshCustomerVerificationData, Object?>>
+  get fields {
     return [
-      Field<RefreshCustomerVerificationData, Object?>(
+      ZorphyDescriptorField<RefreshCustomerVerificationData, Object?>(
         'refreshCustomerVerification',
         (entity) => entity.refreshCustomerVerification,
         (entity, value) => entity.copyWith(
@@ -715,14 +774,25 @@ final class _RefreshCustomerVerificationDataDescriptor
     return RefreshCustomerVerificationData.fromWire(raw, mode: mode);
   }
 
-  Field<RefreshCustomerVerificationData, Object?>? fieldByPath(
+  ZorphyDescriptorField<RefreshCustomerVerificationData, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RefreshCustomerVerificationData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

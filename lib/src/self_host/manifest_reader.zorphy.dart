@@ -197,6 +197,22 @@ class CapabilityDescriptorMockData {
   }
 }
 
+class CapabilityDescriptorWireFixtures {
+  CapabilityDescriptorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CapabilityDescriptorMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    return maps;
+  }
+}
+
 final class WidgetBridgeDescriptor
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -395,6 +411,22 @@ class WidgetBridgeDescriptorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class WidgetBridgeDescriptorWireFixtures {
+  WidgetBridgeDescriptorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return WidgetBridgeDescriptorMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('widgetClass'));
+    maps.add(Map<String, Object?>.of(base)..['widgetClass'] = 12345);
+    return maps;
   }
 }
 
@@ -881,6 +913,34 @@ class ManifestMockData {
   }
 }
 
+class ManifestWireFixtures {
+  ManifestWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ManifestMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('coreVersion'));
+    maps.add(Map<String, Object?>.of(base)..['coreVersion'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('publicSurface'));
+    maps.add(Map<String, Object?>.of(base)..['publicSurface'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('capabilities'));
+    maps.add(Map<String, Object?>.of(base)..['capabilities'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('bridges'));
+    maps.add(Map<String, Object?>.of(base)..['bridges'] = 'not-a-list');
+    maps.add(
+      Map<String, Object?>.of(base)..['zorphyAnnotationConstraint'] = 12345,
+    );
+    maps.add(
+      Map<String, Object?>.of(base)..['runtimeDependencies'] = 'not-a-map',
+    );
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -1268,13 +1328,30 @@ final class _CapabilityDescriptorDescriptor
     implements ZorphyValueDescriptor<CapabilityDescriptor> {
   const _CapabilityDescriptorDescriptor._();
 
+  static final List<ZorphyDescriptorField<CapabilityDescriptor, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CapabilityDescriptor, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CapabilityDescriptor.namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CapabilityDescriptor.namePointer,
+  ];
+
   String get typeName {
     return 'CapabilityDescriptor';
   }
 
-  List<Field<CapabilityDescriptor, Object?>> get fields {
+  List<ZorphyDescriptorField<CapabilityDescriptor, Object?>> get fields {
     return [
-      Field<CapabilityDescriptor, Object?>(
+      ZorphyDescriptorField<CapabilityDescriptor, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
@@ -1293,12 +1370,25 @@ final class _CapabilityDescriptorDescriptor
     return CapabilityDescriptor.fromWire(raw, mode: mode);
   }
 
-  Field<CapabilityDescriptor, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CapabilityDescriptor, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CapabilityDescriptor, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1309,13 +1399,30 @@ final class _WidgetBridgeDescriptorDescriptor
     implements ZorphyValueDescriptor<WidgetBridgeDescriptor> {
   const _WidgetBridgeDescriptorDescriptor._();
 
+  static final List<ZorphyDescriptorField<WidgetBridgeDescriptor, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<WidgetBridgeDescriptor, Object?>(
+      'widgetClass',
+      (entity) => entity.widgetClass,
+      (entity, value) => entity.copyWith(widgetClass: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    WidgetBridgeDescriptor.widgetClassPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    WidgetBridgeDescriptor.widgetClassPointer,
+  ];
+
   String get typeName {
     return 'WidgetBridgeDescriptor';
   }
 
-  List<Field<WidgetBridgeDescriptor, Object?>> get fields {
+  List<ZorphyDescriptorField<WidgetBridgeDescriptor, Object?>> get fields {
     return [
-      Field<WidgetBridgeDescriptor, Object?>(
+      ZorphyDescriptorField<WidgetBridgeDescriptor, Object?>(
         'widgetClass',
         (entity) => entity.widgetClass,
         (entity, value) => entity.copyWith(widgetClass: value as String),
@@ -1334,12 +1441,25 @@ final class _WidgetBridgeDescriptorDescriptor
     return WidgetBridgeDescriptor.fromWire(raw, mode: mode);
   }
 
-  Field<WidgetBridgeDescriptor, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<WidgetBridgeDescriptor, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<WidgetBridgeDescriptor, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1349,42 +1469,98 @@ final class _WidgetBridgeDescriptorDescriptor
 final class _ManifestDescriptor implements ZorphyValueDescriptor<Manifest> {
   const _ManifestDescriptor._();
 
+  static final List<ZorphyDescriptorField<Manifest, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Manifest, Object?>(
+      'coreVersion',
+      (entity) => entity.coreVersion,
+      (entity, value) => entity.copyWith(coreVersion: value as String),
+    )),
+    (ZorphyDescriptorField<Manifest, Object?>(
+      'publicSurface',
+      (entity) => entity.publicSurface,
+      (entity, value) => entity.copyWith(publicSurface: value as List<String>),
+    )),
+    (ZorphyDescriptorField<Manifest, Object?>(
+      'capabilities',
+      (entity) => entity.capabilities,
+      (entity, value) =>
+          entity.copyWith(capabilities: value as List<CapabilityDescriptor>),
+    )),
+    (ZorphyDescriptorField<Manifest, Object?>(
+      'bridges',
+      (entity) => entity.bridges,
+      (entity, value) =>
+          entity.copyWith(bridges: value as List<WidgetBridgeDescriptor>),
+    )),
+    (ZorphyDescriptorField<Manifest, Object?>(
+      'zorphyAnnotationConstraint',
+      (entity) => entity.zorphyAnnotationConstraint,
+      (entity, value) =>
+          entity.copyWith(zorphyAnnotationConstraint: value as String),
+    )),
+    (ZorphyDescriptorField<Manifest, Object?>(
+      'runtimeDependencies',
+      (entity) => entity.runtimeDependencies,
+      (entity, value) =>
+          entity.copyWith(runtimeDependencies: value as Map<String, String>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Manifest.coreVersionPointer,
+    Manifest.publicSurfacePointer,
+    Manifest.capabilitiesPointer,
+    Manifest.bridgesPointer,
+    Manifest.zorphyAnnotationConstraintPointer,
+    Manifest.runtimeDependenciesPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Manifest.coreVersionPointer,
+    Manifest.publicSurfacePointer,
+    Manifest.capabilitiesPointer,
+    Manifest.bridgesPointer,
+    Manifest.zorphyAnnotationConstraintPointer,
+    Manifest.runtimeDependenciesPointer,
+  ];
+
   String get typeName {
     return 'Manifest';
   }
 
-  List<Field<Manifest, Object?>> get fields {
+  List<ZorphyDescriptorField<Manifest, Object?>> get fields {
     return [
-      Field<Manifest, Object?>(
+      ZorphyDescriptorField<Manifest, Object?>(
         'coreVersion',
         (entity) => entity.coreVersion,
         (entity, value) => entity.copyWith(coreVersion: value as String),
       ),
-      Field<Manifest, Object?>(
+      ZorphyDescriptorField<Manifest, Object?>(
         'publicSurface',
         (entity) => entity.publicSurface,
         (entity, value) =>
             entity.copyWith(publicSurface: value as List<String>),
       ),
-      Field<Manifest, Object?>(
+      ZorphyDescriptorField<Manifest, Object?>(
         'capabilities',
         (entity) => entity.capabilities,
         (entity, value) =>
             entity.copyWith(capabilities: value as List<CapabilityDescriptor>),
       ),
-      Field<Manifest, Object?>(
+      ZorphyDescriptorField<Manifest, Object?>(
         'bridges',
         (entity) => entity.bridges,
         (entity, value) =>
             entity.copyWith(bridges: value as List<WidgetBridgeDescriptor>),
       ),
-      Field<Manifest, Object?>(
+      ZorphyDescriptorField<Manifest, Object?>(
         'zorphyAnnotationConstraint',
         (entity) => entity.zorphyAnnotationConstraint,
         (entity, value) =>
             entity.copyWith(zorphyAnnotationConstraint: value as String),
       ),
-      Field<Manifest, Object?>(
+      ZorphyDescriptorField<Manifest, Object?>(
         'runtimeDependencies',
         (entity) => entity.runtimeDependencies,
         (entity, value) =>
@@ -1404,12 +1580,24 @@ final class _ManifestDescriptor implements ZorphyValueDescriptor<Manifest> {
     return Manifest.fromWire(raw, mode: mode);
   }
 
-  Field<Manifest, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<Manifest, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<Manifest, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

@@ -210,6 +210,24 @@ class XrayVmLibraryMockData {
   }
 }
 
+class XrayVmLibraryWireFixtures {
+  XrayVmLibraryWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return XrayVmLibraryMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('uri'));
+    maps.add(Map<String, Object?>.of(base)..['uri'] = 12345);
+    return maps;
+  }
+}
+
 final class XrayIntentOutcome
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -560,6 +578,27 @@ class XrayIntentOutcomeMockData {
   }
 }
 
+class XrayIntentOutcomeWireFixtures {
+  XrayIntentOutcomeWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return XrayIntentOutcomeMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('intent'));
+    maps.add(Map<String, Object?>.of(base)..['intent'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('accepted'));
+    maps.add(Map<String, Object?>.of(base)..['accepted'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['data'] = 'not-a-map');
+    maps.add(Map<String, Object?>.of(base)..['rejection'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['pending'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -842,18 +881,42 @@ final class _XrayVmLibraryDescriptor
     implements ZorphyValueDescriptor<XrayVmLibrary> {
   const _XrayVmLibraryDescriptor._();
 
+  static final List<ZorphyDescriptorField<XrayVmLibrary, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<XrayVmLibrary, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<XrayVmLibrary, Object?>(
+      'uri',
+      (entity) => entity.uri,
+      (entity, value) => entity.copyWith(uri: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    XrayVmLibrary.idPointer,
+    XrayVmLibrary.uriPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    XrayVmLibrary.idPointer,
+    XrayVmLibrary.uriPointer,
+  ];
+
   String get typeName {
     return 'XrayVmLibrary';
   }
 
-  List<Field<XrayVmLibrary, Object?>> get fields {
+  List<ZorphyDescriptorField<XrayVmLibrary, Object?>> get fields {
     return [
-      Field<XrayVmLibrary, Object?>(
+      ZorphyDescriptorField<XrayVmLibrary, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<XrayVmLibrary, Object?>(
+      ZorphyDescriptorField<XrayVmLibrary, Object?>(
         'uri',
         (entity) => entity.uri,
         (entity, value) => entity.copyWith(uri: value as String),
@@ -872,12 +935,26 @@ final class _XrayVmLibraryDescriptor
     return XrayVmLibrary.fromWire(raw, mode: mode);
   }
 
-  Field<XrayVmLibrary, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<XrayVmLibrary, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<XrayVmLibrary, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -888,34 +965,79 @@ final class _XrayIntentOutcomeDescriptor
     implements ZorphyValueDescriptor<XrayIntentOutcome> {
   const _XrayIntentOutcomeDescriptor._();
 
+  static final List<ZorphyDescriptorField<XrayIntentOutcome, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<XrayIntentOutcome, Object?>(
+      'intent',
+      (entity) => entity.intent,
+      (entity, value) => entity.copyWith(intent: value as String),
+    )),
+    (ZorphyDescriptorField<XrayIntentOutcome, Object?>(
+      'accepted',
+      (entity) => entity.accepted,
+      (entity, value) => entity.copyWith(accepted: value as bool),
+    )),
+    (ZorphyDescriptorField<XrayIntentOutcome, Object?>(
+      'data',
+      (entity) => entity.data,
+      (entity, value) => entity.copyWith(data: value as Map<String, Object?>?),
+    )),
+    (ZorphyDescriptorField<XrayIntentOutcome, Object?>(
+      'rejection',
+      (entity) => entity.rejection,
+      (entity, value) => entity.copyWith(rejection: value as String?),
+    )),
+    (ZorphyDescriptorField<XrayIntentOutcome, Object?>(
+      'pending',
+      (entity) => entity.pending,
+      (entity, value) => entity.copyWith(pending: value as bool?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    XrayIntentOutcome.intentPointer,
+    XrayIntentOutcome.acceptedPointer,
+    XrayIntentOutcome.dataPointer,
+    XrayIntentOutcome.rejectionPointer,
+    XrayIntentOutcome.pendingPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    XrayIntentOutcome.intentPointer,
+    XrayIntentOutcome.acceptedPointer,
+    XrayIntentOutcome.dataPointer,
+    XrayIntentOutcome.rejectionPointer,
+    XrayIntentOutcome.pendingPointer,
+  ];
+
   String get typeName {
     return 'XrayIntentOutcome';
   }
 
-  List<Field<XrayIntentOutcome, Object?>> get fields {
+  List<ZorphyDescriptorField<XrayIntentOutcome, Object?>> get fields {
     return [
-      Field<XrayIntentOutcome, Object?>(
+      ZorphyDescriptorField<XrayIntentOutcome, Object?>(
         'intent',
         (entity) => entity.intent,
         (entity, value) => entity.copyWith(intent: value as String),
       ),
-      Field<XrayIntentOutcome, Object?>(
+      ZorphyDescriptorField<XrayIntentOutcome, Object?>(
         'accepted',
         (entity) => entity.accepted,
         (entity, value) => entity.copyWith(accepted: value as bool),
       ),
-      Field<XrayIntentOutcome, Object?>(
+      ZorphyDescriptorField<XrayIntentOutcome, Object?>(
         'data',
         (entity) => entity.data,
         (entity, value) =>
             entity.copyWith(data: value as Map<String, Object?>?),
       ),
-      Field<XrayIntentOutcome, Object?>(
+      ZorphyDescriptorField<XrayIntentOutcome, Object?>(
         'rejection',
         (entity) => entity.rejection,
         (entity, value) => entity.copyWith(rejection: value as String?),
       ),
-      Field<XrayIntentOutcome, Object?>(
+      ZorphyDescriptorField<XrayIntentOutcome, Object?>(
         'pending',
         (entity) => entity.pending,
         (entity, value) => entity.copyWith(pending: value as bool?),
@@ -934,12 +1056,25 @@ final class _XrayIntentOutcomeDescriptor
     return XrayIntentOutcome.fromWire(raw, mode: mode);
   }
 
-  Field<XrayIntentOutcome, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<XrayIntentOutcome, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<XrayIntentOutcome, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

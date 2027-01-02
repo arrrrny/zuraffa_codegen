@@ -237,6 +237,24 @@ class CollectionListMockData {
   }
 }
 
+class CollectionListWireFixtures {
+  CollectionListWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CollectionListMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('items'));
+    maps.add(Map<String, Object?>.of(base)..['items'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('totalItems'));
+    maps.add(Map<String, Object?>.of(base)..['totalItems'] = 'not-an-int');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -396,18 +414,42 @@ final class _CollectionListDescriptor
     implements ZorphyValueDescriptor<CollectionList> {
   const _CollectionListDescriptor._();
 
+  static final List<ZorphyDescriptorField<CollectionList, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CollectionList, Object?>(
+      'items',
+      (entity) => entity.items,
+      (entity, value) => entity.copyWith(items: value as List<Collection>),
+    )),
+    (ZorphyDescriptorField<CollectionList, Object?>(
+      'totalItems',
+      (entity) => entity.totalItems,
+      (entity, value) => entity.copyWith(totalItems: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CollectionList.itemsPointer,
+    CollectionList.totalItemsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CollectionList.itemsPointer,
+    CollectionList.totalItemsPointer,
+  ];
+
   String get typeName {
     return 'CollectionList';
   }
 
-  List<Field<CollectionList, Object?>> get fields {
+  List<ZorphyDescriptorField<CollectionList, Object?>> get fields {
     return [
-      Field<CollectionList, Object?>(
+      ZorphyDescriptorField<CollectionList, Object?>(
         'items',
         (entity) => entity.items,
         (entity, value) => entity.copyWith(items: value as List<Collection>),
       ),
-      Field<CollectionList, Object?>(
+      ZorphyDescriptorField<CollectionList, Object?>(
         'totalItems',
         (entity) => entity.totalItems,
         (entity, value) => entity.copyWith(totalItems: value as int),
@@ -426,12 +468,26 @@ final class _CollectionListDescriptor
     return CollectionList.fromWire(raw, mode: mode);
   }
 
-  Field<CollectionList, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CollectionList, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CollectionList, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

@@ -503,6 +503,31 @@ class BooleanCustomFieldConfigMockData {
   }
 }
 
+class BooleanCustomFieldConfigWireFixtures {
+  BooleanCustomFieldConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return BooleanCustomFieldConfigMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['description'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['internal'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['label'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('list'));
+    maps.add(Map<String, Object?>.of(base)..['list'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['nullable'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['readonly'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..['type'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -894,55 +919,130 @@ final class _BooleanCustomFieldConfigDescriptor
     implements ZorphyValueDescriptor<BooleanCustomFieldConfig> {
   const _BooleanCustomFieldConfigDescriptor._();
 
+  static final List<ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) =>
+          entity.copyWith(description: value as List<LocalizedString>?),
+    )),
+    (ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
+      'internal',
+      (entity) => entity.internal,
+      (entity, value) => entity.copyWith(internal: value as bool?),
+    )),
+    (ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
+      'label',
+      (entity) => entity.label,
+      (entity, value) =>
+          entity.copyWith(label: value as List<LocalizedString>?),
+    )),
+    (ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
+      'list\$',
+      (entity) => entity.list$,
+      (entity, value) => entity.copyWith(list$: value as bool),
+    )),
+    (ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
+      'nullable',
+      (entity) => entity.nullable,
+      (entity, value) => entity.copyWith(nullable: value as bool?),
+    )),
+    (ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
+      'readonly',
+      (entity) => entity.readonly,
+      (entity, value) => entity.copyWith(readonly: value as bool?),
+    )),
+    (ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as String),
+    )),
+    (ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
+      'ui',
+      (entity) => entity.ui,
+      (entity, value) => entity.copyWith(ui: value),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    BooleanCustomFieldConfig.descriptionPointer,
+    BooleanCustomFieldConfig.internalPointer,
+    BooleanCustomFieldConfig.labelPointer,
+    BooleanCustomFieldConfig.list$Pointer,
+    BooleanCustomFieldConfig.namePointer,
+    BooleanCustomFieldConfig.nullablePointer,
+    BooleanCustomFieldConfig.readonlyPointer,
+    BooleanCustomFieldConfig.typePointer,
+    BooleanCustomFieldConfig.uiPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    BooleanCustomFieldConfig.descriptionPointer,
+    BooleanCustomFieldConfig.internalPointer,
+    BooleanCustomFieldConfig.labelPointer,
+    '/list',
+    BooleanCustomFieldConfig.namePointer,
+    BooleanCustomFieldConfig.nullablePointer,
+    BooleanCustomFieldConfig.readonlyPointer,
+    BooleanCustomFieldConfig.typePointer,
+    BooleanCustomFieldConfig.uiPointer,
+  ];
+
   String get typeName {
     return 'BooleanCustomFieldConfig';
   }
 
-  List<Field<BooleanCustomFieldConfig, Object?>> get fields {
+  List<ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>> get fields {
     return [
-      Field<BooleanCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) =>
             entity.copyWith(description: value as List<LocalizedString>?),
       ),
-      Field<BooleanCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
         'internal',
         (entity) => entity.internal,
         (entity, value) => entity.copyWith(internal: value as bool?),
       ),
-      Field<BooleanCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
         'label',
         (entity) => entity.label,
         (entity, value) =>
             entity.copyWith(label: value as List<LocalizedString>?),
       ),
-      Field<BooleanCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
         'list\$',
         (entity) => entity.list$,
         (entity, value) => entity.copyWith(list$: value as bool),
       ),
-      Field<BooleanCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<BooleanCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
         'nullable',
         (entity) => entity.nullable,
         (entity, value) => entity.copyWith(nullable: value as bool?),
       ),
-      Field<BooleanCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
         'readonly',
         (entity) => entity.readonly,
         (entity, value) => entity.copyWith(readonly: value as bool?),
       ),
-      Field<BooleanCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as String),
       ),
-      Field<BooleanCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>(
         'ui',
         (entity) => entity.ui,
         (entity, value) => entity.copyWith(ui: value),
@@ -961,12 +1061,25 @@ final class _BooleanCustomFieldConfigDescriptor
     return BooleanCustomFieldConfig.fromWire(raw, mode: mode);
   }
 
-  Field<BooleanCustomFieldConfig, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<BooleanCustomFieldConfig, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

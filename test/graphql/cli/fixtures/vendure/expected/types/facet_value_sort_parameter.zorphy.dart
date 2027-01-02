@@ -143,61 +143,73 @@ final class FacetValueSortParameter
     final Object? raw_code = rawMap['code'];
     SortOrder? _code;
     if (raw_code != null) {
-      _code = ZorphyPatchWire.enumByName<SortOrder>(
+      _code = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_code,
+        (v) => SortOrder.fromWire(v),
         codePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_createdAt = rawMap['createdAt'];
     SortOrder? _createdAt;
     if (raw_createdAt != null) {
-      _createdAt = ZorphyPatchWire.enumByName<SortOrder>(
+      _createdAt = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_createdAt,
+        (v) => SortOrder.fromWire(v),
         createdAtPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_facetId = rawMap['facetId'];
     SortOrder? _facetId;
     if (raw_facetId != null) {
-      _facetId = ZorphyPatchWire.enumByName<SortOrder>(
+      _facetId = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_facetId,
+        (v) => SortOrder.fromWire(v),
         facetIdPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_id = rawMap['id'];
     SortOrder? _id;
     if (raw_id != null) {
-      _id = ZorphyPatchWire.enumByName<SortOrder>(
+      _id = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_id,
+        (v) => SortOrder.fromWire(v),
         idPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_name = rawMap['name'];
     SortOrder? _name;
     if (raw_name != null) {
-      _name = ZorphyPatchWire.enumByName<SortOrder>(
+      _name = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_name,
+        (v) => SortOrder.fromWire(v),
         namePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_updatedAt = rawMap['updatedAt'];
     SortOrder? _updatedAt;
     if (raw_updatedAt != null) {
-      _updatedAt = ZorphyPatchWire.enumByName<SortOrder>(
+      _updatedAt = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_updatedAt,
+        (v) => SortOrder.fromWire(v),
         updatedAtPointer,
         violations,
+        mode: mode,
       );
     }
     if (violations.isNotEmpty) {
@@ -227,27 +239,27 @@ final class FacetValueSortParameter
     final map = <String, Object?>{};
     final _code = this.code;
     if (_code != null) {
-      map['code'] = _code.name;
+      map['code'] = _code.toWire();
     }
     final _createdAt = this.createdAt;
     if (_createdAt != null) {
-      map['createdAt'] = _createdAt.name;
+      map['createdAt'] = _createdAt.toWire();
     }
     final _facetId = this.facetId;
     if (_facetId != null) {
-      map['facetId'] = _facetId.name;
+      map['facetId'] = _facetId.toWire();
     }
     final _id = this.id;
     if (_id != null) {
-      map['id'] = _id.name;
+      map['id'] = _id.toWire();
     }
     final _name = this.name;
     if (_name != null) {
-      map['name'] = _name.name;
+      map['name'] = _name.toWire();
     }
     final _updatedAt = this.updatedAt;
     if (_updatedAt != null) {
-      map['updatedAt'] = _updatedAt.name;
+      map['updatedAt'] = _updatedAt.toWire();
     }
     return map;
   }
@@ -387,6 +399,19 @@ class FacetValueSortParameterMockData {
   }
 }
 
+class FacetValueSortParameterWireFixtures {
+  FacetValueSortParameterWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return FacetValueSortParameterMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -394,6 +419,42 @@ String _boundaryDescribe(Object? value) {
   final text = value.toString();
   final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
   return '${value.runtimeType} ("$clipped")';
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [FacetValueSortParameter] — one per writable field.
@@ -612,38 +673,90 @@ final class _FacetValueSortParameterDescriptor
     implements ZorphyValueDescriptor<FacetValueSortParameter> {
   const _FacetValueSortParameterDescriptor._();
 
+  static final List<ZorphyDescriptorField<FacetValueSortParameter, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<FacetValueSortParameter, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<FacetValueSortParameter, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<FacetValueSortParameter, Object?>(
+      'facetId',
+      (entity) => entity.facetId,
+      (entity, value) => entity.copyWith(facetId: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<FacetValueSortParameter, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<FacetValueSortParameter, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<FacetValueSortParameter, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as SortOrder?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    FacetValueSortParameter.codePointer,
+    FacetValueSortParameter.createdAtPointer,
+    FacetValueSortParameter.facetIdPointer,
+    FacetValueSortParameter.idPointer,
+    FacetValueSortParameter.namePointer,
+    FacetValueSortParameter.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    FacetValueSortParameter.codePointer,
+    FacetValueSortParameter.createdAtPointer,
+    FacetValueSortParameter.facetIdPointer,
+    FacetValueSortParameter.idPointer,
+    FacetValueSortParameter.namePointer,
+    FacetValueSortParameter.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'FacetValueSortParameter';
   }
 
-  List<Field<FacetValueSortParameter, Object?>> get fields {
+  List<ZorphyDescriptorField<FacetValueSortParameter, Object?>> get fields {
     return [
-      Field<FacetValueSortParameter, Object?>(
+      ZorphyDescriptorField<FacetValueSortParameter, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as SortOrder?),
       ),
-      Field<FacetValueSortParameter, Object?>(
+      ZorphyDescriptorField<FacetValueSortParameter, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as SortOrder?),
       ),
-      Field<FacetValueSortParameter, Object?>(
+      ZorphyDescriptorField<FacetValueSortParameter, Object?>(
         'facetId',
         (entity) => entity.facetId,
         (entity, value) => entity.copyWith(facetId: value as SortOrder?),
       ),
-      Field<FacetValueSortParameter, Object?>(
+      ZorphyDescriptorField<FacetValueSortParameter, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as SortOrder?),
       ),
-      Field<FacetValueSortParameter, Object?>(
+      ZorphyDescriptorField<FacetValueSortParameter, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as SortOrder?),
       ),
-      Field<FacetValueSortParameter, Object?>(
+      ZorphyDescriptorField<FacetValueSortParameter, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as SortOrder?),
@@ -662,12 +775,25 @@ final class _FacetValueSortParameterDescriptor
     return FacetValueSortParameter.fromWire(raw, mode: mode);
   }
 
-  Field<FacetValueSortParameter, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<FacetValueSortParameter, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<FacetValueSortParameter, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

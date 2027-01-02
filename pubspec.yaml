@@ -14,12 +14,12 @@ executables:
   zfa_codegen: zfa
 
 dependencies:
-  zorphy: ^3.11.9
+  zorphy: ^5.0.1
   # The kernel declares its own floor (`zuraffa_core` depends on
-  # `zorphy_annotation: ^3.3.1`), and an annotation floor below the kernel's
+  # `zorphy_annotation: ^5.0.1`), and an annotation floor below the kernel's
   # own was the bug the dev.13 CHANGELOG names for *emitted* pubspecs — so this
   # package declares the generator's own line, which is at or above it.
-  zorphy_annotation: ^3.11.9
+  zorphy_annotation: ^5.0.1
   # Layer 2 input contract (arrrrny/zuraffa#2259). The kernel is published on
   # the hosted `8.0.0-dev.N` line (arrrrny/zuraffa#2257), so the hosted
   # constraint is the source — a git source cannot be published to pub.dev.
@@ -44,18 +44,9 @@ dependencies:
   # (zuraffa_core#558, PR #559) that the generated xray seed seam
   # (`zfaXraySeedStoreJson`) calls to seed by type name without collapsing the
   # concrete mapper to the base type (arrrrny/zuraffa_codegen#1867) — the
-  # emitter cannot emit that call against a kernel without it. This is the
-  # zuraffa_core pairing: zuraffa_codegen 8.0.0-dev.76 builds against
-  # ^8.0.0-dev.75 — the 3.x-compatible kernel re-exporting `Field` that the
-  # ambiguous-Field fix (#2654, PR 2659) pairs with — because zuraffa_core
-  # 8.0.0-dev.76 is the first release on the zorphy 5.x line, which cannot
-  # resolve alongside this package's enforced zorphy 3.11.9 emitter line (ratcheted per #2719; see
-  # the zorphy gate and AGENTS.md). .76 is also excluded by the lock: facade
-  # dev.76 is unpublished (#2659) and the zuraffa/zuraffa_graphql facades
-  # stay pinned at dev.72 (zorphy 3); the floor tracks the .75 kernel lock,
-  # not the facade hold. Documented hold, not drift: see
-  # test/release/dependency_boundary_test.dart.
-  zuraffa_core: ^8.0.0-dev.75
+  # emitter cannot emit that call against a kernel without it. Tracks
+  # zuraffa_core 8.0.0-dev.80 (zorphy 5.0.1, #2682/#2696).
+  zuraffa_core: ^8.0.0-dev.80
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
@@ -91,30 +82,35 @@ dependencies:
   args: ^2.7.0
   cli_completion: ^0.7.0
 
+dependency_overrides:
+  # Temporary zorphy-5 shim while dev-time fixture `zuraffa` sits at ^8.0.0-dev.72.
+  # REMOVAL TRIGGER: delete once Stage 3 publishes zuraffa 8.0.0-dev.80.
+  zorphy_annotation: ^5.0.1
+
 dev_dependencies:
   # The standardized CI engine + reusable-dart workflow (issue #1859):
-  # `zuraffa_ci ^1.5.9` is the one published implementation of the local
+  # `zuraffa_ci ^1.5.16` is the one published implementation of the local
   # (`zci`) + hosted (`reusable-dart.yml`) CI contract. Declared so
   # `dart run zuraffa_ci:zci` resolves from this package config (the
   # reusable workflow's contract) and the version is pinned here, never a
   # sibling `path:` override. Hosted on pub.dev — a git source cannot be
   # published.
-  zuraffa_ci: ^1.5.15
+  zuraffa_ci: ^1.5.16
   # The shared merge gate: `scripts/mutation_gate.sh` is an adapter over it, so
   # zorphy, zuraffa_core and zuraffa_codegen run one model, one engine and one
   # generated-output policy instead of three forks.
-  zuraffa_mutation_gate: ^0.20.4
+  zuraffa_mutation_gate: ^0.20.7
   lints: ^6.1.0
   # The compiles-clean gates (AGENTS.md rule 4) analyze emitted output against
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
   # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
   # line). Hosted, because a git source cannot be published.
-  # zuraffa .72 is published, so the facade hold is dropped and the facade
-  # line matches the kernel's .72 line (no entry in `_heldFacadeVersions`).
+  # Held temporarily at .72 until Stage 3 publishes zuraffa 8.0.0-dev.80
+  # (recorded in `_heldFacadeVersions` in test/release/facade_lock_line_test.dart).
   zuraffa: ^8.0.0-dev.72
   # The GraphQL runtime the generated operations/datasources target, resolved
   # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`.
-  zuraffa_graphql: ^8.0.0-dev.72
+  zuraffa_graphql: ^8.0.0-dev.76
   test: ^1.32.0
   build_runner: ^2.16.1
   build_test: ^3.0.0

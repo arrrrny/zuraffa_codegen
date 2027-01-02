@@ -675,8 +675,11 @@ final class PaymentMethodQuotePatch implements ZorphyPatch<PaymentMethodQuote> {
   }
 
   static ZorphyBoundaryResult<PaymentMethodQuotePatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1150,6 +1153,65 @@ final class _PaymentMethodQuoteDescriptor
         ZorphySingleKeyDigestible<PaymentMethodQuote> {
   const _PaymentMethodQuoteDescriptor._();
 
+  static final List<ZorphyDescriptorField<PaymentMethodQuote, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<PaymentMethodQuote, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<PaymentMethodQuote, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<PaymentMethodQuote, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<PaymentMethodQuote, Object?>(
+      'eligibilityMessage',
+      (entity) => entity.eligibilityMessage,
+      (entity, value) => entity.copyWith(eligibilityMessage: value as String?),
+    )),
+    (ZorphyDescriptorField<PaymentMethodQuote, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<PaymentMethodQuote, Object?>(
+      'isEligible',
+      (entity) => entity.isEligible,
+      (entity, value) => entity.copyWith(isEligible: value as bool),
+    )),
+    (ZorphyDescriptorField<PaymentMethodQuote, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    PaymentMethodQuote.codePointer,
+    PaymentMethodQuote.customFieldsPointer,
+    PaymentMethodQuote.descriptionPointer,
+    PaymentMethodQuote.eligibilityMessagePointer,
+    PaymentMethodQuote.idPointer,
+    PaymentMethodQuote.isEligiblePointer,
+    PaymentMethodQuote.namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    PaymentMethodQuote.codePointer,
+    PaymentMethodQuote.customFieldsPointer,
+    PaymentMethodQuote.descriptionPointer,
+    PaymentMethodQuote.eligibilityMessagePointer,
+    PaymentMethodQuote.idPointer,
+    PaymentMethodQuote.isEligiblePointer,
+    PaymentMethodQuote.namePointer,
+  ];
+
   String get typeName {
     return 'PaymentMethodQuote';
   }
@@ -1163,9 +1225,10 @@ final class _PaymentMethodQuoteDescriptor
     return null;
   }
 
-  List<Field<PaymentMethodQuote, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<PaymentMethodQuote, Object?>>
+  get principalKeyFields {
     return [
-      Field<PaymentMethodQuote, Object?>(
+      ZorphyDescriptorField<PaymentMethodQuote, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1173,7 +1236,7 @@ final class _PaymentMethodQuoteDescriptor
     ];
   }
 
-  Field<PaymentMethodQuote, Object?> get principalKeyField {
+  ZorphyDescriptorField<PaymentMethodQuote, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1237,40 +1300,40 @@ final class _PaymentMethodQuoteDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<PaymentMethodQuote, Object?>> get fields {
+  List<ZorphyDescriptorField<PaymentMethodQuote, Object?>> get fields {
     return [
-      Field<PaymentMethodQuote, Object?>(
+      ZorphyDescriptorField<PaymentMethodQuote, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<PaymentMethodQuote, Object?>(
+      ZorphyDescriptorField<PaymentMethodQuote, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<PaymentMethodQuote, Object?>(
+      ZorphyDescriptorField<PaymentMethodQuote, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<PaymentMethodQuote, Object?>(
+      ZorphyDescriptorField<PaymentMethodQuote, Object?>(
         'eligibilityMessage',
         (entity) => entity.eligibilityMessage,
         (entity, value) =>
             entity.copyWith(eligibilityMessage: value as String?),
       ),
-      Field<PaymentMethodQuote, Object?>(
+      ZorphyDescriptorField<PaymentMethodQuote, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<PaymentMethodQuote, Object?>(
+      ZorphyDescriptorField<PaymentMethodQuote, Object?>(
         'isEligible',
         (entity) => entity.isEligible,
         (entity, value) => entity.copyWith(isEligible: value as bool),
       ),
-      Field<PaymentMethodQuote, Object?>(
+      ZorphyDescriptorField<PaymentMethodQuote, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
@@ -1335,23 +1398,17 @@ final class _PaymentMethodQuoteDescriptor
     return entity.id;
   }
 
-  Field<PaymentMethodQuote, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<PaymentMethodQuote, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<PaymentMethodQuote> a,
     ZorphyPatch<PaymentMethodQuote> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<PaymentMethodQuote> composePatches(
@@ -1359,5 +1416,22 @@ final class _PaymentMethodQuoteDescriptor
     ZorphyPatch<PaymentMethodQuote> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<PaymentMethodQuote, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

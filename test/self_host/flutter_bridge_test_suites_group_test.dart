@@ -41,6 +41,23 @@ void main() {
         reason: 'bootstrap dispose missing',
       );
     });
+
+    test(
+      'avoids FakeAsync dart:io deadlocks in lifecycle test (zuraffa#2761)',
+      () {
+        final generated = emit('ZfaAppLifecycleBridge');
+        expect(generated, contains('createTempSync'));
+        expect(generated, contains('deleteSync'));
+        expect(
+          generated,
+          contains('tester.runAsync(() => bootstrap.dispose())'),
+        );
+        expect(
+          generated,
+          isNot(contains('addTearDown(() => bootstrap.dispose())')),
+        );
+      },
+    );
   });
 
   group('bridge test-suite group emitter', () {

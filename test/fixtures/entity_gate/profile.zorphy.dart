@@ -252,7 +252,12 @@ final class ProfilePatch implements ZorphyPatch<Profile> {
     return ProfilePatch(profileId: patch_profileId);
   }
 
-  static ZorphyBoundaryResult<ProfilePatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<ProfilePatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -409,6 +414,21 @@ final class _ProfileDescriptor
         ZorphySingleKeyDigestible<Profile> {
   const _ProfileDescriptor._();
 
+  static final List<ZorphyDescriptorField<Profile, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Profile, Object?>(
+      'profileId',
+      (entity) => entity.profileId,
+      (entity, value) => entity.copyWith(profileId: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [Profile.profileIdPointer];
+
+  static final List<String> _descriptorWirePointers = [
+    Profile.profileIdPointer,
+  ];
+
   String get typeName {
     return 'Profile';
   }
@@ -422,9 +442,9 @@ final class _ProfileDescriptor
     return migrateProfile;
   }
 
-  List<Field<Profile, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Profile, Object?>> get principalKeyFields {
     return [
-      Field<Profile, Object?>(
+      ZorphyDescriptorField<Profile, Object?>(
         'profileId',
         (entity) => entity.profileId,
         (entity, value) => entity.copyWith(profileId: value as String),
@@ -432,7 +452,7 @@ final class _ProfileDescriptor
     ];
   }
 
-  Field<Profile, Object?> get principalKeyField {
+  ZorphyDescriptorField<Profile, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -496,9 +516,9 @@ final class _ProfileDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Profile, Object?>> get fields {
+  List<ZorphyDescriptorField<Profile, Object?>> get fields {
     return [
-      Field<Profile, Object?>(
+      ZorphyDescriptorField<Profile, Object?>(
         'profileId',
         (entity) => entity.profileId,
         (entity, value) => entity.copyWith(profileId: value as String),
@@ -557,20 +577,12 @@ final class _ProfileDescriptor
     return entity.profileId;
   }
 
-  Field<Profile, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Profile, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<Profile> a, ZorphyPatch<Profile> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Profile> composePatches(
@@ -578,5 +590,23 @@ final class _ProfileDescriptor
     ZorphyPatch<Profile> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Profile, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

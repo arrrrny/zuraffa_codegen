@@ -154,11 +154,13 @@ final class Adjustment implements ZorphyValueBase, ZorphyBoundedWireEncodable {
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AdjustmentType? _type = ZorphyPatchWire.enumByName<AdjustmentType>(
+    final AdjustmentType? _type = _boundaryEnumFromWire<AdjustmentType>(
       AdjustmentType.values,
       raw_type,
+      (v) => AdjustmentType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     if (violations.isNotEmpty) {
       return BoundaryErr<Adjustment>(
@@ -191,7 +193,7 @@ final class Adjustment implements ZorphyValueBase, ZorphyBoundedWireEncodable {
       map['data'] = _data;
     }
     map['description'] = this.description;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     return map;
   }
 
@@ -304,6 +306,27 @@ class AdjustmentMockData {
   }
 }
 
+class AdjustmentWireFixtures {
+  AdjustmentWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AdjustmentMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('adjustmentSource'));
+    maps.add(Map<String, Object?>.of(base)..['adjustmentSource'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('amount'));
+    maps.add(Map<String, Object?>.of(base)..['amount'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -346,6 +369,42 @@ double? _boundaryDouble(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [Adjustment] — one per writable field.
@@ -507,33 +566,78 @@ abstract final class AdjustmentFields {
 final class _AdjustmentDescriptor implements ZorphyValueDescriptor<Adjustment> {
   const _AdjustmentDescriptor._();
 
+  static final List<ZorphyDescriptorField<Adjustment, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Adjustment, Object?>(
+      'adjustmentSource',
+      (entity) => entity.adjustmentSource,
+      (entity, value) => entity.copyWith(adjustmentSource: value as String),
+    )),
+    (ZorphyDescriptorField<Adjustment, Object?>(
+      'amount',
+      (entity) => entity.amount,
+      (entity, value) => entity.copyWith(amount: value as double),
+    )),
+    (ZorphyDescriptorField<Adjustment, Object?>(
+      'data',
+      (entity) => entity.data,
+      (entity, value) => entity.copyWith(data: value),
+    )),
+    (ZorphyDescriptorField<Adjustment, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<Adjustment, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AdjustmentType),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Adjustment.adjustmentSourcePointer,
+    Adjustment.amountPointer,
+    Adjustment.dataPointer,
+    Adjustment.descriptionPointer,
+    Adjustment.typePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Adjustment.adjustmentSourcePointer,
+    Adjustment.amountPointer,
+    Adjustment.dataPointer,
+    Adjustment.descriptionPointer,
+    Adjustment.typePointer,
+  ];
+
   String get typeName {
     return 'Adjustment';
   }
 
-  List<Field<Adjustment, Object?>> get fields {
+  List<ZorphyDescriptorField<Adjustment, Object?>> get fields {
     return [
-      Field<Adjustment, Object?>(
+      ZorphyDescriptorField<Adjustment, Object?>(
         'adjustmentSource',
         (entity) => entity.adjustmentSource,
         (entity, value) => entity.copyWith(adjustmentSource: value as String),
       ),
-      Field<Adjustment, Object?>(
+      ZorphyDescriptorField<Adjustment, Object?>(
         'amount',
         (entity) => entity.amount,
         (entity, value) => entity.copyWith(amount: value as double),
       ),
-      Field<Adjustment, Object?>(
+      ZorphyDescriptorField<Adjustment, Object?>(
         'data',
         (entity) => entity.data,
         (entity, value) => entity.copyWith(data: value),
       ),
-      Field<Adjustment, Object?>(
+      ZorphyDescriptorField<Adjustment, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<Adjustment, Object?>(
+      ZorphyDescriptorField<Adjustment, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AdjustmentType),
@@ -552,12 +656,24 @@ final class _AdjustmentDescriptor implements ZorphyValueDescriptor<Adjustment> {
     return Adjustment.fromWire(raw, mode: mode);
   }
 
-  Field<Adjustment, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<Adjustment, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<Adjustment, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

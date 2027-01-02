@@ -241,6 +241,24 @@ class GetCountriesDataMockData {
   }
 }
 
+class GetCountriesDataWireFixtures {
+  GetCountriesDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetCountriesDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('availableCountries'));
+    maps.add(
+      Map<String, Object?>.of(base)..['availableCountries'] = 'not-a-list',
+    );
+    return maps;
+  }
+}
+
 final class GetCountriesDataAvailableCountries
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetCountriesDataAvailableCountries.fromTrusted({
@@ -485,6 +503,27 @@ class GetCountriesDataAvailableCountriesMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetCountriesDataAvailableCountriesWireFixtures {
+  GetCountriesDataAvailableCountriesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetCountriesDataAvailableCountriesMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    return maps;
   }
 }
 
@@ -743,13 +782,32 @@ final class _GetCountriesDataDescriptor
     implements ZorphyValueDescriptor<GetCountriesData> {
   const _GetCountriesDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetCountriesData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetCountriesData, Object?>(
+      'availableCountries',
+      (entity) => entity.availableCountries,
+      (entity, value) => entity.copyWith(
+        availableCountries: value as List<GetCountriesDataAvailableCountries>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetCountriesData.availableCountriesPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetCountriesData.availableCountriesPointer,
+  ];
+
   String get typeName {
     return 'GetCountriesData';
   }
 
-  List<Field<GetCountriesData, Object?>> get fields {
+  List<ZorphyDescriptorField<GetCountriesData, Object?>> get fields {
     return [
-      Field<GetCountriesData, Object?>(
+      ZorphyDescriptorField<GetCountriesData, Object?>(
         'availableCountries',
         (entity) => entity.availableCountries,
         (entity, value) => entity.copyWith(
@@ -770,12 +828,26 @@ final class _GetCountriesDataDescriptor
     return GetCountriesData.fromWire(raw, mode: mode);
   }
 
-  Field<GetCountriesData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetCountriesData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetCountriesData, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -786,23 +858,57 @@ final class _GetCountriesDataAvailableCountriesDescriptor
     implements ZorphyValueDescriptor<GetCountriesDataAvailableCountries> {
   const _GetCountriesDataAvailableCountriesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetCountriesDataAvailableCountries, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetCountriesDataAvailableCountries, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetCountriesDataAvailableCountries, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<GetCountriesDataAvailableCountries, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetCountriesDataAvailableCountries.idPointer,
+    GetCountriesDataAvailableCountries.codePointer,
+    GetCountriesDataAvailableCountries.namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetCountriesDataAvailableCountries.idPointer,
+    GetCountriesDataAvailableCountries.codePointer,
+    GetCountriesDataAvailableCountries.namePointer,
+  ];
+
   String get typeName {
     return 'GetCountriesDataAvailableCountries';
   }
 
-  List<Field<GetCountriesDataAvailableCountries, Object?>> get fields {
+  List<ZorphyDescriptorField<GetCountriesDataAvailableCountries, Object?>>
+  get fields {
     return [
-      Field<GetCountriesDataAvailableCountries, Object?>(
+      ZorphyDescriptorField<GetCountriesDataAvailableCountries, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetCountriesDataAvailableCountries, Object?>(
+      ZorphyDescriptorField<GetCountriesDataAvailableCountries, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetCountriesDataAvailableCountries, Object?>(
+      ZorphyDescriptorField<GetCountriesDataAvailableCountries, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
@@ -821,14 +927,24 @@ final class _GetCountriesDataAvailableCountriesDescriptor
     return GetCountriesDataAvailableCountries.fromWire(raw, mode: mode);
   }
 
-  Field<GetCountriesDataAvailableCountries, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetCountriesDataAvailableCountries, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetCountriesDataAvailableCountries, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

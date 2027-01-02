@@ -9,6 +9,9 @@ sealed class SearchResultPrice
         SearchResultPriceGraphqlWire {
   const SearchResultPrice();
 
+  static const ZorphyValueDescriptor<SearchResultPrice> descriptor =
+      _SearchResultPriceDescriptor._();
+
   static const String priceRangePointer = '/priceRange';
 
   static const String singlePricePointer = '/singlePrice';
@@ -266,19 +269,6 @@ final class SearchResultPricePriceRange extends SearchResultPrice
   static ZorphyLens<SearchResultPricePriceRange, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/priceRange/')) {
-        final nested = PriceRange.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<SearchResultPricePriceRange, PriceRange>(
-          path: priceRangePointer,
-          get: (root) => root.priceRange,
-          set: (root, value) => root.copyWith(priceRange: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       priceRangePointer => ZorphyLens<SearchResultPricePriceRange, Object?>(
         path: priceRangePointer,
@@ -466,19 +456,6 @@ final class SearchResultPriceSinglePrice extends SearchResultPrice
   static ZorphyLens<SearchResultPriceSinglePrice, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/singlePrice/')) {
-        final nested = SinglePrice.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<SearchResultPriceSinglePrice, SinglePrice>(
-          path: singlePricePointer,
-          get: (root) => root.singlePrice,
-          set: (root, value) => root.copyWith(singlePrice: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       singlePricePointer => ZorphyLens<SearchResultPriceSinglePrice, Object?>(
         path: singlePricePointer,
@@ -541,6 +518,29 @@ class SearchResultPriceMockData {
   }
 }
 
+class SearchResultPriceWireFixtures {
+  SearchResultPriceWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SearchResultPriceMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(Map<String, Object?>.of(base)..remove('priceRange'));
+    final base1 = validMap(seed: 1);
+    maps.add(Map<String, Object?>.of(base1)..remove('singlePrice'));
+    return maps;
+  }
+}
+
 class SearchResultPricePriceRangeMockData {
   SearchResultPricePriceRangeMockData._();
 
@@ -574,6 +574,21 @@ class SearchResultPricePriceRangeMockData {
   }
 }
 
+class SearchResultPricePriceRangeWireFixtures {
+  SearchResultPricePriceRangeWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SearchResultPricePriceRangeMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('priceRange'));
+    return maps;
+  }
+}
+
 class SearchResultPriceSinglePriceMockData {
   SearchResultPriceSinglePriceMockData._();
 
@@ -604,6 +619,21 @@ class SearchResultPriceSinglePriceMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class SearchResultPriceSinglePriceWireFixtures {
+  SearchResultPriceSinglePriceWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SearchResultPriceSinglePriceMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('singlePrice'));
+    return maps;
   }
 }
 
@@ -759,13 +789,30 @@ final class _SearchResultPricePriceRangeDescriptor
     implements ZorphyValueDescriptor<SearchResultPricePriceRange> {
   const _SearchResultPricePriceRangeDescriptor._();
 
+  static final List<ZorphyDescriptorField<SearchResultPricePriceRange, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SearchResultPricePriceRange, Object?>(
+      'priceRange',
+      (entity) => entity.priceRange,
+      (entity, value) => entity.copyWith(priceRange: value as PriceRange),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SearchResultPricePriceRange.priceRangePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SearchResultPricePriceRange.priceRangePointer,
+  ];
+
   String get typeName {
     return 'SearchResultPricePriceRange';
   }
 
-  List<Field<SearchResultPricePriceRange, Object?>> get fields {
+  List<ZorphyDescriptorField<SearchResultPricePriceRange, Object?>> get fields {
     return [
-      Field<SearchResultPricePriceRange, Object?>(
+      ZorphyDescriptorField<SearchResultPricePriceRange, Object?>(
         'priceRange',
         (entity) => entity.priceRange,
         (entity, value) => entity.copyWith(priceRange: value as PriceRange),
@@ -784,12 +831,25 @@ final class _SearchResultPricePriceRangeDescriptor
     return SearchResultPricePriceRange.fromWire(raw, mode: mode);
   }
 
-  Field<SearchResultPricePriceRange, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SearchResultPricePriceRange, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SearchResultPricePriceRange, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -800,13 +860,33 @@ final class _SearchResultPriceSinglePriceDescriptor
     implements ZorphyValueDescriptor<SearchResultPriceSinglePrice> {
   const _SearchResultPriceSinglePriceDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<SearchResultPriceSinglePrice, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SearchResultPriceSinglePrice, Object?>(
+      'singlePrice',
+      (entity) => entity.singlePrice,
+      (entity, value) => entity.copyWith(singlePrice: value as SinglePrice),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SearchResultPriceSinglePrice.singlePricePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SearchResultPriceSinglePrice.singlePricePointer,
+  ];
+
   String get typeName {
     return 'SearchResultPriceSinglePrice';
   }
 
-  List<Field<SearchResultPriceSinglePrice, Object?>> get fields {
+  List<ZorphyDescriptorField<SearchResultPriceSinglePrice, Object?>>
+  get fields {
     return [
-      Field<SearchResultPriceSinglePrice, Object?>(
+      ZorphyDescriptorField<SearchResultPriceSinglePrice, Object?>(
         'singlePrice',
         (entity) => entity.singlePrice,
         (entity, value) => entity.copyWith(singlePrice: value as SinglePrice),
@@ -825,14 +905,80 @@ final class _SearchResultPriceSinglePriceDescriptor
     return SearchResultPriceSinglePrice.fromWire(raw, mode: mode);
   }
 
-  Field<SearchResultPriceSinglePrice, Object?>? fieldByPath(
+  ZorphyDescriptorField<SearchResultPriceSinglePrice, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SearchResultPriceSinglePrice, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [SearchResultPrice] (arrrrny/zorphy#1167).
+final class _SearchResultPriceDescriptor
+    implements ZorphyValueDescriptor<SearchResultPrice> {
+  const _SearchResultPriceDescriptor._();
+
+  static final List<ZorphyDescriptorField<SearchResultPrice, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'SearchResultPrice';
+  }
+
+  List<ZorphyDescriptorField<SearchResultPrice, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(SearchResultPrice entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<SearchResultPrice> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return SearchResultPrice.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<SearchResultPrice, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SearchResultPrice, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -897,6 +1043,16 @@ final class SearchResultPriceWireCodecs {
             encode: (SearchResultPrice value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 SearchResultPricePriceRange.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => SearchResultPricePriceRange.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
           ZorphyWireCodecEntry<SearchResultPrice>(
             typeName: 'search_result_price_single_price',
@@ -904,6 +1060,16 @@ final class SearchResultPriceWireCodecs {
             encode: (SearchResultPrice value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 SearchResultPriceSinglePrice.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => SearchResultPriceSinglePrice.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
         ],
       );

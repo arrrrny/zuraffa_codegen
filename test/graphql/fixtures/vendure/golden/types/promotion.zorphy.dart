@@ -1110,8 +1110,6 @@ final class PromotionPatch implements ZorphyPatch<Promotion> {
           : this.startsAt.valueOrNull,
       translations: this.translations.isUnchanged
           ? target.translations
-          : this.translations.isDelta
-          ? this.translations.deltaOrNull!.apply(target.translations)
           : this.translations.valueOrNull,
       updatedAt: this.updatedAt.isUnchanged
           ? target.updatedAt
@@ -1155,21 +1153,7 @@ final class PromotionPatch implements ZorphyPatch<Promotion> {
       startsAt: next.startsAt.isUnchanged ? this.startsAt : next.startsAt,
       translations: next.translations.isUnchanged
           ? this.translations
-          : next.translations.isSet
-          ? next.translations
-          : this.translations.isUnchanged
-          ? next.translations
-          : this.translations.isDelta
-          ? PatchValue.delta(
-              this.translations.deltaOrNull!.compose(
-                next.translations.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.translations.deltaOrNull!.apply(
-                this.translations.valueOrNull!,
-              ),
-            ),
+          : next.translations,
       updatedAt: next.updatedAt.isUnchanged ? this.updatedAt : next.updatedAt,
     );
   }
@@ -1215,10 +1199,6 @@ final class PromotionPatch implements ZorphyPatch<Promotion> {
           : PatchValue.set(before.startsAt),
       translations: this.translations.isUnchanged
           ? const PatchValue.unchanged()
-          : this.translations.isDelta
-          ? PatchValue.delta(
-              this.translations.deltaOrNull!.invert(before.translations),
-            )
           : PatchValue.set(before.translations),
       updatedAt: this.updatedAt.isUnchanged
           ? const PatchValue.unchanged()
@@ -1257,12 +1237,6 @@ final class PromotionPatch implements ZorphyPatch<Promotion> {
       wire['translations'] = this.translations.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.translations.isDelta)
-      wire['translations'] =
-          (this.translations.deltaOrNull!
-                  as ListPatchDelta<PromotionTranslation>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.updatedAt.isSet)
       wire['updatedAt'] = this.updatedAt.valueOrNull?.toIso8601String();
     return wire;
@@ -1320,13 +1294,7 @@ final class PromotionPatch implements ZorphyPatch<Promotion> {
         : const PatchValue<DateTime?>.unchanged();
     final patch_translations =
         !zorphyCollectionEquals(previous.translations, next.translations)
-        ? PatchValue<List<PromotionTranslation>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.translations,
-              next.translations,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<PromotionTranslation>>.set(next.translations)
         : const PatchValue<List<PromotionTranslation>>.unchanged();
     final patch_updatedAt = previous.updatedAt != next.updatedAt
         ? PatchValue<DateTime>.set(next.updatedAt)
@@ -1350,8 +1318,11 @@ final class PromotionPatch implements ZorphyPatch<Promotion> {
   }
 
   static ZorphyBoundaryResult<PromotionPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1377,6 +1348,9 @@ final class PromotionPatch implements ZorphyPatch<Promotion> {
                 ? null
                 : ConfigurableOperation.fromWire(
                     map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
                   ).fold<ConfigurableOperation?>((decoded) => decoded, (error) {
                     violations.addAll(
                       ZorphyPatchWire.prefix(error.violations, elementPath),
@@ -1413,6 +1387,9 @@ final class PromotionPatch implements ZorphyPatch<Promotion> {
                     ? null
                     : ConfigurableOperation.fromWire(
                         map,
+                        mode: mode,
+                        maxDepth: maxDepth,
+                        depth: (depth) + 1,
                       ).fold<ConfigurableOperation?>((decoded) => decoded, (
                         error,
                       ) {
@@ -1617,72 +1594,37 @@ final class PromotionPatch implements ZorphyPatch<Promotion> {
         violations,
       );
       translationsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<PromotionTranslation>(
-            rawValue,
-            '$prefix/translations',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : PromotionTranslation.fromWire(
-                      map,
-                    ).fold<PromotionTranslation?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<PromotionTranslation>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<PromotionTranslation>(
-            rawValue,
-            '$prefix/translations',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : PromotionTranslation.fromWire(
-                      map,
-                    ).fold<PromotionTranslation?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<PromotionTranslation>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/translations',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
-        );
-        return null;
+        final translationsDecoded =
+            ZorphyPatchWire.listValue<PromotionTranslation>(
+              rawValue,
+              '$prefix/translations',
+              violations,
+              (element, elementPath, violations) => (() {
+                final map = ZorphyPatchWire.asObject(
+                  element,
+                  elementPath,
+                  violations,
+                );
+                return map == null
+                    ? null
+                    : PromotionTranslation.fromWire(
+                        map,
+                        mode: mode,
+                        maxDepth: maxDepth,
+                        depth: (depth) + 1,
+                      ).fold<PromotionTranslation?>((decoded) => decoded, (
+                        error,
+                      ) {
+                        violations.addAll(
+                          ZorphyPatchWire.prefix(error.violations, elementPath),
+                        );
+                        return null;
+                      });
+              })(),
+            );
+        return translationsDecoded == null
+            ? null
+            : PatchValue<List<PromotionTranslation>>.set(translationsDecoded);
       })();
     }
     PatchValue<DateTime>? updatedAtValue;
@@ -2376,6 +2318,117 @@ final class _PromotionDescriptor
         ZorphySingleKeyDigestible<Promotion> {
   const _PromotionDescriptor._();
 
+  static final List<ZorphyDescriptorField<Promotion, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'actions',
+      (entity) => entity.actions,
+      (entity, value) =>
+          entity.copyWith(actions: value as List<ConfigurableOperation>),
+    )),
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'conditions',
+      (entity) => entity.conditions,
+      (entity, value) =>
+          entity.copyWith(conditions: value as List<ConfigurableOperation>),
+    )),
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'couponCode',
+      (entity) => entity.couponCode,
+      (entity, value) => entity.copyWith(couponCode: value as String?),
+    )),
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'enabled',
+      (entity) => entity.enabled,
+      (entity, value) => entity.copyWith(enabled: value as bool),
+    )),
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'endsAt',
+      (entity) => entity.endsAt,
+      (entity, value) => entity.copyWith(endsAt: value as DateTime?),
+    )),
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'perCustomerUsageLimit',
+      (entity) => entity.perCustomerUsageLimit,
+      (entity, value) => entity.copyWith(perCustomerUsageLimit: value as int?),
+    )),
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'startsAt',
+      (entity) => entity.startsAt,
+      (entity, value) => entity.copyWith(startsAt: value as DateTime?),
+    )),
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) =>
+          entity.copyWith(translations: value as List<PromotionTranslation>),
+    )),
+    (ZorphyDescriptorField<Promotion, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Promotion.actionsPointer,
+    Promotion.conditionsPointer,
+    Promotion.couponCodePointer,
+    Promotion.createdAtPointer,
+    Promotion.customFieldsPointer,
+    Promotion.descriptionPointer,
+    Promotion.enabledPointer,
+    Promotion.endsAtPointer,
+    Promotion.idPointer,
+    Promotion.namePointer,
+    Promotion.perCustomerUsageLimitPointer,
+    Promotion.startsAtPointer,
+    Promotion.translationsPointer,
+    Promotion.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Promotion.actionsPointer,
+    Promotion.conditionsPointer,
+    Promotion.couponCodePointer,
+    Promotion.createdAtPointer,
+    Promotion.customFieldsPointer,
+    Promotion.descriptionPointer,
+    Promotion.enabledPointer,
+    Promotion.endsAtPointer,
+    Promotion.idPointer,
+    Promotion.namePointer,
+    Promotion.perCustomerUsageLimitPointer,
+    Promotion.startsAtPointer,
+    Promotion.translationsPointer,
+    Promotion.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'Promotion';
   }
@@ -2389,9 +2442,9 @@ final class _PromotionDescriptor
     return null;
   }
 
-  List<Field<Promotion, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Promotion, Object?>> get principalKeyFields {
     return [
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -2399,7 +2452,7 @@ final class _PromotionDescriptor
     ];
   }
 
-  Field<Promotion, Object?> get principalKeyField {
+  ZorphyDescriptorField<Promotion, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -2463,78 +2516,78 @@ final class _PromotionDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Promotion, Object?>> get fields {
+  List<ZorphyDescriptorField<Promotion, Object?>> get fields {
     return [
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'actions',
         (entity) => entity.actions,
         (entity, value) =>
             entity.copyWith(actions: value as List<ConfigurableOperation>),
       ),
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'conditions',
         (entity) => entity.conditions,
         (entity, value) =>
             entity.copyWith(conditions: value as List<ConfigurableOperation>),
       ),
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'couponCode',
         (entity) => entity.couponCode,
         (entity, value) => entity.copyWith(couponCode: value as String?),
       ),
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'enabled',
         (entity) => entity.enabled,
         (entity, value) => entity.copyWith(enabled: value as bool),
       ),
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'endsAt',
         (entity) => entity.endsAt,
         (entity, value) => entity.copyWith(endsAt: value as DateTime?),
       ),
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'perCustomerUsageLimit',
         (entity) => entity.perCustomerUsageLimit,
         (entity, value) =>
             entity.copyWith(perCustomerUsageLimit: value as int?),
       ),
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'startsAt',
         (entity) => entity.startsAt,
         (entity, value) => entity.copyWith(startsAt: value as DateTime?),
       ),
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'translations',
         (entity) => entity.translations,
         (entity, value) =>
             entity.copyWith(translations: value as List<PromotionTranslation>),
       ),
-      Field<Promotion, Object?>(
+      ZorphyDescriptorField<Promotion, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -2593,23 +2646,15 @@ final class _PromotionDescriptor
     return entity.id;
   }
 
-  Field<Promotion, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Promotion, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<Promotion> a,
     ZorphyPatch<Promotion> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Promotion> composePatches(
@@ -2617,5 +2662,23 @@ final class _PromotionDescriptor
     ZorphyPatch<Promotion> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Promotion, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

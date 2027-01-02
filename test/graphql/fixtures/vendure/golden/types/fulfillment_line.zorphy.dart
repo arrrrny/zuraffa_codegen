@@ -244,28 +244,6 @@ final class FulfillmentLine
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<FulfillmentLine, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/fulfillment/')) {
-        final nested = Fulfillment.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<FulfillmentLine, Fulfillment>(
-          path: fulfillmentPointer,
-          get: (root) => root.fulfillment,
-          set: (root, value) => root.copyWith(fulfillment: value),
-        ).then(nested);
-      }
-      if (pointer.startsWith('/orderLine/')) {
-        final nested = OrderLine.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<FulfillmentLine, OrderLine>(
-          path: orderLinePointer,
-          get: (root) => root.orderLine,
-          set: (root, value) => root.copyWith(orderLine: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       fulfillmentPointer => ZorphyLens<FulfillmentLine, Object?>(
         path: fulfillmentPointer,
@@ -368,6 +346,28 @@ class FulfillmentLineMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class FulfillmentLineWireFixtures {
+  FulfillmentLineWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return FulfillmentLineMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('fulfillment'));
+    maps.add(Map<String, Object?>.of(base)..remove('fulfillmentId'));
+    maps.add(Map<String, Object?>.of(base)..['fulfillmentId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('orderLine'));
+    maps.add(Map<String, Object?>.of(base)..remove('orderLineId'));
+    maps.add(Map<String, Object?>.of(base)..['orderLineId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('quantity'));
+    maps.add(Map<String, Object?>.of(base)..['quantity'] = 'not-an-int');
+    return maps;
   }
 }
 
@@ -597,33 +597,78 @@ final class _FulfillmentLineDescriptor
     implements ZorphyValueDescriptor<FulfillmentLine> {
   const _FulfillmentLineDescriptor._();
 
+  static final List<ZorphyDescriptorField<FulfillmentLine, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<FulfillmentLine, Object?>(
+      'fulfillment',
+      (entity) => entity.fulfillment,
+      (entity, value) => entity.copyWith(fulfillment: value as Fulfillment),
+    )),
+    (ZorphyDescriptorField<FulfillmentLine, Object?>(
+      'fulfillmentId',
+      (entity) => entity.fulfillmentId,
+      (entity, value) => entity.copyWith(fulfillmentId: value as String),
+    )),
+    (ZorphyDescriptorField<FulfillmentLine, Object?>(
+      'orderLine',
+      (entity) => entity.orderLine,
+      (entity, value) => entity.copyWith(orderLine: value as OrderLine),
+    )),
+    (ZorphyDescriptorField<FulfillmentLine, Object?>(
+      'orderLineId',
+      (entity) => entity.orderLineId,
+      (entity, value) => entity.copyWith(orderLineId: value as String),
+    )),
+    (ZorphyDescriptorField<FulfillmentLine, Object?>(
+      'quantity',
+      (entity) => entity.quantity,
+      (entity, value) => entity.copyWith(quantity: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    FulfillmentLine.fulfillmentPointer,
+    FulfillmentLine.fulfillmentIdPointer,
+    FulfillmentLine.orderLinePointer,
+    FulfillmentLine.orderLineIdPointer,
+    FulfillmentLine.quantityPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    FulfillmentLine.fulfillmentPointer,
+    FulfillmentLine.fulfillmentIdPointer,
+    FulfillmentLine.orderLinePointer,
+    FulfillmentLine.orderLineIdPointer,
+    FulfillmentLine.quantityPointer,
+  ];
+
   String get typeName {
     return 'FulfillmentLine';
   }
 
-  List<Field<FulfillmentLine, Object?>> get fields {
+  List<ZorphyDescriptorField<FulfillmentLine, Object?>> get fields {
     return [
-      Field<FulfillmentLine, Object?>(
+      ZorphyDescriptorField<FulfillmentLine, Object?>(
         'fulfillment',
         (entity) => entity.fulfillment,
         (entity, value) => entity.copyWith(fulfillment: value as Fulfillment),
       ),
-      Field<FulfillmentLine, Object?>(
+      ZorphyDescriptorField<FulfillmentLine, Object?>(
         'fulfillmentId',
         (entity) => entity.fulfillmentId,
         (entity, value) => entity.copyWith(fulfillmentId: value as String),
       ),
-      Field<FulfillmentLine, Object?>(
+      ZorphyDescriptorField<FulfillmentLine, Object?>(
         'orderLine',
         (entity) => entity.orderLine,
         (entity, value) => entity.copyWith(orderLine: value as OrderLine),
       ),
-      Field<FulfillmentLine, Object?>(
+      ZorphyDescriptorField<FulfillmentLine, Object?>(
         'orderLineId',
         (entity) => entity.orderLineId,
         (entity, value) => entity.copyWith(orderLineId: value as String),
       ),
-      Field<FulfillmentLine, Object?>(
+      ZorphyDescriptorField<FulfillmentLine, Object?>(
         'quantity',
         (entity) => entity.quantity,
         (entity, value) => entity.copyWith(quantity: value as int),
@@ -642,12 +687,26 @@ final class _FulfillmentLineDescriptor
     return FulfillmentLine.fromWire(raw, mode: mode);
   }
 
-  Field<FulfillmentLine, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<FulfillmentLine, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<FulfillmentLine, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

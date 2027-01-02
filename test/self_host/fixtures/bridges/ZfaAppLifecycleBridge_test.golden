@@ -12,8 +12,12 @@ void main() {
   testWidgets(
     'ZfaAppLifecycleBridge mounts, calls onPause on paused and disposes cleanly',
     (tester) async {
-      final tempDir = await Directory.systemTemp.createTemp('lifecycle_');
-      addTearDown(() => tempDir.delete(recursive: true));
+      final tempDir = Directory.systemTemp.createTempSync('lifecycle_');
+      addTearDown(() {
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      });
       final bootstrapped = await tester.runAsync(() async {
         final bootstrapped = await ZuraffaBootstrap.run(
           descriptors: const [],
@@ -25,30 +29,33 @@ void main() {
         return bootstrapped.valueOrNull;
       });
       expect(bootstrapped, isNotNull);
-      late final ZuraffaBootstrap bootstrap = bootstrapped!;
-      addTearDown(() => bootstrap.dispose());
+      final bootstrap = bootstrapped!;
 
-      var pauseCalls = 0;
-      await tester.pumpWidget(
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: ZfaAppLifecycleBridge(
-            bootstrap: bootstrap,
-            onPause: () async {
-              pauseCalls++;
-            },
-            child: const Text('body'),
+      try {
+        var pauseCalls = 0;
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: ZfaAppLifecycleBridge(
+              bootstrap: bootstrap,
+              onPause: () async {
+                pauseCalls++;
+              },
+              child: const Text('body'),
+            ),
           ),
-        ),
-      );
-      expect(find.text('body'), findsOneWidget);
+        );
+        expect(find.text('body'), findsOneWidget);
 
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      await tester.pump();
-      expect(pauseCalls, 1);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        expect(pauseCalls, 1);
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      expect(pauseCalls, 1, reason: 'unmount must not re-fire onPause');
+        await tester.pumpWidget(const SizedBox.shrink());
+        expect(pauseCalls, 1, reason: 'unmount must not re-fire onPause');
+      } finally {
+        await tester.runAsync(() => bootstrap.dispose());
+      }
     },
   );
 }

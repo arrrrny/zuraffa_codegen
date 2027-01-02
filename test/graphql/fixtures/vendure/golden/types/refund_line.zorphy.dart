@@ -228,28 +228,6 @@ final class RefundLine implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<RefundLine, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/orderLine/')) {
-        final nested = OrderLine.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<RefundLine, OrderLine>(
-          path: orderLinePointer,
-          get: (root) => root.orderLine,
-          set: (root, value) => root.copyWith(orderLine: value),
-        ).then(nested);
-      }
-      if (pointer.startsWith('/refund/')) {
-        final nested = Refund.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<RefundLine, Refund>(
-          path: refundPointer,
-          get: (root) => root.refund,
-          set: (root, value) => root.copyWith(refund: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       orderLinePointer => ZorphyLens<RefundLine, Object?>(
         path: orderLinePointer,
@@ -345,6 +323,28 @@ class RefundLineMockData {
 
   static List<RefundLine> list({int count = 10}) {
     return List<RefundLine>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RefundLineWireFixtures {
+  RefundLineWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RefundLineMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('orderLine'));
+    maps.add(Map<String, Object?>.of(base)..remove('orderLineId'));
+    maps.add(Map<String, Object?>.of(base)..['orderLineId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('quantity'));
+    maps.add(Map<String, Object?>.of(base)..['quantity'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('refund'));
+    maps.add(Map<String, Object?>.of(base)..remove('refundId'));
+    maps.add(Map<String, Object?>.of(base)..['refundId'] = 12345);
+    return maps;
   }
 }
 
@@ -563,33 +563,78 @@ abstract final class RefundLineFields {
 final class _RefundLineDescriptor implements ZorphyValueDescriptor<RefundLine> {
   const _RefundLineDescriptor._();
 
+  static final List<ZorphyDescriptorField<RefundLine, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RefundLine, Object?>(
+      'orderLine',
+      (entity) => entity.orderLine,
+      (entity, value) => entity.copyWith(orderLine: value as OrderLine),
+    )),
+    (ZorphyDescriptorField<RefundLine, Object?>(
+      'orderLineId',
+      (entity) => entity.orderLineId,
+      (entity, value) => entity.copyWith(orderLineId: value as String),
+    )),
+    (ZorphyDescriptorField<RefundLine, Object?>(
+      'quantity',
+      (entity) => entity.quantity,
+      (entity, value) => entity.copyWith(quantity: value as int),
+    )),
+    (ZorphyDescriptorField<RefundLine, Object?>(
+      'refund',
+      (entity) => entity.refund,
+      (entity, value) => entity.copyWith(refund: value as Refund),
+    )),
+    (ZorphyDescriptorField<RefundLine, Object?>(
+      'refundId',
+      (entity) => entity.refundId,
+      (entity, value) => entity.copyWith(refundId: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RefundLine.orderLinePointer,
+    RefundLine.orderLineIdPointer,
+    RefundLine.quantityPointer,
+    RefundLine.refundPointer,
+    RefundLine.refundIdPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RefundLine.orderLinePointer,
+    RefundLine.orderLineIdPointer,
+    RefundLine.quantityPointer,
+    RefundLine.refundPointer,
+    RefundLine.refundIdPointer,
+  ];
+
   String get typeName {
     return 'RefundLine';
   }
 
-  List<Field<RefundLine, Object?>> get fields {
+  List<ZorphyDescriptorField<RefundLine, Object?>> get fields {
     return [
-      Field<RefundLine, Object?>(
+      ZorphyDescriptorField<RefundLine, Object?>(
         'orderLine',
         (entity) => entity.orderLine,
         (entity, value) => entity.copyWith(orderLine: value as OrderLine),
       ),
-      Field<RefundLine, Object?>(
+      ZorphyDescriptorField<RefundLine, Object?>(
         'orderLineId',
         (entity) => entity.orderLineId,
         (entity, value) => entity.copyWith(orderLineId: value as String),
       ),
-      Field<RefundLine, Object?>(
+      ZorphyDescriptorField<RefundLine, Object?>(
         'quantity',
         (entity) => entity.quantity,
         (entity, value) => entity.copyWith(quantity: value as int),
       ),
-      Field<RefundLine, Object?>(
+      ZorphyDescriptorField<RefundLine, Object?>(
         'refund',
         (entity) => entity.refund,
         (entity, value) => entity.copyWith(refund: value as Refund),
       ),
-      Field<RefundLine, Object?>(
+      ZorphyDescriptorField<RefundLine, Object?>(
         'refundId',
         (entity) => entity.refundId,
         (entity, value) => entity.copyWith(refundId: value as String),
@@ -608,12 +653,24 @@ final class _RefundLineDescriptor implements ZorphyValueDescriptor<RefundLine> {
     return RefundLine.fromWire(raw, mode: mode);
   }
 
-  Field<RefundLine, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RefundLine, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RefundLine, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

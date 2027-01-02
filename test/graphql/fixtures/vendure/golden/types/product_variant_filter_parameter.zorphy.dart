@@ -749,6 +749,19 @@ class ProductVariantFilterParameterMockData {
   }
 }
 
+class ProductVariantFilterParameterWireFixtures {
+  ProductVariantFilterParameterWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ProductVariantFilterParameterMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -1188,67 +1201,160 @@ final class _ProductVariantFilterParameterDescriptor
     implements ZorphyValueDescriptor<ProductVariantFilterParameter> {
   const _ProductVariantFilterParameterDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<ProductVariantFilterParameter, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
+    )),
+    (ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
+      'currencyCode',
+      (entity) => entity.currencyCode,
+      (entity, value) =>
+          entity.copyWith(currencyCode: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as IDOperators?),
+    )),
+    (ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) =>
+          entity.copyWith(languageCode: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as NumberOperators?),
+    )),
+    (ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) =>
+          entity.copyWith(priceWithTax: value as NumberOperators?),
+    )),
+    (ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
+      'productId',
+      (entity) => entity.productId,
+      (entity, value) => entity.copyWith(productId: value as IDOperators?),
+    )),
+    (ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
+      'sku',
+      (entity) => entity.sku,
+      (entity, value) => entity.copyWith(sku: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
+      'stockLevel',
+      (entity) => entity.stockLevel,
+      (entity, value) => entity.copyWith(stockLevel: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ProductVariantFilterParameter.createdAtPointer,
+    ProductVariantFilterParameter.currencyCodePointer,
+    ProductVariantFilterParameter.idPointer,
+    ProductVariantFilterParameter.languageCodePointer,
+    ProductVariantFilterParameter.namePointer,
+    ProductVariantFilterParameter.pricePointer,
+    ProductVariantFilterParameter.priceWithTaxPointer,
+    ProductVariantFilterParameter.productIdPointer,
+    ProductVariantFilterParameter.skuPointer,
+    ProductVariantFilterParameter.stockLevelPointer,
+    ProductVariantFilterParameter.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ProductVariantFilterParameter.createdAtPointer,
+    ProductVariantFilterParameter.currencyCodePointer,
+    ProductVariantFilterParameter.idPointer,
+    ProductVariantFilterParameter.languageCodePointer,
+    ProductVariantFilterParameter.namePointer,
+    ProductVariantFilterParameter.pricePointer,
+    ProductVariantFilterParameter.priceWithTaxPointer,
+    ProductVariantFilterParameter.productIdPointer,
+    ProductVariantFilterParameter.skuPointer,
+    ProductVariantFilterParameter.stockLevelPointer,
+    ProductVariantFilterParameter.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'ProductVariantFilterParameter';
   }
 
-  List<Field<ProductVariantFilterParameter, Object?>> get fields {
+  List<ZorphyDescriptorField<ProductVariantFilterParameter, Object?>>
+  get fields {
     return [
-      Field<ProductVariantFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
       ),
-      Field<ProductVariantFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
         'currencyCode',
         (entity) => entity.currencyCode,
         (entity, value) =>
             entity.copyWith(currencyCode: value as StringOperators?),
       ),
-      Field<ProductVariantFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as IDOperators?),
       ),
-      Field<ProductVariantFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) =>
             entity.copyWith(languageCode: value as StringOperators?),
       ),
-      Field<ProductVariantFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as StringOperators?),
       ),
-      Field<ProductVariantFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as NumberOperators?),
       ),
-      Field<ProductVariantFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) =>
             entity.copyWith(priceWithTax: value as NumberOperators?),
       ),
-      Field<ProductVariantFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
         'productId',
         (entity) => entity.productId,
         (entity, value) => entity.copyWith(productId: value as IDOperators?),
       ),
-      Field<ProductVariantFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
         'sku',
         (entity) => entity.sku,
         (entity, value) => entity.copyWith(sku: value as StringOperators?),
       ),
-      Field<ProductVariantFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
         'stockLevel',
         (entity) => entity.stockLevel,
         (entity, value) =>
             entity.copyWith(stockLevel: value as StringOperators?),
       ),
-      Field<ProductVariantFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductVariantFilterParameter, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
@@ -1267,14 +1373,25 @@ final class _ProductVariantFilterParameterDescriptor
     return ProductVariantFilterParameter.fromWire(raw, mode: mode);
   }
 
-  Field<ProductVariantFilterParameter, Object?>? fieldByPath(
+  ZorphyDescriptorField<ProductVariantFilterParameter, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ProductVariantFilterParameter, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

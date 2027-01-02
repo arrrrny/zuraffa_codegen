@@ -742,8 +742,6 @@ final class UrlEndpointVersionPatch implements ZorphyPatch<UrlEndpointVersion> {
           : this.version.valueOrNull,
       channels: this.channels.isUnchanged
           ? target.channels
-          : this.channels.isDelta
-          ? this.channels.deltaOrNull!.apply(target.channels)
           : this.channels.valueOrNull,
       snapshot: this.snapshot.isUnchanged
           ? target.snapshot
@@ -783,19 +781,7 @@ final class UrlEndpointVersionPatch implements ZorphyPatch<UrlEndpointVersion> {
     return UrlEndpointVersionPatch(
       id: next.id.isUnchanged ? this.id : next.id,
       version: next.version.isUnchanged ? this.version : next.version,
-      channels: next.channels.isUnchanged
-          ? this.channels
-          : next.channels.isSet
-          ? next.channels
-          : this.channels.isUnchanged
-          ? next.channels
-          : this.channels.isDelta
-          ? PatchValue.delta(
-              this.channels.deltaOrNull!.compose(next.channels.deltaOrNull!),
-            )
-          : PatchValue.set(
-              next.channels.deltaOrNull!.apply(this.channels.valueOrNull!),
-            ),
+      channels: next.channels.isUnchanged ? this.channels : next.channels,
       snapshot: next.snapshot.isUnchanged ? this.snapshot : next.snapshot,
       activeSince: next.activeSince.isUnchanged
           ? this.activeSince
@@ -825,8 +811,6 @@ final class UrlEndpointVersionPatch implements ZorphyPatch<UrlEndpointVersion> {
           : PatchValue.set(before.version),
       channels: this.channels.isUnchanged
           ? const PatchValue.unchanged()
-          : this.channels.isDelta
-          ? PatchValue.delta(this.channels.deltaOrNull!.invert(before.channels))
           : PatchValue.set(before.channels),
       snapshot: this.snapshot.isUnchanged
           ? const PatchValue.unchanged()
@@ -861,10 +845,6 @@ final class UrlEndpointVersionPatch implements ZorphyPatch<UrlEndpointVersion> {
       wire['channels'] = this.channels.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.channels.isDelta)
-      wire['channels'] = (this.channels.deltaOrNull! as ListPatchDelta<Channel>)
-          .mapElements((element) => element.toWire())
-          .toWire();
     if (this.snapshot.isSet) wire['snapshot'] = this.snapshot.valueOrNull;
     if (this.activeSince.isSet)
       wire['activeSince'] = this.activeSince.valueOrNull?.toIso8601String();
@@ -901,13 +881,7 @@ final class UrlEndpointVersionPatch implements ZorphyPatch<UrlEndpointVersion> {
         : const PatchValue<int>.unchanged();
     final patch_channels =
         !zorphyCollectionEquals(previous.channels, next.channels)
-        ? PatchValue<List<Channel>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.channels,
-              next.channels,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<Channel>>.set(next.channels)
         : const PatchValue<List<Channel>>.unchanged();
     final patch_snapshot = previous.snapshot != next.snapshot
         ? PatchValue<Object>.set(next.snapshot)
@@ -945,8 +919,11 @@ final class UrlEndpointVersionPatch implements ZorphyPatch<UrlEndpointVersion> {
   }
 
   static ZorphyBoundaryResult<UrlEndpointVersionPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -992,68 +969,34 @@ final class UrlEndpointVersionPatch implements ZorphyPatch<UrlEndpointVersion> {
         violations,
       );
       channelsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<Channel>(
-            rawValue,
-            '$prefix/channels',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Channel.fromWire(map).fold<Channel?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Channel>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<Channel>(
-            rawValue,
-            '$prefix/channels',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Channel.fromWire(map).fold<Channel?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Channel>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/channels',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+        final channelsDecoded = ZorphyPatchWire.listValue<Channel>(
+          rawValue,
+          '$prefix/channels',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : Channel.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Channel?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return channelsDecoded == null
+            ? null
+            : PatchValue<List<Channel>>.set(channelsDecoded);
       })();
     }
     PatchValue<Object>? snapshotValue;
@@ -1724,6 +1667,86 @@ final class _UrlEndpointVersionDescriptor
         ZorphySingleKeyDigestible<UrlEndpointVersion> {
   const _UrlEndpointVersionDescriptor._();
 
+  static final List<ZorphyDescriptorField<UrlEndpointVersion, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UrlEndpointVersion, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<UrlEndpointVersion, Object?>(
+      'version',
+      (entity) => entity.version,
+      (entity, value) => entity.copyWith(version: value as int),
+    )),
+    (ZorphyDescriptorField<UrlEndpointVersion, Object?>(
+      'channels',
+      (entity) => entity.channels,
+      (entity, value) => entity.copyWith(channels: value as List<Channel>),
+    )),
+    (ZorphyDescriptorField<UrlEndpointVersion, Object?>(
+      'snapshot',
+      (entity) => entity.snapshot,
+      (entity, value) => entity.copyWith(snapshot: value as Object),
+    )),
+    (ZorphyDescriptorField<UrlEndpointVersion, Object?>(
+      'activeSince',
+      (entity) => entity.activeSince,
+      (entity, value) => entity.copyWith(activeSince: value as DateTime),
+    )),
+    (ZorphyDescriptorField<UrlEndpointVersion, Object?>(
+      'activeUntil',
+      (entity) => entity.activeUntil,
+      (entity, value) => entity.copyWith(activeUntil: value as DateTime?),
+    )),
+    (ZorphyDescriptorField<UrlEndpointVersion, Object?>(
+      'changeNote',
+      (entity) => entity.changeNote,
+      (entity, value) => entity.copyWith(changeNote: value as String?),
+    )),
+    (ZorphyDescriptorField<UrlEndpointVersion, Object?>(
+      'endpointId',
+      (entity) => entity.endpointId,
+      (entity, value) => entity.copyWith(endpointId: value as String),
+    )),
+    (ZorphyDescriptorField<UrlEndpointVersion, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<UrlEndpointVersion, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UrlEndpointVersion.idPointer,
+    UrlEndpointVersion.versionPointer,
+    UrlEndpointVersion.channelsPointer,
+    UrlEndpointVersion.snapshotPointer,
+    UrlEndpointVersion.activeSincePointer,
+    UrlEndpointVersion.activeUntilPointer,
+    UrlEndpointVersion.changeNotePointer,
+    UrlEndpointVersion.endpointIdPointer,
+    UrlEndpointVersion.createdAtPointer,
+    UrlEndpointVersion.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UrlEndpointVersion.idPointer,
+    UrlEndpointVersion.versionPointer,
+    UrlEndpointVersion.channelsPointer,
+    UrlEndpointVersion.snapshotPointer,
+    UrlEndpointVersion.activeSincePointer,
+    UrlEndpointVersion.activeUntilPointer,
+    UrlEndpointVersion.changeNotePointer,
+    UrlEndpointVersion.endpointIdPointer,
+    UrlEndpointVersion.createdAtPointer,
+    UrlEndpointVersion.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'UrlEndpointVersion';
   }
@@ -1737,9 +1760,10 @@ final class _UrlEndpointVersionDescriptor
     return null;
   }
 
-  List<Field<UrlEndpointVersion, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<UrlEndpointVersion, Object?>>
+  get principalKeyFields {
     return [
-      Field<UrlEndpointVersion, Object?>(
+      ZorphyDescriptorField<UrlEndpointVersion, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1747,7 +1771,7 @@ final class _UrlEndpointVersionDescriptor
     ];
   }
 
-  Field<UrlEndpointVersion, Object?> get principalKeyField {
+  ZorphyDescriptorField<UrlEndpointVersion, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1811,54 +1835,54 @@ final class _UrlEndpointVersionDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<UrlEndpointVersion, Object?>> get fields {
+  List<ZorphyDescriptorField<UrlEndpointVersion, Object?>> get fields {
     return [
-      Field<UrlEndpointVersion, Object?>(
+      ZorphyDescriptorField<UrlEndpointVersion, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<UrlEndpointVersion, Object?>(
+      ZorphyDescriptorField<UrlEndpointVersion, Object?>(
         'version',
         (entity) => entity.version,
         (entity, value) => entity.copyWith(version: value as int),
       ),
-      Field<UrlEndpointVersion, Object?>(
+      ZorphyDescriptorField<UrlEndpointVersion, Object?>(
         'channels',
         (entity) => entity.channels,
         (entity, value) => entity.copyWith(channels: value as List<Channel>),
       ),
-      Field<UrlEndpointVersion, Object?>(
+      ZorphyDescriptorField<UrlEndpointVersion, Object?>(
         'snapshot',
         (entity) => entity.snapshot,
         (entity, value) => entity.copyWith(snapshot: value as Object),
       ),
-      Field<UrlEndpointVersion, Object?>(
+      ZorphyDescriptorField<UrlEndpointVersion, Object?>(
         'activeSince',
         (entity) => entity.activeSince,
         (entity, value) => entity.copyWith(activeSince: value as DateTime),
       ),
-      Field<UrlEndpointVersion, Object?>(
+      ZorphyDescriptorField<UrlEndpointVersion, Object?>(
         'activeUntil',
         (entity) => entity.activeUntil,
         (entity, value) => entity.copyWith(activeUntil: value as DateTime?),
       ),
-      Field<UrlEndpointVersion, Object?>(
+      ZorphyDescriptorField<UrlEndpointVersion, Object?>(
         'changeNote',
         (entity) => entity.changeNote,
         (entity, value) => entity.copyWith(changeNote: value as String?),
       ),
-      Field<UrlEndpointVersion, Object?>(
+      ZorphyDescriptorField<UrlEndpointVersion, Object?>(
         'endpointId',
         (entity) => entity.endpointId,
         (entity, value) => entity.copyWith(endpointId: value as String),
       ),
-      Field<UrlEndpointVersion, Object?>(
+      ZorphyDescriptorField<UrlEndpointVersion, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<UrlEndpointVersion, Object?>(
+      ZorphyDescriptorField<UrlEndpointVersion, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -1923,23 +1947,17 @@ final class _UrlEndpointVersionDescriptor
     return entity.id;
   }
 
-  Field<UrlEndpointVersion, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<UrlEndpointVersion, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<UrlEndpointVersion> a,
     ZorphyPatch<UrlEndpointVersion> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<UrlEndpointVersion> composePatches(
@@ -1947,5 +1965,22 @@ final class _UrlEndpointVersionDescriptor
     ZorphyPatch<UrlEndpointVersion> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<UrlEndpointVersion, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

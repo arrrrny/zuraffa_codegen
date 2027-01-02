@@ -296,6 +296,27 @@ class ProofReceiptMockData {
   }
 }
 
+class ProofReceiptWireFixtures {
+  ProofReceiptWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ProofReceiptMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('artifact'));
+    maps.add(Map<String, Object?>.of(base)..['artifact'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('sha256'));
+    maps.add(Map<String, Object?>.of(base)..['sha256'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['version'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('receiptPath'));
+    maps.add(Map<String, Object?>.of(base)..['receiptPath'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -454,28 +475,66 @@ final class _ProofReceiptDescriptor
     implements ZorphyValueDescriptor<ProofReceipt> {
   const _ProofReceiptDescriptor._();
 
+  static final List<ZorphyDescriptorField<ProofReceipt, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ProofReceipt, Object?>(
+      'artifact',
+      (entity) => entity.artifact,
+      (entity, value) => entity.copyWith(artifact: value as String),
+    )),
+    (ZorphyDescriptorField<ProofReceipt, Object?>(
+      'sha256',
+      (entity) => entity.sha256,
+      (entity, value) => entity.copyWith(sha256: value as String),
+    )),
+    (ZorphyDescriptorField<ProofReceipt, Object?>(
+      'version',
+      (entity) => entity.version,
+      (entity, value) => entity.copyWith(version: value as String?),
+    )),
+    (ZorphyDescriptorField<ProofReceipt, Object?>(
+      'receiptPath',
+      (entity) => entity.receiptPath,
+      (entity, value) => entity.copyWith(receiptPath: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ProofReceipt.artifactPointer,
+    ProofReceipt.sha256Pointer,
+    ProofReceipt.versionPointer,
+    ProofReceipt.receiptPathPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ProofReceipt.artifactPointer,
+    ProofReceipt.sha256Pointer,
+    ProofReceipt.versionPointer,
+    ProofReceipt.receiptPathPointer,
+  ];
+
   String get typeName {
     return 'ProofReceipt';
   }
 
-  List<Field<ProofReceipt, Object?>> get fields {
+  List<ZorphyDescriptorField<ProofReceipt, Object?>> get fields {
     return [
-      Field<ProofReceipt, Object?>(
+      ZorphyDescriptorField<ProofReceipt, Object?>(
         'artifact',
         (entity) => entity.artifact,
         (entity, value) => entity.copyWith(artifact: value as String),
       ),
-      Field<ProofReceipt, Object?>(
+      ZorphyDescriptorField<ProofReceipt, Object?>(
         'sha256',
         (entity) => entity.sha256,
         (entity, value) => entity.copyWith(sha256: value as String),
       ),
-      Field<ProofReceipt, Object?>(
+      ZorphyDescriptorField<ProofReceipt, Object?>(
         'version',
         (entity) => entity.version,
         (entity, value) => entity.copyWith(version: value as String?),
       ),
-      Field<ProofReceipt, Object?>(
+      ZorphyDescriptorField<ProofReceipt, Object?>(
         'receiptPath',
         (entity) => entity.receiptPath,
         (entity, value) => entity.copyWith(receiptPath: value as String),
@@ -494,12 +553,26 @@ final class _ProofReceiptDescriptor
     return ProofReceipt.fromWire(raw, mode: mode);
   }
 
-  Field<ProofReceipt, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ProofReceipt, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ProofReceipt, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

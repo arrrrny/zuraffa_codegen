@@ -778,6 +778,78 @@ void main() {
     });
   });
   group('SkinSpec generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = SkinSpec.fromTrusted(
+        declared: <SkinAssetDeclaration>[
+          SkinAssetDeclaration.fromTrusted(
+            path: 'path-alpha-2',
+            isDirectory: true,
+          ),
+        ],
+        assets: <SkinAsset>[
+          SkinAsset.fromTrusted(name: 'name-alpha-3', path: 'path-alpha-4'),
+        ],
+        fonts: <SkinFont>[
+          SkinFont.fromTrusted(
+            name: 'name-alpha-4',
+            family: 'family-alpha-5',
+            assets: <String>['assetsItem-alpha-7'],
+          ),
+        ],
+      );
+      final clone = SkinSpec.fromTrusted(
+        declared: <SkinAssetDeclaration>[
+          SkinAssetDeclaration.fromTrusted(
+            path: 'path-alpha-2',
+            isDirectory: true,
+          ),
+        ],
+        assets: <SkinAsset>[
+          SkinAsset.fromTrusted(name: 'name-alpha-3', path: 'path-alpha-4'),
+        ],
+        fonts: <SkinFont>[
+          SkinFont.fromTrusted(
+            name: 'name-alpha-4',
+            family: 'family-alpha-5',
+            assets: <String>['assetsItem-alpha-7'],
+          ),
+        ],
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = SkinSpec.fromWire(Map<String, Object?>.of(wire));
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = SkinSpec.fromTrusted(
+        declared: <SkinAssetDeclaration>[
+          SkinAssetDeclaration.fromTrusted(
+            path: 'path-alpha-2',
+            isDirectory: true,
+          ),
+        ],
+        assets: <SkinAsset>[
+          SkinAsset.fromTrusted(name: 'name-alpha-2', path: 'path-alpha-3'),
+        ],
+        fonts: <SkinFont>[
+          SkinFont.fromTrusted(
+            name: 'name-alpha-2',
+            family: 'family-alpha-3',
+            assets: <String>['assetsItem-alpha-5'],
+          ),
+        ],
+      );
+      expect(trusted, isA<SkinSpec>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('SkinSpec'));
+      expect(rendered, contains('declared'));
+      expect(rendered, contains('assets'));
+      expect(rendered, contains('fonts'));
+    });
     test('resolves every declared JSON pointer', () {
       final lensDeclared = SkinSpec.resolvePath('/declared');
       expect(lensDeclared, isNotNull);
@@ -789,14 +861,135 @@ void main() {
       expect(lensFonts, isNotNull);
       expect(lensFonts!.path, equals('/fonts'));
     });
-    test('rejects a wire missing a required field', () {
-      final emptyWire = <String, Object?>{};
-      final emptyResultWire = Map<String, Object?>.of(emptyWire);
-      final emptyResult = SkinSpec.fromWire(emptyResultWire);
-      expect(emptyResult.isOk, isFalse);
-      expect(emptyResult, isA<BoundaryErr<SkinSpec>>());
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = SkinSpec.fromTrusted(
+        declared: <SkinAssetDeclaration>[
+          SkinAssetDeclaration.fromTrusted(
+            path: 'path-alpha-2',
+            isDirectory: true,
+          ),
+        ],
+        assets: <SkinAsset>[
+          SkinAsset.fromTrusted(name: 'name-alpha-3', path: 'path-alpha-4'),
+        ],
+        fonts: <SkinFont>[
+          SkinFont.fromTrusted(
+            name: 'name-alpha-4',
+            family: 'family-alpha-5',
+            assets: <String>['assetsItem-alpha-7'],
+          ),
+        ],
+      );
+      final updated0 = baseline.copyWith(
+        declared: <SkinAssetDeclaration>[
+          SkinAssetDeclaration.fromTrusted(
+            path: 'path-alpha-2',
+            isDirectory: true,
+          ),
+          SkinAssetDeclaration.fromTrusted(
+            path: 'path-beta-5',
+            isDirectory: false,
+          ),
+        ],
+      );
       expect(
-        (emptyResult as BoundaryErr<SkinSpec>).violations.any(
+        updated0.declared,
+        equals(<SkinAssetDeclaration>[
+          SkinAssetDeclaration.fromTrusted(
+            path: 'path-alpha-2',
+            isDirectory: true,
+          ),
+          SkinAssetDeclaration.fromTrusted(
+            path: 'path-beta-5',
+            isDirectory: false,
+          ),
+        ]),
+      );
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(
+        assets: <SkinAsset>[
+          SkinAsset.fromTrusted(name: 'name-alpha-3', path: 'path-alpha-4'),
+          SkinAsset.fromTrusted(name: 'name-beta-6', path: 'path-beta-7'),
+        ],
+      );
+      expect(
+        updated1.assets,
+        equals(<SkinAsset>[
+          SkinAsset.fromTrusted(name: 'name-alpha-3', path: 'path-alpha-4'),
+          SkinAsset.fromTrusted(name: 'name-beta-6', path: 'path-beta-7'),
+        ]),
+      );
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+      final updated2 = baseline.copyWith(
+        fonts: <SkinFont>[
+          SkinFont.fromTrusted(
+            name: 'name-alpha-4',
+            family: 'family-alpha-5',
+            assets: <String>['assetsItem-alpha-7'],
+          ),
+          SkinFont.fromTrusted(
+            name: 'name-beta-7',
+            family: 'family-beta-8',
+            assets: <String>['assetsItem-alpha-9', 'assetsItem-beta-10'],
+          ),
+        ],
+      );
+      expect(
+        updated2.fonts,
+        equals(<SkinFont>[
+          SkinFont.fromTrusted(
+            name: 'name-alpha-4',
+            family: 'family-alpha-5',
+            assets: <String>['assetsItem-alpha-7'],
+          ),
+          SkinFont.fromTrusted(
+            name: 'name-beta-7',
+            family: 'family-beta-8',
+            assets: <String>['assetsItem-alpha-9', 'assetsItem-beta-10'],
+          ),
+        ]),
+      );
+      expect(updated2, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated2)));
+      expect(updated2 != baseline, isTrue);
+      expect(baseline != updated2, isTrue);
+      expect(updated2.hashCode, isNot(equals(baseline.hashCode)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = SkinSpec.fromTrusted(
+        declared: <SkinAssetDeclaration>[
+          SkinAssetDeclaration.fromTrusted(
+            path: 'path-alpha-2',
+            isDirectory: true,
+          ),
+        ],
+        assets: <SkinAsset>[
+          SkinAsset.fromTrusted(name: 'name-alpha-3', path: 'path-alpha-4'),
+        ],
+        fonts: <SkinFont>[
+          SkinFont.fromTrusted(
+            name: 'name-alpha-4',
+            family: 'family-alpha-5',
+            assets: <String>['assetsItem-alpha-7'],
+          ),
+        ],
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['declared'] = Object();
+      final bad0 = SkinSpec.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<SkinSpec>>());
+      expect(
+        (bad0 as BoundaryErr<SkinSpec>).violations.any(
           (FieldViolation v) =>
               v.path == '/declared' &&
               v.expected.isNotEmpty &&
@@ -804,7 +997,64 @@ void main() {
         ),
         isTrue,
       );
-      expect(() => emptyResult.getOrThrow(), throwsStateError);
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['assets'] = Object();
+      final bad1 = SkinSpec.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<SkinSpec>>());
+      expect(
+        (bad1 as BoundaryErr<SkinSpec>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/assets' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+      final bad2Wire = Map<String, Object?>.of(validWire);
+      bad2Wire['fonts'] = Object();
+      final bad2 = SkinSpec.fromWire(bad2Wire);
+      expect(bad2.isOk, isFalse);
+      expect(bad2, isA<BoundaryErr<SkinSpec>>());
+      expect(
+        (bad2 as BoundaryErr<SkinSpec>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/fonts' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad2.getOrThrow(), throwsStateError);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(SkinSpecFields.declared.name, equals('declared'));
+      expect(SkinSpecFields.declared.jsonKey, equals('declared'));
+      expect(SkinSpecFields.declared.pointer, equals('/declared'));
+      expect(SkinSpecFields.assets.name, equals('assets'));
+      expect(SkinSpecFields.assets.jsonKey, equals('assets'));
+      expect(SkinSpecFields.assets.pointer, equals('/assets'));
+      expect(SkinSpecFields.fonts.name, equals('fonts'));
+      expect(SkinSpecFields.fonts.jsonKey, equals('fonts'));
+      expect(SkinSpecFields.fonts.pointer, equals('/fonts'));
+      expect(SkinSpecFields.all.length, 3);
+      expect(SkinSpecFields.all.first.name, equals('declared'));
+      expect(
+        SkinSpecFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'declared', 'assets', 'fonts'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = SkinSpecMockData.single(seed: 3);
+      expect(seededOnce, equals(SkinSpecMockData.single(seed: 3)));
+      final seededList = SkinSpecMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(seededList.elementAt(0), equals(SkinSpecMockData.single(seed: 0)));
+      expect(seededList.elementAt(1), equals(SkinSpecMockData.single(seed: 1)));
+      expect(seededList.elementAt(2), equals(SkinSpecMockData.single(seed: 2)));
+      expect(seededList.elementAt(3), equals(SkinSpecMockData.single(seed: 3)));
     });
   });
 }

@@ -155,11 +155,13 @@ final class CustomerListOptions
     final Object? raw_filterOperator = rawMap['filterOperator'];
     LogicalOperator? _filterOperator;
     if (raw_filterOperator != null) {
-      _filterOperator = ZorphyPatchWire.enumByName<LogicalOperator>(
+      _filterOperator = _boundaryEnumFromWire<LogicalOperator>(
         LogicalOperator.values,
         raw_filterOperator,
+        (v) => LogicalOperator.fromWire(v),
         filterOperatorPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_skip = rawMap['skip'];
@@ -221,7 +223,7 @@ final class CustomerListOptions
     }
     final _filterOperator = this.filterOperator;
     if (_filterOperator != null) {
-      map['filterOperator'] = _filterOperator.name;
+      map['filterOperator'] = _filterOperator.toWire();
     }
     final _skip = this.skip;
     if (_skip != null) {
@@ -375,6 +377,22 @@ class CustomerListOptionsMockData {
   }
 }
 
+class CustomerListOptionsWireFixtures {
+  CustomerListOptionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CustomerListOptionsMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['skip'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['take'] = 'not-an-int');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -430,6 +448,42 @@ Map<String, Object?>? _boundaryObject(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [CustomerListOptions] — one per writable field.
@@ -609,36 +663,83 @@ final class _CustomerListOptionsDescriptor
     implements ZorphyValueDescriptor<CustomerListOptions> {
   const _CustomerListOptionsDescriptor._();
 
+  static final List<ZorphyDescriptorField<CustomerListOptions, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CustomerListOptions, Object?>(
+      'filter',
+      (entity) => entity.filter,
+      (entity, value) =>
+          entity.copyWith(filter: value as CustomerFilterParameter?),
+    )),
+    (ZorphyDescriptorField<CustomerListOptions, Object?>(
+      'filterOperator',
+      (entity) => entity.filterOperator,
+      (entity, value) =>
+          entity.copyWith(filterOperator: value as LogicalOperator?),
+    )),
+    (ZorphyDescriptorField<CustomerListOptions, Object?>(
+      'skip',
+      (entity) => entity.skip,
+      (entity, value) => entity.copyWith(skip: value as int?),
+    )),
+    (ZorphyDescriptorField<CustomerListOptions, Object?>(
+      'sort',
+      (entity) => entity.sort,
+      (entity, value) => entity.copyWith(sort: value as CustomerSortParameter?),
+    )),
+    (ZorphyDescriptorField<CustomerListOptions, Object?>(
+      'take',
+      (entity) => entity.take,
+      (entity, value) => entity.copyWith(take: value as int?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CustomerListOptions.filterPointer,
+    CustomerListOptions.filterOperatorPointer,
+    CustomerListOptions.skipPointer,
+    CustomerListOptions.sortPointer,
+    CustomerListOptions.takePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CustomerListOptions.filterPointer,
+    CustomerListOptions.filterOperatorPointer,
+    CustomerListOptions.skipPointer,
+    CustomerListOptions.sortPointer,
+    CustomerListOptions.takePointer,
+  ];
+
   String get typeName {
     return 'CustomerListOptions';
   }
 
-  List<Field<CustomerListOptions, Object?>> get fields {
+  List<ZorphyDescriptorField<CustomerListOptions, Object?>> get fields {
     return [
-      Field<CustomerListOptions, Object?>(
+      ZorphyDescriptorField<CustomerListOptions, Object?>(
         'filter',
         (entity) => entity.filter,
         (entity, value) =>
             entity.copyWith(filter: value as CustomerFilterParameter?),
       ),
-      Field<CustomerListOptions, Object?>(
+      ZorphyDescriptorField<CustomerListOptions, Object?>(
         'filterOperator',
         (entity) => entity.filterOperator,
         (entity, value) =>
             entity.copyWith(filterOperator: value as LogicalOperator?),
       ),
-      Field<CustomerListOptions, Object?>(
+      ZorphyDescriptorField<CustomerListOptions, Object?>(
         'skip',
         (entity) => entity.skip,
         (entity, value) => entity.copyWith(skip: value as int?),
       ),
-      Field<CustomerListOptions, Object?>(
+      ZorphyDescriptorField<CustomerListOptions, Object?>(
         'sort',
         (entity) => entity.sort,
         (entity, value) =>
             entity.copyWith(sort: value as CustomerSortParameter?),
       ),
-      Field<CustomerListOptions, Object?>(
+      ZorphyDescriptorField<CustomerListOptions, Object?>(
         'take',
         (entity) => entity.take,
         (entity, value) => entity.copyWith(take: value as int?),
@@ -657,12 +758,25 @@ final class _CustomerListOptionsDescriptor
     return CustomerListOptions.fromWire(raw, mode: mode);
   }
 
-  Field<CustomerListOptions, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CustomerListOptions, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CustomerListOptions, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

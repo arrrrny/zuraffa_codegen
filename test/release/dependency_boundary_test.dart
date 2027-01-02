@@ -48,17 +48,17 @@ void main() {
             'zuraffa_core must resolve from pub.dev (a string constraint), '
             'never git or path — bootstrap-only sources are retired',
       );
-      // zuraffa_core tracks the zorphy 3.11.9 line and is pinned to .75
-      // (the #2654/#2659 ambiguous-Field pairing, which re-exports `Field`) —
-      // see the committed lock and pubspec.yaml — not the package version .76:
-      // zuraffa_core 8.0.0-dev.76 requires zorphy_annotation ^5.0.0, a line
-      // this generator does not target. Assert the real pin: .75.
+      // zuraffa_core tracks the zorphy 5.0.0 line at .76 (issue #2682) —
+      // the first zorphy-5 kernel the generated parts are built against.
+      // The #2681 hold at .72 ("the last 3.x-compatible kernel") is
+      // superseded by the migration: the zorphy_annotation ^5.0.0 graph is
+      // carried by the documented dev-time hosted shim.
       expect(
         core,
-        '^8.0.0-dev.75',
+        '^8.0.0-dev.80',
         reason:
-            'zuraffa_core must be pinned to the resolvable '
-            '8.0.0-dev.75 hosted release',
+            'zuraffa_core must be pinned to the currently published '
+            '8.0.0-dev.80 hosted release',
       );
     },
   );
@@ -78,10 +78,11 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.75',
+      '8.0.0-dev.80',
       reason:
-          'lock must pin the resolvable zuraffa_core 8.0.0-dev.75 '
-          'hosted release',
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.80 '
+          'hosted release (issue #2682: the zorphy-5 kernel the generated '
+          'parts are built against; the #2681 hold at .72 is superseded)',
     );
   });
 
@@ -90,14 +91,13 @@ void main() {
     () {
       // Two facts, named separately: the *declared* floors below, and the
       // *locked* versions. The lock follows the generator's own zorphy line:
-      // 3.11.9, the newest 3.x stable this release emits against (ratcheted
-      // per #2719). The lock also stays resolvable by the facade runtime
-      // half: the current release declares `zorphy_annotation ^3.11.4`,
-      // which 3.11.9 satisfies — the facade moved onto the current line once
-      // its release published (facade_lock_line_test holds no exception any
-      // more).
-      const constraint = {'zorphy': '3.11.9', 'zorphy_annotation': '3.11.9'};
-      const locked = {'zorphy': '3.11.9', 'zorphy_annotation': '3.11.9'};
+      // 5.0.0, the descriptor-field rename the emitted parts are generated
+      // against (#2682). The dev-time `dependency_overrides` shim forcing
+      // zorphy_annotation ^5.0.0 stays hosted-only — a published package's
+      // overrides are invisible to its consumers, so publishability holds
+      // exactly as long as no override names a git or path source.
+      const constraint = {'zorphy': '5.0.1', 'zorphy_annotation': '5.0.1'};
+      const locked = {'zorphy': '5.0.1', 'zorphy_annotation': '5.0.1'};
       final doc = _pubspec(File('pubspec.yaml'));
       final deps = doc['dependencies'] as YamlMap;
       for (final entry in constraint.entries) {
@@ -106,16 +106,29 @@ void main() {
           '^${entry.value}',
           reason:
               '${entry.key} must declare the hosted ^${entry.value} stable '
-              'release (the 3.0.0-dev.N prerelease line is retired)',
+              'release (issue #2682: the descriptor-field rename the '
+              'generated parts are built against)',
         );
       }
-      expect(
-        doc.containsKey('dependency_overrides'),
-        isFalse,
-        reason:
-            'a published package must resolve zorphy from pub.dev, never a '
-            'git override',
-      );
+      final overrides = doc['dependency_overrides'];
+      if (overrides is YamlMap) {
+        for (final entry in overrides.entries) {
+          final spec = entry.value;
+          final nonHosted =
+              spec is YamlMap &&
+              (spec.containsKey('git') || spec.containsKey('path'));
+          expect(
+            nonHosted,
+            isFalse,
+            reason:
+                '${entry.key} override must be hosted — a published package '
+                'resolves dependencies from pub.dev, never a git/path '
+                'source (the #2682 zorphy_annotation ^5.0.0 dev-time shim '
+                'is hosted and its removal trigger is documented in '
+                'pubspec.yaml)',
+          );
+        }
+      }
 
       final lock = loadYaml(File('pubspec.lock').readAsStringSync()) as YamlMap;
       final packages = lock['packages'] as YamlMap;

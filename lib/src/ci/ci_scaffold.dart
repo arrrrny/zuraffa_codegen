@@ -60,25 +60,25 @@ enum CiProfile {
 
 /// The `arrrrny/zuraffa_ci` commit every generated CI caller pins.
 ///
-/// The reusable workflows are pinned to the `v1.5.15` release commit. A commit
+/// The reusable workflows are pinned to the `v1.5.16` release commit. A commit
 /// SHA is immutable, so a generated caller keeps working when the pin goes
 /// stale; only a generator release that wants newer gate behavior moves it.
-const String zuraffaCiWorkflowRef = 'e71a8df69904b12087016970b49d3de02d982f7d';
+const String zuraffaCiWorkflowRef = '7e191fb5a670167d04b67c1cce9cdfa77fe5b005';
 
 /// The `arrrrny/zuraffa_mutation_gate` commit every generated mutation caller
-/// pins: the `v0.20.4` tag commit, matching [zuraffaMutationGateConstraint]
+/// pins: the `v0.20.7` tag commit, matching [zuraffaMutationGateConstraint]
 /// (move the pair together).
 const String zuraffaMutationGateWorkflowRef =
-    '77eebf5dfe8b37cb1ffbadf9501376daba3cc8df';
+    '8808035d0f40445c7ab3478c59ea606ca523d190';
 
 /// The `zuraffa_ci` line a generated pubspec declares.
-const String zuraffaCiConstraint = '^1.5.15';
+const String zuraffaCiConstraint = '^1.5.16';
 
 /// The `zuraffa_mutation_gate` line a generated pubspec declares.
 ///
 /// Move this and [zuraffaMutationGateWorkflowRef] together: the declared line
 /// and the pinned workflow commit are one decision.
-const String zuraffaMutationGateConstraint = '^0.20.4';
+const String zuraffaMutationGateConstraint = '^0.20.7';
 
 /// The `zuraffa_mutation_test` line the reusable mutation gate sweeps with.
 ///

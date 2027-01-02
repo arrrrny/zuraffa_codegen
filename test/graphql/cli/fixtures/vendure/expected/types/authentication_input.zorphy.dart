@@ -221,6 +221,19 @@ class AuthenticationInputMockData {
   }
 }
 
+class AuthenticationInputWireFixtures {
+  AuthenticationInputWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return AuthenticationInputMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -319,13 +332,30 @@ final class _AuthenticationInputDescriptor
     implements ZorphyValueDescriptor<AuthenticationInput> {
   const _AuthenticationInputDescriptor._();
 
+  static final List<ZorphyDescriptorField<AuthenticationInput, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<AuthenticationInput, Object?>(
+      'native',
+      (entity) => entity.native,
+      (entity, value) => entity.copyWith(native: value as NativeAuthInput?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    AuthenticationInput.nativePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    AuthenticationInput.nativePointer,
+  ];
+
   String get typeName {
     return 'AuthenticationInput';
   }
 
-  List<Field<AuthenticationInput, Object?>> get fields {
+  List<ZorphyDescriptorField<AuthenticationInput, Object?>> get fields {
     return [
-      Field<AuthenticationInput, Object?>(
+      ZorphyDescriptorField<AuthenticationInput, Object?>(
         'native',
         (entity) => entity.native,
         (entity, value) => entity.copyWith(native: value as NativeAuthInput?),
@@ -344,12 +374,25 @@ final class _AuthenticationInputDescriptor
     return AuthenticationInput.fromWire(raw, mode: mode);
   }
 
-  Field<AuthenticationInput, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<AuthenticationInput, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<AuthenticationInput, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

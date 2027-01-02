@@ -9,6 +9,9 @@ sealed class VerifyCustomerAccountResult
         VerifyCustomerAccountResultGraphqlWire {
   const VerifyCustomerAccountResult();
 
+  static const ZorphyValueDescriptor<VerifyCustomerAccountResult> descriptor =
+      _VerifyCustomerAccountResultDescriptor._();
+
   static const String currentUserPointer = '/currentUser';
 
   static const String missingPasswordErrorPointer = '/missingPasswordError';
@@ -440,19 +443,6 @@ final class VerifyCustomerAccountResultCurrentUser
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<VerifyCustomerAccountResultCurrentUser, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/currentUser/')) {
-        final nested = CurrentUser.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<VerifyCustomerAccountResultCurrentUser, CurrentUser>(
-          path: currentUserPointer,
-          get: (root) => root.currentUser,
-          set: (root, value) => root.copyWith(currentUser: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       currentUserPointer =>
         ZorphyLens<VerifyCustomerAccountResultCurrentUser, Object?>(
@@ -650,23 +640,6 @@ final class VerifyCustomerAccountResultMissingPasswordError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<VerifyCustomerAccountResultMissingPasswordError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/missingPasswordError/')) {
-        final nested = MissingPasswordError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              VerifyCustomerAccountResultMissingPasswordError,
-              MissingPasswordError
-            >(
-              path: missingPasswordErrorPointer,
-              get: (root) => root.missingPasswordError,
-              set: (root, value) => root.copyWith(missingPasswordError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       missingPasswordErrorPointer =>
         ZorphyLens<VerifyCustomerAccountResultMissingPasswordError, Object?>(
@@ -879,24 +852,6 @@ final class VerifyCustomerAccountResultNativeAuthStrategyError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/nativeAuthStrategyError/')) {
-        final nested = NativeAuthStrategyError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              VerifyCustomerAccountResultNativeAuthStrategyError,
-              NativeAuthStrategyError
-            >(
-              path: nativeAuthStrategyErrorPointer,
-              get: (root) => root.nativeAuthStrategyError,
-              set: (root, value) =>
-                  root.copyWith(nativeAuthStrategyError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       nativeAuthStrategyErrorPointer =>
         ZorphyLens<VerifyCustomerAccountResultNativeAuthStrategyError, Object?>(
@@ -1111,24 +1066,6 @@ final class VerifyCustomerAccountResultPasswordAlreadySetError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/passwordAlreadySetError/')) {
-        final nested = PasswordAlreadySetError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              VerifyCustomerAccountResultPasswordAlreadySetError,
-              PasswordAlreadySetError
-            >(
-              path: passwordAlreadySetErrorPointer,
-              get: (root) => root.passwordAlreadySetError,
-              set: (root, value) =>
-                  root.copyWith(passwordAlreadySetError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       passwordAlreadySetErrorPointer =>
         ZorphyLens<VerifyCustomerAccountResultPasswordAlreadySetError, Object?>(
@@ -1343,24 +1280,6 @@ final class VerifyCustomerAccountResultPasswordValidationError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/passwordValidationError/')) {
-        final nested = PasswordValidationError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              VerifyCustomerAccountResultPasswordValidationError,
-              PasswordValidationError
-            >(
-              path: passwordValidationErrorPointer,
-              get: (root) => root.passwordValidationError,
-              set: (root, value) =>
-                  root.copyWith(passwordValidationError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       passwordValidationErrorPointer =>
         ZorphyLens<VerifyCustomerAccountResultPasswordValidationError, Object?>(
@@ -1584,24 +1503,6 @@ final class VerifyCustomerAccountResultVerificationTokenExpiredError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/verificationTokenExpiredError/')) {
-        final nested = VerificationTokenExpiredError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              VerifyCustomerAccountResultVerificationTokenExpiredError,
-              VerificationTokenExpiredError
-            >(
-              path: verificationTokenExpiredErrorPointer,
-              get: (root) => root.verificationTokenExpiredError,
-              set: (root, value) =>
-                  root.copyWith(verificationTokenExpiredError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       verificationTokenExpiredErrorPointer =>
         ZorphyLens<
@@ -1830,24 +1731,6 @@ final class VerifyCustomerAccountResultVerificationTokenInvalidError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/verificationTokenInvalidError/')) {
-        final nested = VerificationTokenInvalidError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              VerifyCustomerAccountResultVerificationTokenInvalidError,
-              VerificationTokenInvalidError
-            >(
-              path: verificationTokenInvalidErrorPointer,
-              get: (root) => root.verificationTokenInvalidError,
-              set: (root, value) =>
-                  root.copyWith(verificationTokenInvalidError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       verificationTokenInvalidErrorPointer =>
         ZorphyLens<
@@ -1952,6 +1835,43 @@ class VerifyCustomerAccountResultMockData {
   }
 }
 
+class VerifyCustomerAccountResultWireFixtures {
+  VerifyCustomerAccountResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return VerifyCustomerAccountResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(Map<String, Object?>.of(base)..remove('currentUser'));
+    final base1 = validMap(seed: 1);
+    maps.add(Map<String, Object?>.of(base1)..remove('missingPasswordError'));
+    final base2 = validMap(seed: 2);
+    maps.add(Map<String, Object?>.of(base2)..remove('nativeAuthStrategyError'));
+    final base3 = validMap(seed: 3);
+    maps.add(Map<String, Object?>.of(base3)..remove('passwordAlreadySetError'));
+    final base4 = validMap(seed: 4);
+    maps.add(Map<String, Object?>.of(base4)..remove('passwordValidationError'));
+    final base5 = validMap(seed: 5);
+    maps.add(
+      Map<String, Object?>.of(base5)..remove('verificationTokenExpiredError'),
+    );
+    final base6 = validMap(seed: 6);
+    maps.add(
+      Map<String, Object?>.of(base6)..remove('verificationTokenInvalidError'),
+    );
+    return maps;
+  }
+}
+
 class VerifyCustomerAccountResultCurrentUserMockData {
   VerifyCustomerAccountResultCurrentUserMockData._();
 
@@ -1985,6 +1905,22 @@ class VerifyCustomerAccountResultCurrentUserMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class VerifyCustomerAccountResultCurrentUserWireFixtures {
+  VerifyCustomerAccountResultCurrentUserWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return VerifyCustomerAccountResultCurrentUserMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('currentUser'));
+    return maps;
   }
 }
 
@@ -2029,6 +1965,23 @@ class VerifyCustomerAccountResultMissingPasswordErrorMockData {
   }
 }
 
+class VerifyCustomerAccountResultMissingPasswordErrorWireFixtures {
+  VerifyCustomerAccountResultMissingPasswordErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return VerifyCustomerAccountResultMissingPasswordErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('missingPasswordError'));
+    return maps;
+  }
+}
+
 class VerifyCustomerAccountResultNativeAuthStrategyErrorMockData {
   VerifyCustomerAccountResultNativeAuthStrategyErrorMockData._();
 
@@ -2067,6 +2020,23 @@ class VerifyCustomerAccountResultNativeAuthStrategyErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class VerifyCustomerAccountResultNativeAuthStrategyErrorWireFixtures {
+  VerifyCustomerAccountResultNativeAuthStrategyErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return VerifyCustomerAccountResultNativeAuthStrategyErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('nativeAuthStrategyError'));
+    return maps;
   }
 }
 
@@ -2111,6 +2081,23 @@ class VerifyCustomerAccountResultPasswordAlreadySetErrorMockData {
   }
 }
 
+class VerifyCustomerAccountResultPasswordAlreadySetErrorWireFixtures {
+  VerifyCustomerAccountResultPasswordAlreadySetErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return VerifyCustomerAccountResultPasswordAlreadySetErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('passwordAlreadySetError'));
+    return maps;
+  }
+}
+
 class VerifyCustomerAccountResultPasswordValidationErrorMockData {
   VerifyCustomerAccountResultPasswordValidationErrorMockData._();
 
@@ -2149,6 +2136,23 @@ class VerifyCustomerAccountResultPasswordValidationErrorMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class VerifyCustomerAccountResultPasswordValidationErrorWireFixtures {
+  VerifyCustomerAccountResultPasswordValidationErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return VerifyCustomerAccountResultPasswordValidationErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('passwordValidationError'));
+    return maps;
   }
 }
 
@@ -2193,6 +2197,25 @@ class VerifyCustomerAccountResultVerificationTokenExpiredErrorMockData {
   }
 }
 
+class VerifyCustomerAccountResultVerificationTokenExpiredErrorWireFixtures {
+  VerifyCustomerAccountResultVerificationTokenExpiredErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return VerifyCustomerAccountResultVerificationTokenExpiredErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('verificationTokenExpiredError'),
+    );
+    return maps;
+  }
+}
+
 class VerifyCustomerAccountResultVerificationTokenInvalidErrorMockData {
   VerifyCustomerAccountResultVerificationTokenInvalidErrorMockData._();
 
@@ -2231,6 +2254,25 @@ class VerifyCustomerAccountResultVerificationTokenInvalidErrorMockData {
     return List<
       VerifyCustomerAccountResultVerificationTokenInvalidError
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class VerifyCustomerAccountResultVerificationTokenInvalidErrorWireFixtures {
+  VerifyCustomerAccountResultVerificationTokenInvalidErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return VerifyCustomerAccountResultVerificationTokenInvalidErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('verificationTokenInvalidError'),
+    );
+    return maps;
   }
 }
 
@@ -2790,13 +2832,33 @@ final class _VerifyCustomerAccountResultCurrentUserDescriptor
     implements ZorphyValueDescriptor<VerifyCustomerAccountResultCurrentUser> {
   const _VerifyCustomerAccountResultCurrentUserDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<VerifyCustomerAccountResultCurrentUser, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<VerifyCustomerAccountResultCurrentUser, Object?>(
+      'currentUser',
+      (entity) => entity.currentUser,
+      (entity, value) => entity.copyWith(currentUser: value as CurrentUser),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    VerifyCustomerAccountResultCurrentUser.currentUserPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    VerifyCustomerAccountResultCurrentUser.currentUserPointer,
+  ];
+
   String get typeName {
     return 'VerifyCustomerAccountResultCurrentUser';
   }
 
-  List<Field<VerifyCustomerAccountResultCurrentUser, Object?>> get fields {
+  List<ZorphyDescriptorField<VerifyCustomerAccountResultCurrentUser, Object?>>
+  get fields {
     return [
-      Field<VerifyCustomerAccountResultCurrentUser, Object?>(
+      ZorphyDescriptorField<VerifyCustomerAccountResultCurrentUser, Object?>(
         'currentUser',
         (entity) => entity.currentUser,
         (entity, value) => entity.copyWith(currentUser: value as CurrentUser),
@@ -2815,14 +2877,24 @@ final class _VerifyCustomerAccountResultCurrentUserDescriptor
     return VerifyCustomerAccountResultCurrentUser.fromWire(raw, mode: mode);
   }
 
-  Field<VerifyCustomerAccountResultCurrentUser, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<VerifyCustomerAccountResultCurrentUser, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<VerifyCustomerAccountResultCurrentUser, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2834,14 +2906,48 @@ final class _VerifyCustomerAccountResultMissingPasswordErrorDescriptor
         ZorphyValueDescriptor<VerifyCustomerAccountResultMissingPasswordError> {
   const _VerifyCustomerAccountResultMissingPasswordErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      VerifyCustomerAccountResultMissingPasswordError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      VerifyCustomerAccountResultMissingPasswordError,
+      Object?
+    >(
+      'missingPasswordError',
+      (entity) => entity.missingPasswordError,
+      (entity, value) =>
+          entity.copyWith(missingPasswordError: value as MissingPasswordError),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    VerifyCustomerAccountResultMissingPasswordError.missingPasswordErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    VerifyCustomerAccountResultMissingPasswordError.missingPasswordErrorPointer,
+  ];
+
   String get typeName {
     return 'VerifyCustomerAccountResultMissingPasswordError';
   }
 
-  List<Field<VerifyCustomerAccountResultMissingPasswordError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      VerifyCustomerAccountResultMissingPasswordError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<VerifyCustomerAccountResultMissingPasswordError, Object?>(
+      ZorphyDescriptorField<
+        VerifyCustomerAccountResultMissingPasswordError,
+        Object?
+      >(
         'missingPasswordError',
         (entity) => entity.missingPasswordError,
         (entity, value) => entity.copyWith(
@@ -2868,14 +2974,30 @@ final class _VerifyCustomerAccountResultMissingPasswordErrorDescriptor
     );
   }
 
-  Field<VerifyCustomerAccountResultMissingPasswordError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    VerifyCustomerAccountResultMissingPasswordError,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    VerifyCustomerAccountResultMissingPasswordError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2889,14 +3011,51 @@ final class _VerifyCustomerAccountResultNativeAuthStrategyErrorDescriptor
         > {
   const _VerifyCustomerAccountResultNativeAuthStrategyErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      VerifyCustomerAccountResultNativeAuthStrategyError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      VerifyCustomerAccountResultNativeAuthStrategyError,
+      Object?
+    >(
+      'nativeAuthStrategyError',
+      (entity) => entity.nativeAuthStrategyError,
+      (entity, value) => entity.copyWith(
+        nativeAuthStrategyError: value as NativeAuthStrategyError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    VerifyCustomerAccountResultNativeAuthStrategyError
+        .nativeAuthStrategyErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    VerifyCustomerAccountResultNativeAuthStrategyError
+        .nativeAuthStrategyErrorPointer,
+  ];
+
   String get typeName {
     return 'VerifyCustomerAccountResultNativeAuthStrategyError';
   }
 
-  List<Field<VerifyCustomerAccountResultNativeAuthStrategyError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      VerifyCustomerAccountResultNativeAuthStrategyError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<VerifyCustomerAccountResultNativeAuthStrategyError, Object?>(
+      ZorphyDescriptorField<
+        VerifyCustomerAccountResultNativeAuthStrategyError,
+        Object?
+      >(
         'nativeAuthStrategyError',
         (entity) => entity.nativeAuthStrategyError,
         (entity, value) => entity.copyWith(
@@ -2923,13 +3082,30 @@ final class _VerifyCustomerAccountResultNativeAuthStrategyErrorDescriptor
     );
   }
 
-  Field<VerifyCustomerAccountResultNativeAuthStrategyError, Object?>?
+  ZorphyDescriptorField<
+    VerifyCustomerAccountResultNativeAuthStrategyError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    VerifyCustomerAccountResultNativeAuthStrategyError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2943,14 +3119,51 @@ final class _VerifyCustomerAccountResultPasswordAlreadySetErrorDescriptor
         > {
   const _VerifyCustomerAccountResultPasswordAlreadySetErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      VerifyCustomerAccountResultPasswordAlreadySetError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      VerifyCustomerAccountResultPasswordAlreadySetError,
+      Object?
+    >(
+      'passwordAlreadySetError',
+      (entity) => entity.passwordAlreadySetError,
+      (entity, value) => entity.copyWith(
+        passwordAlreadySetError: value as PasswordAlreadySetError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    VerifyCustomerAccountResultPasswordAlreadySetError
+        .passwordAlreadySetErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    VerifyCustomerAccountResultPasswordAlreadySetError
+        .passwordAlreadySetErrorPointer,
+  ];
+
   String get typeName {
     return 'VerifyCustomerAccountResultPasswordAlreadySetError';
   }
 
-  List<Field<VerifyCustomerAccountResultPasswordAlreadySetError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      VerifyCustomerAccountResultPasswordAlreadySetError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<VerifyCustomerAccountResultPasswordAlreadySetError, Object?>(
+      ZorphyDescriptorField<
+        VerifyCustomerAccountResultPasswordAlreadySetError,
+        Object?
+      >(
         'passwordAlreadySetError',
         (entity) => entity.passwordAlreadySetError,
         (entity, value) => entity.copyWith(
@@ -2977,13 +3190,30 @@ final class _VerifyCustomerAccountResultPasswordAlreadySetErrorDescriptor
     );
   }
 
-  Field<VerifyCustomerAccountResultPasswordAlreadySetError, Object?>?
+  ZorphyDescriptorField<
+    VerifyCustomerAccountResultPasswordAlreadySetError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    VerifyCustomerAccountResultPasswordAlreadySetError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2997,14 +3227,51 @@ final class _VerifyCustomerAccountResultPasswordValidationErrorDescriptor
         > {
   const _VerifyCustomerAccountResultPasswordValidationErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      VerifyCustomerAccountResultPasswordValidationError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      VerifyCustomerAccountResultPasswordValidationError,
+      Object?
+    >(
+      'passwordValidationError',
+      (entity) => entity.passwordValidationError,
+      (entity, value) => entity.copyWith(
+        passwordValidationError: value as PasswordValidationError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    VerifyCustomerAccountResultPasswordValidationError
+        .passwordValidationErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    VerifyCustomerAccountResultPasswordValidationError
+        .passwordValidationErrorPointer,
+  ];
+
   String get typeName {
     return 'VerifyCustomerAccountResultPasswordValidationError';
   }
 
-  List<Field<VerifyCustomerAccountResultPasswordValidationError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      VerifyCustomerAccountResultPasswordValidationError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<VerifyCustomerAccountResultPasswordValidationError, Object?>(
+      ZorphyDescriptorField<
+        VerifyCustomerAccountResultPasswordValidationError,
+        Object?
+      >(
         'passwordValidationError',
         (entity) => entity.passwordValidationError,
         (entity, value) => entity.copyWith(
@@ -3031,13 +3298,30 @@ final class _VerifyCustomerAccountResultPasswordValidationErrorDescriptor
     );
   }
 
-  Field<VerifyCustomerAccountResultPasswordValidationError, Object?>?
+  ZorphyDescriptorField<
+    VerifyCustomerAccountResultPasswordValidationError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    VerifyCustomerAccountResultPasswordValidationError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -3051,14 +3335,51 @@ final class _VerifyCustomerAccountResultVerificationTokenExpiredErrorDescriptor
         > {
   const _VerifyCustomerAccountResultVerificationTokenExpiredErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      VerifyCustomerAccountResultVerificationTokenExpiredError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      VerifyCustomerAccountResultVerificationTokenExpiredError,
+      Object?
+    >(
+      'verificationTokenExpiredError',
+      (entity) => entity.verificationTokenExpiredError,
+      (entity, value) => entity.copyWith(
+        verificationTokenExpiredError: value as VerificationTokenExpiredError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    VerifyCustomerAccountResultVerificationTokenExpiredError
+        .verificationTokenExpiredErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    VerifyCustomerAccountResultVerificationTokenExpiredError
+        .verificationTokenExpiredErrorPointer,
+  ];
+
   String get typeName {
     return 'VerifyCustomerAccountResultVerificationTokenExpiredError';
   }
 
-  List<Field<VerifyCustomerAccountResultVerificationTokenExpiredError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      VerifyCustomerAccountResultVerificationTokenExpiredError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<VerifyCustomerAccountResultVerificationTokenExpiredError, Object?>(
+      ZorphyDescriptorField<
+        VerifyCustomerAccountResultVerificationTokenExpiredError,
+        Object?
+      >(
         'verificationTokenExpiredError',
         (entity) => entity.verificationTokenExpiredError,
         (entity, value) => entity.copyWith(
@@ -3085,13 +3406,30 @@ final class _VerifyCustomerAccountResultVerificationTokenExpiredErrorDescriptor
     );
   }
 
-  Field<VerifyCustomerAccountResultVerificationTokenExpiredError, Object?>?
+  ZorphyDescriptorField<
+    VerifyCustomerAccountResultVerificationTokenExpiredError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    VerifyCustomerAccountResultVerificationTokenExpiredError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -3105,14 +3443,51 @@ final class _VerifyCustomerAccountResultVerificationTokenInvalidErrorDescriptor
         > {
   const _VerifyCustomerAccountResultVerificationTokenInvalidErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      VerifyCustomerAccountResultVerificationTokenInvalidError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      VerifyCustomerAccountResultVerificationTokenInvalidError,
+      Object?
+    >(
+      'verificationTokenInvalidError',
+      (entity) => entity.verificationTokenInvalidError,
+      (entity, value) => entity.copyWith(
+        verificationTokenInvalidError: value as VerificationTokenInvalidError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    VerifyCustomerAccountResultVerificationTokenInvalidError
+        .verificationTokenInvalidErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    VerifyCustomerAccountResultVerificationTokenInvalidError
+        .verificationTokenInvalidErrorPointer,
+  ];
+
   String get typeName {
     return 'VerifyCustomerAccountResultVerificationTokenInvalidError';
   }
 
-  List<Field<VerifyCustomerAccountResultVerificationTokenInvalidError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      VerifyCustomerAccountResultVerificationTokenInvalidError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<VerifyCustomerAccountResultVerificationTokenInvalidError, Object?>(
+      ZorphyDescriptorField<
+        VerifyCustomerAccountResultVerificationTokenInvalidError,
+        Object?
+      >(
         'verificationTokenInvalidError',
         (entity) => entity.verificationTokenInvalidError,
         (entity, value) => entity.copyWith(
@@ -3139,13 +3514,85 @@ final class _VerifyCustomerAccountResultVerificationTokenInvalidErrorDescriptor
     );
   }
 
-  Field<VerifyCustomerAccountResultVerificationTokenInvalidError, Object?>?
+  ZorphyDescriptorField<
+    VerifyCustomerAccountResultVerificationTokenInvalidError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    VerifyCustomerAccountResultVerificationTokenInvalidError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [VerifyCustomerAccountResult] (arrrrny/zorphy#1167).
+final class _VerifyCustomerAccountResultDescriptor
+    implements ZorphyValueDescriptor<VerifyCustomerAccountResult> {
+  const _VerifyCustomerAccountResultDescriptor._();
+
+  static final List<ZorphyDescriptorField<VerifyCustomerAccountResult, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'VerifyCustomerAccountResult';
+  }
+
+  List<ZorphyDescriptorField<VerifyCustomerAccountResult, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(VerifyCustomerAccountResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<VerifyCustomerAccountResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return VerifyCustomerAccountResult.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<VerifyCustomerAccountResult, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<VerifyCustomerAccountResult, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -3643,74 +4090,123 @@ final class VerifyCustomerAccountResultWireCodecs {
   VerifyCustomerAccountResultWireCodecs._();
 
   static final ZorphyWireCodecTable<VerifyCustomerAccountResult>
-  table = ZorphyWireCodecTable<VerifyCustomerAccountResult>(
-    <ZorphyWireCodecEntry<VerifyCustomerAccountResult>>[
-      ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
-        typeName: 'verify_customer_account_result_current_user',
-        matches: (Object? value) =>
-            value is VerifyCustomerAccountResultCurrentUser,
-        encode: (VerifyCustomerAccountResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            VerifyCustomerAccountResultCurrentUser.fromWire(wire).valueOrNull,
-      ),
-      ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
-        typeName: 'verify_customer_account_result_missing_password_error',
-        matches: (Object? value) =>
-            value is VerifyCustomerAccountResultMissingPasswordError,
-        encode: (VerifyCustomerAccountResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            VerifyCustomerAccountResultMissingPasswordError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
-        typeName: 'verify_customer_account_result_native_auth_strategy_error',
-        matches: (Object? value) =>
-            value is VerifyCustomerAccountResultNativeAuthStrategyError,
-        encode: (VerifyCustomerAccountResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            VerifyCustomerAccountResultNativeAuthStrategyError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
-        typeName: 'verify_customer_account_result_password_already_set_error',
-        matches: (Object? value) =>
-            value is VerifyCustomerAccountResultPasswordAlreadySetError,
-        encode: (VerifyCustomerAccountResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            VerifyCustomerAccountResultPasswordAlreadySetError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
-        typeName: 'verify_customer_account_result_password_validation_error',
-        matches: (Object? value) =>
-            value is VerifyCustomerAccountResultPasswordValidationError,
-        encode: (VerifyCustomerAccountResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            VerifyCustomerAccountResultPasswordValidationError.fromWire(wire)
-                .valueOrNull,
-      ),
-      ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
-        typeName:
-            'verify_customer_account_result_verification_token_expired_error',
-        matches: (Object? value) =>
-            value is VerifyCustomerAccountResultVerificationTokenExpiredError,
-        encode: (VerifyCustomerAccountResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            VerifyCustomerAccountResultVerificationTokenExpiredError.fromWire(
-              wire,
-            ).valueOrNull,
-      ),
-      ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
-        typeName:
-            'verify_customer_account_result_verification_token_invalid_error',
-        matches: (Object? value) =>
-            value is VerifyCustomerAccountResultVerificationTokenInvalidError,
-        encode: (VerifyCustomerAccountResult value) => value.toWire(),
-        decode: (Map<String, Object?> wire) =>
-            VerifyCustomerAccountResultVerificationTokenInvalidError.fromWire(
-              wire,
-            ).valueOrNull,
-      ),
-    ],
-  );
+  table = ZorphyWireCodecTable<VerifyCustomerAccountResult>(<
+    ZorphyWireCodecEntry<VerifyCustomerAccountResult>
+  >[
+    ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
+      typeName: 'verify_customer_account_result_current_user',
+      matches: (Object? value) =>
+          value is VerifyCustomerAccountResultCurrentUser,
+      encode: (VerifyCustomerAccountResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          VerifyCustomerAccountResultCurrentUser.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              VerifyCustomerAccountResultCurrentUser.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
+      typeName: 'verify_customer_account_result_missing_password_error',
+      matches: (Object? value) =>
+          value is VerifyCustomerAccountResultMissingPasswordError,
+      encode: (VerifyCustomerAccountResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          VerifyCustomerAccountResultMissingPasswordError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              VerifyCustomerAccountResultMissingPasswordError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
+      typeName: 'verify_customer_account_result_native_auth_strategy_error',
+      matches: (Object? value) =>
+          value is VerifyCustomerAccountResultNativeAuthStrategyError,
+      encode: (VerifyCustomerAccountResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          VerifyCustomerAccountResultNativeAuthStrategyError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              VerifyCustomerAccountResultNativeAuthStrategyError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
+      typeName: 'verify_customer_account_result_password_already_set_error',
+      matches: (Object? value) =>
+          value is VerifyCustomerAccountResultPasswordAlreadySetError,
+      encode: (VerifyCustomerAccountResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          VerifyCustomerAccountResultPasswordAlreadySetError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              VerifyCustomerAccountResultPasswordAlreadySetError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
+      typeName: 'verify_customer_account_result_password_validation_error',
+      matches: (Object? value) =>
+          value is VerifyCustomerAccountResultPasswordValidationError,
+      encode: (VerifyCustomerAccountResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          VerifyCustomerAccountResultPasswordValidationError.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              VerifyCustomerAccountResultPasswordValidationError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
+      typeName:
+          'verify_customer_account_result_verification_token_expired_error',
+      matches: (Object? value) =>
+          value is VerifyCustomerAccountResultVerificationTokenExpiredError,
+      encode: (VerifyCustomerAccountResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          VerifyCustomerAccountResultVerificationTokenExpiredError.fromWire(
+            wire,
+          ).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              VerifyCustomerAccountResultVerificationTokenExpiredError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<VerifyCustomerAccountResult>(
+      typeName:
+          'verify_customer_account_result_verification_token_invalid_error',
+      matches: (Object? value) =>
+          value is VerifyCustomerAccountResultVerificationTokenInvalidError,
+      encode: (VerifyCustomerAccountResult value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          VerifyCustomerAccountResultVerificationTokenInvalidError.fromWire(
+            wire,
+          ).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              VerifyCustomerAccountResultVerificationTokenInvalidError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+  ]);
 }

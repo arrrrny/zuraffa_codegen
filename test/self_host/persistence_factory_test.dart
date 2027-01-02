@@ -1401,13 +1401,13 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   final Map<String, Object?> Function(Map<String, Object?>, int)? migrateWire;
 
   @override
-  Field<Widget, Object?> get principalKeyField =>
-      const Field<Widget, Object?>('id', _idOf);
+  ZorphyDescriptorField<Widget, Object?> get principalKeyField =>
+      const ZorphyDescriptorField<Widget, Object?>('id', _idOf);
 
   @override
-  List<Field<Widget, Object?>> get fields => const <Field<Widget, Object?>>[
-    Field<Widget, Object?>('id', _idOf),
-    Field<Widget, Object?>('name', _nameOf),
+  List<ZorphyDescriptorField<Widget, Object?>> get fields => const <ZorphyDescriptorField<Widget, Object?>>[
+    ZorphyDescriptorField<Widget, Object?>('id', _idOf),
+    ZorphyDescriptorField<Widget, Object?>('name', _nameOf),
   ];
 
   @override
@@ -1461,8 +1461,8 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   // `ZorphySingleKeyDescriptor` and put the composite-safe surface on the base,
   // so a double has to answer both.
   @override
-  List<Field<Widget, Object?>> get principalKeyFields =>
-      <Field<Widget, Object?>>[principalKeyField];
+  List<ZorphyDescriptorField<Widget, Object?>> get principalKeyFields =>
+      <ZorphyDescriptorField<Widget, Object?>>[principalKeyField];
 
   @override
   Map<String, Object?> encodeKey(Widget entity) => <String, Object?>{
@@ -1508,7 +1508,7 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   }
 
   @override
-  Field<Widget, Object?>? fieldByPath(String jsonPointer) => null;
+  ZorphyDescriptorField<Widget, Object?>? fieldByPath(String jsonPointer) => null;
 
   @override
   Set<String> conflictingPaths(

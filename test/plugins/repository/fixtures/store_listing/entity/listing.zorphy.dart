@@ -47,7 +47,10 @@ final class Listing
   String toString() =>
       'Listing(sellerId: ${sellerId}, sku: ${sku}, title: ${title})';
 
-  ListingKey get principalKey => (sellerId: sellerId, sku: sku);
+  Map<String, Object?> get principalKey => <String, Object?>{
+    'sellerId': sellerId,
+    'sku': sku,
+  };
 
   static ZorphyBoundaryResult<Listing> fromWire(
     Map<String, Object?> raw, {
@@ -356,7 +359,12 @@ final class ListingPatch implements ZorphyPatch<Listing> {
     );
   }
 
-  static ZorphyBoundaryResult<ListingPatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<ListingPatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -648,6 +656,37 @@ final class _ListingDescriptor
         ZorphyCompositeKeyDigestible<Listing, ListingKey> {
   const _ListingDescriptor._();
 
+  static final List<ZorphyDescriptorField<Listing, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Listing, Object?>(
+      'sellerId',
+      (entity) => entity.sellerId,
+      (entity, value) => entity.copyWith(sellerId: value as String),
+    )),
+    (ZorphyDescriptorField<Listing, Object?>(
+      'sku',
+      (entity) => entity.sku,
+      (entity, value) => entity.copyWith(sku: value as String),
+    )),
+    (ZorphyDescriptorField<Listing, Object?>(
+      'title',
+      (entity) => entity.title,
+      (entity, value) => entity.copyWith(title: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Listing.sellerIdPointer,
+    Listing.skuPointer,
+    Listing.titlePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Listing.sellerIdPointer,
+    Listing.skuPointer,
+    Listing.titlePointer,
+  ];
+
   String get typeName {
     return 'Listing';
   }
@@ -661,14 +700,14 @@ final class _ListingDescriptor
     return null;
   }
 
-  List<Field<Listing, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Listing, Object?>> get principalKeyFields {
     return [
-      Field<Listing, Object?>(
+      ZorphyDescriptorField<Listing, Object?>(
         'sellerId',
         (entity) => entity.sellerId,
         (entity, value) => entity.copyWith(sellerId: value as String),
       ),
-      Field<Listing, Object?>(
+      ZorphyDescriptorField<Listing, Object?>(
         'sku',
         (entity) => entity.sku,
         (entity, value) => entity.copyWith(sku: value as String),
@@ -747,19 +786,19 @@ final class _ListingDescriptor
     return BoundaryOk((sellerId: c0 as String, sku: c1 as String));
   }
 
-  List<Field<Listing, Object?>> get fields {
+  List<ZorphyDescriptorField<Listing, Object?>> get fields {
     return [
-      Field<Listing, Object?>(
+      ZorphyDescriptorField<Listing, Object?>(
         'sellerId',
         (entity) => entity.sellerId,
         (entity, value) => entity.copyWith(sellerId: value as String),
       ),
-      Field<Listing, Object?>(
+      ZorphyDescriptorField<Listing, Object?>(
         'sku',
         (entity) => entity.sku,
         (entity, value) => entity.copyWith(sku: value as String),
       ),
-      Field<Listing, Object?>(
+      ZorphyDescriptorField<Listing, Object?>(
         'title',
         (entity) => entity.title,
         (entity, value) => entity.copyWith(title: value as String),
@@ -816,20 +855,12 @@ final class _ListingDescriptor
     );
   }
 
-  Field<Listing, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Listing, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<Listing> a, ZorphyPatch<Listing> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Listing> composePatches(
@@ -837,5 +868,23 @@ final class _ListingDescriptor
     ZorphyPatch<Listing> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Listing, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

@@ -234,6 +234,24 @@ class CountryListMockData {
   }
 }
 
+class CountryListWireFixtures {
+  CountryListWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CountryListMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('items'));
+    maps.add(Map<String, Object?>.of(base)..['items'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('totalItems'));
+    maps.add(Map<String, Object?>.of(base)..['totalItems'] = 'not-an-int');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -391,18 +409,42 @@ final class _CountryListDescriptor
     implements ZorphyValueDescriptor<CountryList> {
   const _CountryListDescriptor._();
 
+  static final List<ZorphyDescriptorField<CountryList, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CountryList, Object?>(
+      'items',
+      (entity) => entity.items,
+      (entity, value) => entity.copyWith(items: value as List<Country>),
+    )),
+    (ZorphyDescriptorField<CountryList, Object?>(
+      'totalItems',
+      (entity) => entity.totalItems,
+      (entity, value) => entity.copyWith(totalItems: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CountryList.itemsPointer,
+    CountryList.totalItemsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CountryList.itemsPointer,
+    CountryList.totalItemsPointer,
+  ];
+
   String get typeName {
     return 'CountryList';
   }
 
-  List<Field<CountryList, Object?>> get fields {
+  List<ZorphyDescriptorField<CountryList, Object?>> get fields {
     return [
-      Field<CountryList, Object?>(
+      ZorphyDescriptorField<CountryList, Object?>(
         'items',
         (entity) => entity.items,
         (entity, value) => entity.copyWith(items: value as List<Country>),
       ),
-      Field<CountryList, Object?>(
+      ZorphyDescriptorField<CountryList, Object?>(
         'totalItems',
         (entity) => entity.totalItems,
         (entity, value) => entity.copyWith(totalItems: value as int),
@@ -421,12 +463,24 @@ final class _CountryListDescriptor
     return CountryList.fromWire(raw, mode: mode);
   }
 
-  Field<CountryList, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CountryList, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CountryList, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

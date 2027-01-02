@@ -243,6 +243,24 @@ class ProductVariantListMockData {
   }
 }
 
+class ProductVariantListWireFixtures {
+  ProductVariantListWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ProductVariantListMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('items'));
+    maps.add(Map<String, Object?>.of(base)..['items'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('totalItems'));
+    maps.add(Map<String, Object?>.of(base)..['totalItems'] = 'not-an-int');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -406,19 +424,43 @@ final class _ProductVariantListDescriptor
     implements ZorphyValueDescriptor<ProductVariantList> {
   const _ProductVariantListDescriptor._();
 
+  static final List<ZorphyDescriptorField<ProductVariantList, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ProductVariantList, Object?>(
+      'items',
+      (entity) => entity.items,
+      (entity, value) => entity.copyWith(items: value as List<ProductVariant>),
+    )),
+    (ZorphyDescriptorField<ProductVariantList, Object?>(
+      'totalItems',
+      (entity) => entity.totalItems,
+      (entity, value) => entity.copyWith(totalItems: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ProductVariantList.itemsPointer,
+    ProductVariantList.totalItemsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ProductVariantList.itemsPointer,
+    ProductVariantList.totalItemsPointer,
+  ];
+
   String get typeName {
     return 'ProductVariantList';
   }
 
-  List<Field<ProductVariantList, Object?>> get fields {
+  List<ZorphyDescriptorField<ProductVariantList, Object?>> get fields {
     return [
-      Field<ProductVariantList, Object?>(
+      ZorphyDescriptorField<ProductVariantList, Object?>(
         'items',
         (entity) => entity.items,
         (entity, value) =>
             entity.copyWith(items: value as List<ProductVariant>),
       ),
-      Field<ProductVariantList, Object?>(
+      ZorphyDescriptorField<ProductVariantList, Object?>(
         'totalItems',
         (entity) => entity.totalItems,
         (entity, value) => entity.copyWith(totalItems: value as int),
@@ -437,12 +479,25 @@ final class _ProductVariantListDescriptor
     return ProductVariantList.fromWire(raw, mode: mode);
   }
 
-  Field<ProductVariantList, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ProductVariantList, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ProductVariantList, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

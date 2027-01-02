@@ -9,6 +9,9 @@ sealed class RequestPasswordResetResult
         RequestPasswordResetResultGraphqlWire {
   const RequestPasswordResetResult();
 
+  static const ZorphyValueDescriptor<RequestPasswordResetResult> descriptor =
+      _RequestPasswordResetResultDescriptor._();
+
   static const String nativeAuthStrategyErrorPointer =
       '/nativeAuthStrategyError';
 
@@ -283,24 +286,6 @@ final class RequestPasswordResetResultNativeAuthStrategyError
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<RequestPasswordResetResultNativeAuthStrategyError, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/nativeAuthStrategyError/')) {
-        final nested = NativeAuthStrategyError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              RequestPasswordResetResultNativeAuthStrategyError,
-              NativeAuthStrategyError
-            >(
-              path: nativeAuthStrategyErrorPointer,
-              get: (root) => root.nativeAuthStrategyError,
-              set: (root, value) =>
-                  root.copyWith(nativeAuthStrategyError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       nativeAuthStrategyErrorPointer =>
         ZorphyLens<RequestPasswordResetResultNativeAuthStrategyError, Object?>(
@@ -493,19 +478,6 @@ final class RequestPasswordResetResultSuccess extends RequestPasswordResetResult
   static ZorphyLens<RequestPasswordResetResultSuccess, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/success/')) {
-        final nested = Success.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<RequestPasswordResetResultSuccess, Success>(
-          path: successPointer,
-          get: (root) => root.success,
-          set: (root, value) => root.copyWith(success: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       successPointer => ZorphyLens<RequestPasswordResetResultSuccess, Object?>(
         path: successPointer,
@@ -572,6 +544,29 @@ class RequestPasswordResetResultMockData {
   }
 }
 
+class RequestPasswordResetResultWireFixtures {
+  RequestPasswordResetResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RequestPasswordResetResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(Map<String, Object?>.of(base)..remove('nativeAuthStrategyError'));
+    final base1 = validMap(seed: 1);
+    maps.add(Map<String, Object?>.of(base1)..remove('success'));
+    return maps;
+  }
+}
+
 class RequestPasswordResetResultNativeAuthStrategyErrorMockData {
   RequestPasswordResetResultNativeAuthStrategyErrorMockData._();
 
@@ -613,6 +608,23 @@ class RequestPasswordResetResultNativeAuthStrategyErrorMockData {
   }
 }
 
+class RequestPasswordResetResultNativeAuthStrategyErrorWireFixtures {
+  RequestPasswordResetResultNativeAuthStrategyErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RequestPasswordResetResultNativeAuthStrategyErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('nativeAuthStrategyError'));
+    return maps;
+  }
+}
+
 class RequestPasswordResetResultSuccessMockData {
   RequestPasswordResetResultSuccessMockData._();
 
@@ -646,6 +658,22 @@ class RequestPasswordResetResultSuccessMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RequestPasswordResetResultSuccessWireFixtures {
+  RequestPasswordResetResultSuccessWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RequestPasswordResetResultSuccessMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('success'));
+    return maps;
   }
 }
 
@@ -826,14 +854,51 @@ final class _RequestPasswordResetResultNativeAuthStrategyErrorDescriptor
         > {
   const _RequestPasswordResetResultNativeAuthStrategyErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RequestPasswordResetResultNativeAuthStrategyError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RequestPasswordResetResultNativeAuthStrategyError,
+      Object?
+    >(
+      'nativeAuthStrategyError',
+      (entity) => entity.nativeAuthStrategyError,
+      (entity, value) => entity.copyWith(
+        nativeAuthStrategyError: value as NativeAuthStrategyError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RequestPasswordResetResultNativeAuthStrategyError
+        .nativeAuthStrategyErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RequestPasswordResetResultNativeAuthStrategyError
+        .nativeAuthStrategyErrorPointer,
+  ];
+
   String get typeName {
     return 'RequestPasswordResetResultNativeAuthStrategyError';
   }
 
-  List<Field<RequestPasswordResetResultNativeAuthStrategyError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RequestPasswordResetResultNativeAuthStrategyError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RequestPasswordResetResultNativeAuthStrategyError, Object?>(
+      ZorphyDescriptorField<
+        RequestPasswordResetResultNativeAuthStrategyError,
+        Object?
+      >(
         'nativeAuthStrategyError',
         (entity) => entity.nativeAuthStrategyError,
         (entity, value) => entity.copyWith(
@@ -860,13 +925,30 @@ final class _RequestPasswordResetResultNativeAuthStrategyErrorDescriptor
     );
   }
 
-  Field<RequestPasswordResetResultNativeAuthStrategyError, Object?>?
+  ZorphyDescriptorField<
+    RequestPasswordResetResultNativeAuthStrategyError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RequestPasswordResetResultNativeAuthStrategyError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -877,13 +959,33 @@ final class _RequestPasswordResetResultSuccessDescriptor
     implements ZorphyValueDescriptor<RequestPasswordResetResultSuccess> {
   const _RequestPasswordResetResultSuccessDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<RequestPasswordResetResultSuccess, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RequestPasswordResetResultSuccess, Object?>(
+      'success',
+      (entity) => entity.success,
+      (entity, value) => entity.copyWith(success: value as Success),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RequestPasswordResetResultSuccess.successPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RequestPasswordResetResultSuccess.successPointer,
+  ];
+
   String get typeName {
     return 'RequestPasswordResetResultSuccess';
   }
 
-  List<Field<RequestPasswordResetResultSuccess, Object?>> get fields {
+  List<ZorphyDescriptorField<RequestPasswordResetResultSuccess, Object?>>
+  get fields {
     return [
-      Field<RequestPasswordResetResultSuccess, Object?>(
+      ZorphyDescriptorField<RequestPasswordResetResultSuccess, Object?>(
         'success',
         (entity) => entity.success,
         (entity, value) => entity.copyWith(success: value as Success),
@@ -902,14 +1004,79 @@ final class _RequestPasswordResetResultSuccessDescriptor
     return RequestPasswordResetResultSuccess.fromWire(raw, mode: mode);
   }
 
-  Field<RequestPasswordResetResultSuccess, Object?>? fieldByPath(
+  ZorphyDescriptorField<RequestPasswordResetResultSuccess, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RequestPasswordResetResultSuccess, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [RequestPasswordResetResult] (arrrrny/zorphy#1167).
+final class _RequestPasswordResetResultDescriptor
+    implements ZorphyValueDescriptor<RequestPasswordResetResult> {
+  const _RequestPasswordResetResultDescriptor._();
+
+  static final List<ZorphyDescriptorField<RequestPasswordResetResult, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'RequestPasswordResetResult';
+  }
+
+  List<ZorphyDescriptorField<RequestPasswordResetResult, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(RequestPasswordResetResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<RequestPasswordResetResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return RequestPasswordResetResult.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<RequestPasswordResetResult, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RequestPasswordResetResult, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -986,6 +1153,17 @@ final class RequestPasswordResetResultWireCodecs {
             decode: (Map<String, Object?> wire) =>
                 RequestPasswordResetResultNativeAuthStrategyError.fromWire(wire)
                     .valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) =>
+                    RequestPasswordResetResultNativeAuthStrategyError.fromWire(
+                      wire,
+                      mode: mode ?? ZorphyWireMode.tolerant,
+                      maxDepth: maxDepth ?? 64,
+                    ),
           ),
           ZorphyWireCodecEntry<RequestPasswordResetResult>(
             typeName: 'request_password_reset_result_success',
@@ -994,6 +1172,16 @@ final class RequestPasswordResetResultWireCodecs {
             encode: (RequestPasswordResetResult value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 RequestPasswordResetResultSuccess.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => RequestPasswordResetResultSuccess.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
         ],
       );

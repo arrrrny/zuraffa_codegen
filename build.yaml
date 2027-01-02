@@ -40,6 +40,12 @@ targets:
     builders:
       zorphy:zorphy:
         enabled: true
+        # The zorphy 5 grouped-part split (partN.dart shards) must stay off:
+        # the vendure fixture goldens (test/graphql/**/expected|golden) declare
+        # a single `part '<library>.zorphy.dart'`, and the split would force
+        # grouped part directives on them (issue #2682).
+        options:
+          grouped_part_threshold: 0
         generate_for:
           - lib/**
           - test/**

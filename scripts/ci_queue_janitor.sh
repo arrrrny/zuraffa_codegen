@@ -43,7 +43,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CI_VERSION="${ZURAFFA_CI_VERSION:-^1.5.15}"
+CI_VERSION="${ZURAFFA_CI_VERSION:-^1.5.16}"
 
 REPO="${GITHUB_REPOSITORY:-}"
 OWNER_ARG=""

@@ -279,7 +279,7 @@ final class UiNode implements ZorphyValueBase, ZorphyBoundedWireEncodable {
     }
     final map = <String, Object?>{};
     map['name'] = this.name;
-    map['kind'] = this.kind.name;
+    map['kind'] = EnumName(this.kind).name;
     final _contractId = this.contractId;
     if (_contractId != null) {
       map['contractId'] = _contractId;
@@ -290,7 +290,7 @@ final class UiNode implements ZorphyValueBase, ZorphyBoundedWireEncodable {
     }
     final _semanticsRole = this.semanticsRole;
     if (_semanticsRole != null) {
-      map['semanticsRole'] = _semanticsRole.name;
+      map['semanticsRole'] = EnumName(_semanticsRole).name;
     }
     map['excludeFromSemantics'] = this.excludeFromSemantics;
     map['children'] = this.children
@@ -444,6 +444,29 @@ class UiNodeMockData {
 
   static List<UiNode> list({int count = 10}) {
     return List<UiNode>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class UiNodeWireFixtures {
+  UiNodeWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UiNodeMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('kind'));
+    maps.add(Map<String, Object?>.of(base)..['contractId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['semanticsLabel'] = 12345);
+    maps.add(
+      Map<String, Object?>.of(base)..['excludeFromSemantics'] = 'not-a-bool',
+    );
+    maps.add(Map<String, Object?>.of(base)..['children'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -673,6 +696,24 @@ class SkinAssetDeclarationMockData {
   }
 }
 
+class SkinAssetDeclarationWireFixtures {
+  SkinAssetDeclarationWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SkinAssetDeclarationMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('path'));
+    maps.add(Map<String, Object?>.of(base)..['path'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('isDirectory'));
+    maps.add(Map<String, Object?>.of(base)..['isDirectory'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 final class SkinAsset implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
@@ -874,6 +915,24 @@ class SkinAssetMockData {
 
   static List<SkinAsset> list({int count = 10}) {
     return List<SkinAsset>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class SkinAssetWireFixtures {
+  SkinAssetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SkinAssetMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('path'));
+    maps.add(Map<String, Object?>.of(base)..['path'] = 12345);
+    return maps;
   }
 }
 
@@ -1122,6 +1181,26 @@ class SkinFontMockData {
 
   static List<SkinFont> list({int count = 10}) {
     return List<SkinFont>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class SkinFontWireFixtures {
+  SkinFontWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SkinFontMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('family'));
+    maps.add(Map<String, Object?>.of(base)..['family'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('assets'));
+    maps.add(Map<String, Object?>.of(base)..['assets'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -1457,6 +1536,26 @@ class SkinSpecMockData {
 
   static List<SkinSpec> list({int count = 10}) {
     return List<SkinSpec>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class SkinSpecWireFixtures {
+  SkinSpecWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SkinSpecMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('declared'));
+    maps.add(Map<String, Object?>.of(base)..['declared'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('assets'));
+    maps.add(Map<String, Object?>.of(base)..['assets'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('fonts'));
+    maps.add(Map<String, Object?>.of(base)..['fonts'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -2109,44 +2208,104 @@ abstract final class SkinSpecFields {
 final class _UiNodeDescriptor implements ZorphyValueDescriptor<UiNode> {
   const _UiNodeDescriptor._();
 
+  static final List<ZorphyDescriptorField<UiNode, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UiNode, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<UiNode, Object?>(
+      'kind',
+      (entity) => entity.kind,
+      (entity, value) => entity.copyWith(kind: value as UiNodeKind),
+    )),
+    (ZorphyDescriptorField<UiNode, Object?>(
+      'contractId',
+      (entity) => entity.contractId,
+      (entity, value) => entity.copyWith(contractId: value as String?),
+    )),
+    (ZorphyDescriptorField<UiNode, Object?>(
+      'semanticsLabel',
+      (entity) => entity.semanticsLabel,
+      (entity, value) => entity.copyWith(semanticsLabel: value as String?),
+    )),
+    (ZorphyDescriptorField<UiNode, Object?>(
+      'semanticsRole',
+      (entity) => entity.semanticsRole,
+      (entity, value) =>
+          entity.copyWith(semanticsRole: value as UiSemanticsRole?),
+    )),
+    (ZorphyDescriptorField<UiNode, Object?>(
+      'excludeFromSemantics',
+      (entity) => entity.excludeFromSemantics,
+      (entity, value) => entity.copyWith(excludeFromSemantics: value as bool),
+    )),
+    (ZorphyDescriptorField<UiNode, Object?>(
+      'children',
+      (entity) => entity.children,
+      (entity, value) => entity.copyWith(children: value as List<UiNode>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UiNode.namePointer,
+    UiNode.kindPointer,
+    UiNode.contractIdPointer,
+    UiNode.semanticsLabelPointer,
+    UiNode.semanticsRolePointer,
+    UiNode.excludeFromSemanticsPointer,
+    UiNode.childrenPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UiNode.namePointer,
+    UiNode.kindPointer,
+    UiNode.contractIdPointer,
+    UiNode.semanticsLabelPointer,
+    UiNode.semanticsRolePointer,
+    UiNode.excludeFromSemanticsPointer,
+    UiNode.childrenPointer,
+  ];
+
   String get typeName {
     return 'UiNode';
   }
 
-  List<Field<UiNode, Object?>> get fields {
+  List<ZorphyDescriptorField<UiNode, Object?>> get fields {
     return [
-      Field<UiNode, Object?>(
+      ZorphyDescriptorField<UiNode, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<UiNode, Object?>(
+      ZorphyDescriptorField<UiNode, Object?>(
         'kind',
         (entity) => entity.kind,
         (entity, value) => entity.copyWith(kind: value as UiNodeKind),
       ),
-      Field<UiNode, Object?>(
+      ZorphyDescriptorField<UiNode, Object?>(
         'contractId',
         (entity) => entity.contractId,
         (entity, value) => entity.copyWith(contractId: value as String?),
       ),
-      Field<UiNode, Object?>(
+      ZorphyDescriptorField<UiNode, Object?>(
         'semanticsLabel',
         (entity) => entity.semanticsLabel,
         (entity, value) => entity.copyWith(semanticsLabel: value as String?),
       ),
-      Field<UiNode, Object?>(
+      ZorphyDescriptorField<UiNode, Object?>(
         'semanticsRole',
         (entity) => entity.semanticsRole,
         (entity, value) =>
             entity.copyWith(semanticsRole: value as UiSemanticsRole?),
       ),
-      Field<UiNode, Object?>(
+      ZorphyDescriptorField<UiNode, Object?>(
         'excludeFromSemantics',
         (entity) => entity.excludeFromSemantics,
         (entity, value) => entity.copyWith(excludeFromSemantics: value as bool),
       ),
-      Field<UiNode, Object?>(
+      ZorphyDescriptorField<UiNode, Object?>(
         'children',
         (entity) => entity.children,
         (entity, value) => entity.copyWith(children: value as List<UiNode>),
@@ -2165,12 +2324,24 @@ final class _UiNodeDescriptor implements ZorphyValueDescriptor<UiNode> {
     return UiNode.fromWire(raw, mode: mode);
   }
 
-  Field<UiNode, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UiNode, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UiNode, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2181,18 +2352,42 @@ final class _SkinAssetDeclarationDescriptor
     implements ZorphyValueDescriptor<SkinAssetDeclaration> {
   const _SkinAssetDeclarationDescriptor._();
 
+  static final List<ZorphyDescriptorField<SkinAssetDeclaration, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SkinAssetDeclaration, Object?>(
+      'path',
+      (entity) => entity.path,
+      (entity, value) => entity.copyWith(path: value as String),
+    )),
+    (ZorphyDescriptorField<SkinAssetDeclaration, Object?>(
+      'isDirectory',
+      (entity) => entity.isDirectory,
+      (entity, value) => entity.copyWith(isDirectory: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SkinAssetDeclaration.pathPointer,
+    SkinAssetDeclaration.isDirectoryPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SkinAssetDeclaration.pathPointer,
+    SkinAssetDeclaration.isDirectoryPointer,
+  ];
+
   String get typeName {
     return 'SkinAssetDeclaration';
   }
 
-  List<Field<SkinAssetDeclaration, Object?>> get fields {
+  List<ZorphyDescriptorField<SkinAssetDeclaration, Object?>> get fields {
     return [
-      Field<SkinAssetDeclaration, Object?>(
+      ZorphyDescriptorField<SkinAssetDeclaration, Object?>(
         'path',
         (entity) => entity.path,
         (entity, value) => entity.copyWith(path: value as String),
       ),
-      Field<SkinAssetDeclaration, Object?>(
+      ZorphyDescriptorField<SkinAssetDeclaration, Object?>(
         'isDirectory',
         (entity) => entity.isDirectory,
         (entity, value) => entity.copyWith(isDirectory: value as bool),
@@ -2211,12 +2406,25 @@ final class _SkinAssetDeclarationDescriptor
     return SkinAssetDeclaration.fromWire(raw, mode: mode);
   }
 
-  Field<SkinAssetDeclaration, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SkinAssetDeclaration, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SkinAssetDeclaration, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2226,18 +2434,42 @@ final class _SkinAssetDeclarationDescriptor
 final class _SkinAssetDescriptor implements ZorphyValueDescriptor<SkinAsset> {
   const _SkinAssetDescriptor._();
 
+  static final List<ZorphyDescriptorField<SkinAsset, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SkinAsset, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<SkinAsset, Object?>(
+      'path',
+      (entity) => entity.path,
+      (entity, value) => entity.copyWith(path: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SkinAsset.namePointer,
+    SkinAsset.pathPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SkinAsset.namePointer,
+    SkinAsset.pathPointer,
+  ];
+
   String get typeName {
     return 'SkinAsset';
   }
 
-  List<Field<SkinAsset, Object?>> get fields {
+  List<ZorphyDescriptorField<SkinAsset, Object?>> get fields {
     return [
-      Field<SkinAsset, Object?>(
+      ZorphyDescriptorField<SkinAsset, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<SkinAsset, Object?>(
+      ZorphyDescriptorField<SkinAsset, Object?>(
         'path',
         (entity) => entity.path,
         (entity, value) => entity.copyWith(path: value as String),
@@ -2256,12 +2488,24 @@ final class _SkinAssetDescriptor implements ZorphyValueDescriptor<SkinAsset> {
     return SkinAsset.fromWire(raw, mode: mode);
   }
 
-  Field<SkinAsset, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SkinAsset, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SkinAsset, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2271,23 +2515,54 @@ final class _SkinAssetDescriptor implements ZorphyValueDescriptor<SkinAsset> {
 final class _SkinFontDescriptor implements ZorphyValueDescriptor<SkinFont> {
   const _SkinFontDescriptor._();
 
+  static final List<ZorphyDescriptorField<SkinFont, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SkinFont, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<SkinFont, Object?>(
+      'family',
+      (entity) => entity.family,
+      (entity, value) => entity.copyWith(family: value as String),
+    )),
+    (ZorphyDescriptorField<SkinFont, Object?>(
+      'assets',
+      (entity) => entity.assets,
+      (entity, value) => entity.copyWith(assets: value as List<String>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SkinFont.namePointer,
+    SkinFont.familyPointer,
+    SkinFont.assetsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SkinFont.namePointer,
+    SkinFont.familyPointer,
+    SkinFont.assetsPointer,
+  ];
+
   String get typeName {
     return 'SkinFont';
   }
 
-  List<Field<SkinFont, Object?>> get fields {
+  List<ZorphyDescriptorField<SkinFont, Object?>> get fields {
     return [
-      Field<SkinFont, Object?>(
+      ZorphyDescriptorField<SkinFont, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<SkinFont, Object?>(
+      ZorphyDescriptorField<SkinFont, Object?>(
         'family',
         (entity) => entity.family,
         (entity, value) => entity.copyWith(family: value as String),
       ),
-      Field<SkinFont, Object?>(
+      ZorphyDescriptorField<SkinFont, Object?>(
         'assets',
         (entity) => entity.assets,
         (entity, value) => entity.copyWith(assets: value as List<String>),
@@ -2306,12 +2581,24 @@ final class _SkinFontDescriptor implements ZorphyValueDescriptor<SkinFont> {
     return SkinFont.fromWire(raw, mode: mode);
   }
 
-  Field<SkinFont, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SkinFont, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SkinFont, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2321,24 +2608,56 @@ final class _SkinFontDescriptor implements ZorphyValueDescriptor<SkinFont> {
 final class _SkinSpecDescriptor implements ZorphyValueDescriptor<SkinSpec> {
   const _SkinSpecDescriptor._();
 
+  static final List<ZorphyDescriptorField<SkinSpec, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SkinSpec, Object?>(
+      'declared',
+      (entity) => entity.declared,
+      (entity, value) =>
+          entity.copyWith(declared: value as List<SkinAssetDeclaration>),
+    )),
+    (ZorphyDescriptorField<SkinSpec, Object?>(
+      'assets',
+      (entity) => entity.assets,
+      (entity, value) => entity.copyWith(assets: value as List<SkinAsset>),
+    )),
+    (ZorphyDescriptorField<SkinSpec, Object?>(
+      'fonts',
+      (entity) => entity.fonts,
+      (entity, value) => entity.copyWith(fonts: value as List<SkinFont>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SkinSpec.declaredPointer,
+    SkinSpec.assetsPointer,
+    SkinSpec.fontsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SkinSpec.declaredPointer,
+    SkinSpec.assetsPointer,
+    SkinSpec.fontsPointer,
+  ];
+
   String get typeName {
     return 'SkinSpec';
   }
 
-  List<Field<SkinSpec, Object?>> get fields {
+  List<ZorphyDescriptorField<SkinSpec, Object?>> get fields {
     return [
-      Field<SkinSpec, Object?>(
+      ZorphyDescriptorField<SkinSpec, Object?>(
         'declared',
         (entity) => entity.declared,
         (entity, value) =>
             entity.copyWith(declared: value as List<SkinAssetDeclaration>),
       ),
-      Field<SkinSpec, Object?>(
+      ZorphyDescriptorField<SkinSpec, Object?>(
         'assets',
         (entity) => entity.assets,
         (entity, value) => entity.copyWith(assets: value as List<SkinAsset>),
       ),
-      Field<SkinSpec, Object?>(
+      ZorphyDescriptorField<SkinSpec, Object?>(
         'fonts',
         (entity) => entity.fonts,
         (entity, value) => entity.copyWith(fonts: value as List<SkinFont>),
@@ -2357,12 +2676,24 @@ final class _SkinSpecDescriptor implements ZorphyValueDescriptor<SkinSpec> {
     return SkinSpec.fromWire(raw, mode: mode);
   }
 
-  Field<SkinSpec, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SkinSpec, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SkinSpec, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

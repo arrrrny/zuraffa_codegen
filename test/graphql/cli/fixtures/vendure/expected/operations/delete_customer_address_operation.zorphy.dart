@@ -188,6 +188,22 @@ class DeleteCustomerAddressVariablesMockData {
   }
 }
 
+class DeleteCustomerAddressVariablesWireFixtures {
+  DeleteCustomerAddressVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return DeleteCustomerAddressVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    return maps;
+  }
+}
+
 final class DeleteCustomerAddressData
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const DeleteCustomerAddressData.fromTrusted({
@@ -440,6 +456,21 @@ class DeleteCustomerAddressDataMockData {
   }
 }
 
+class DeleteCustomerAddressDataWireFixtures {
+  DeleteCustomerAddressDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return DeleteCustomerAddressDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('deleteCustomerAddress'));
+    return maps;
+  }
+}
+
 final class DeleteCustomerAddressDataDeleteCustomerAddress
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const DeleteCustomerAddressDataDeleteCustomerAddress.fromTrusted({
@@ -642,6 +673,24 @@ class DeleteCustomerAddressDataDeleteCustomerAddressMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class DeleteCustomerAddressDataDeleteCustomerAddressWireFixtures {
+  DeleteCustomerAddressDataDeleteCustomerAddressWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return DeleteCustomerAddressDataDeleteCustomerAddressMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('success'));
+    maps.add(Map<String, Object?>.of(base)..['success'] = 'not-a-bool');
+    return maps;
   }
 }
 
@@ -882,13 +931,33 @@ final class _DeleteCustomerAddressVariablesDescriptor
     implements ZorphyValueDescriptor<DeleteCustomerAddressVariables> {
   const _DeleteCustomerAddressVariablesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<DeleteCustomerAddressVariables, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<DeleteCustomerAddressVariables, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    DeleteCustomerAddressVariables.idPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    DeleteCustomerAddressVariables.idPointer,
+  ];
+
   String get typeName {
     return 'DeleteCustomerAddressVariables';
   }
 
-  List<Field<DeleteCustomerAddressVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<DeleteCustomerAddressVariables, Object?>>
+  get fields {
     return [
-      Field<DeleteCustomerAddressVariables, Object?>(
+      ZorphyDescriptorField<DeleteCustomerAddressVariables, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -907,14 +976,25 @@ final class _DeleteCustomerAddressVariablesDescriptor
     return DeleteCustomerAddressVariables.fromWire(raw, mode: mode);
   }
 
-  Field<DeleteCustomerAddressVariables, Object?>? fieldByPath(
+  ZorphyDescriptorField<DeleteCustomerAddressVariables, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<DeleteCustomerAddressVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -925,13 +1005,34 @@ final class _DeleteCustomerAddressDataDescriptor
     implements ZorphyValueDescriptor<DeleteCustomerAddressData> {
   const _DeleteCustomerAddressDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<DeleteCustomerAddressData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<DeleteCustomerAddressData, Object?>(
+      'success',
+      (entity) => entity.deleteCustomerAddress.success,
+      (entity, value) => entity.copyWith(
+        deleteCustomerAddress: entity.deleteCustomerAddress.copyWith(
+          success: value as bool,
+        ),
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    '/deleteCustomerAddress/success',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    '/deleteCustomerAddress/success',
+  ];
+
   String get typeName {
     return 'DeleteCustomerAddressData';
   }
 
-  List<Field<DeleteCustomerAddressData, Object?>> get fields {
+  List<ZorphyDescriptorField<DeleteCustomerAddressData, Object?>> get fields {
     return [
-      Field<DeleteCustomerAddressData, Object?>(
+      ZorphyDescriptorField<DeleteCustomerAddressData, Object?>(
         'deleteCustomerAddress',
         (entity) => entity.deleteCustomerAddress,
         (entity, value) => entity.copyWith(
@@ -953,12 +1054,25 @@ final class _DeleteCustomerAddressDataDescriptor
     return DeleteCustomerAddressData.fromWire(raw, mode: mode);
   }
 
-  Field<DeleteCustomerAddressData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<DeleteCustomerAddressData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<DeleteCustomerAddressData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -970,14 +1084,47 @@ final class _DeleteCustomerAddressDataDeleteCustomerAddressDescriptor
         ZorphyValueDescriptor<DeleteCustomerAddressDataDeleteCustomerAddress> {
   const _DeleteCustomerAddressDataDeleteCustomerAddressDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      DeleteCustomerAddressDataDeleteCustomerAddress,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      DeleteCustomerAddressDataDeleteCustomerAddress,
+      Object?
+    >(
+      'success',
+      (entity) => entity.success,
+      (entity, value) => entity.copyWith(success: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    DeleteCustomerAddressDataDeleteCustomerAddress.successPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    DeleteCustomerAddressDataDeleteCustomerAddress.successPointer,
+  ];
+
   String get typeName {
     return 'DeleteCustomerAddressDataDeleteCustomerAddress';
   }
 
-  List<Field<DeleteCustomerAddressDataDeleteCustomerAddress, Object?>>
+  List<
+    ZorphyDescriptorField<
+      DeleteCustomerAddressDataDeleteCustomerAddress,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<DeleteCustomerAddressDataDeleteCustomerAddress, Object?>(
+      ZorphyDescriptorField<
+        DeleteCustomerAddressDataDeleteCustomerAddress,
+        Object?
+      >(
         'success',
         (entity) => entity.success,
         (entity, value) => entity.copyWith(success: value as bool),
@@ -1001,14 +1148,30 @@ final class _DeleteCustomerAddressDataDeleteCustomerAddressDescriptor
     );
   }
 
-  Field<DeleteCustomerAddressDataDeleteCustomerAddress, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    DeleteCustomerAddressDataDeleteCustomerAddress,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    DeleteCustomerAddressDataDeleteCustomerAddress,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

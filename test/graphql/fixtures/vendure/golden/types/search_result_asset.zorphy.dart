@@ -414,8 +414,11 @@ final class SearchResultAssetPatch implements ZorphyPatch<SearchResultAsset> {
   }
 
   static ZorphyBoundaryResult<SearchResultAssetPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -436,16 +439,20 @@ final class SearchResultAssetPatch implements ZorphyPatch<SearchResultAsset> {
           );
           return map == null
               ? null
-              : Coordinate.fromWire(map)
-                    .fold<Coordinate?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/focalPoint',
-                        ),
-                      );
-                      return null;
-                    });
+              : Coordinate.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Coordinate?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/focalPoint',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return focalPointDecoded == null
             ? null
@@ -728,6 +735,37 @@ final class _SearchResultAssetDescriptor
         ZorphySingleKeyDigestible<SearchResultAsset> {
   const _SearchResultAssetDescriptor._();
 
+  static final List<ZorphyDescriptorField<SearchResultAsset, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SearchResultAsset, Object?>(
+      'focalPoint',
+      (entity) => entity.focalPoint,
+      (entity, value) => entity.copyWith(focalPoint: value as Coordinate?),
+    )),
+    (ZorphyDescriptorField<SearchResultAsset, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<SearchResultAsset, Object?>(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SearchResultAsset.focalPointPointer,
+    SearchResultAsset.idPointer,
+    SearchResultAsset.previewPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SearchResultAsset.focalPointPointer,
+    SearchResultAsset.idPointer,
+    SearchResultAsset.previewPointer,
+  ];
+
   String get typeName {
     return 'SearchResultAsset';
   }
@@ -741,9 +779,10 @@ final class _SearchResultAssetDescriptor
     return null;
   }
 
-  List<Field<SearchResultAsset, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<SearchResultAsset, Object?>>
+  get principalKeyFields {
     return [
-      Field<SearchResultAsset, Object?>(
+      ZorphyDescriptorField<SearchResultAsset, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -751,7 +790,7 @@ final class _SearchResultAssetDescriptor
     ];
   }
 
-  Field<SearchResultAsset, Object?> get principalKeyField {
+  ZorphyDescriptorField<SearchResultAsset, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -815,19 +854,19 @@ final class _SearchResultAssetDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<SearchResultAsset, Object?>> get fields {
+  List<ZorphyDescriptorField<SearchResultAsset, Object?>> get fields {
     return [
-      Field<SearchResultAsset, Object?>(
+      ZorphyDescriptorField<SearchResultAsset, Object?>(
         'focalPoint',
         (entity) => entity.focalPoint,
         (entity, value) => entity.copyWith(focalPoint: value as Coordinate?),
       ),
-      Field<SearchResultAsset, Object?>(
+      ZorphyDescriptorField<SearchResultAsset, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<SearchResultAsset, Object?>(
+      ZorphyDescriptorField<SearchResultAsset, Object?>(
         'preview',
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
@@ -892,23 +931,17 @@ final class _SearchResultAssetDescriptor
     return entity.id;
   }
 
-  Field<SearchResultAsset, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<SearchResultAsset, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<SearchResultAsset> a,
     ZorphyPatch<SearchResultAsset> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<SearchResultAsset> composePatches(
@@ -916,5 +949,22 @@ final class _SearchResultAssetDescriptor
     ZorphyPatch<SearchResultAsset> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<SearchResultAsset, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

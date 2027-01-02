@@ -362,11 +362,13 @@ final class UpdateUrlEndpointInput
     final Object? raw_channel = rawMap['channel'];
     UrlChannel? _channel;
     if (raw_channel != null) {
-      _channel = ZorphyPatchWire.enumByName<UrlChannel>(
+      _channel = _boundaryEnumFromWire<UrlChannel>(
         UrlChannel.values,
         raw_channel,
+        (v) => UrlChannel.fromWire(v),
         channelPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_priority = rawMap['priority'];
@@ -386,21 +388,25 @@ final class UpdateUrlEndpointInput
     final Object? raw_patternType = rawMap['patternType'];
     UrlPatternType? _patternType;
     if (raw_patternType != null) {
-      _patternType = ZorphyPatchWire.enumByName<UrlPatternType>(
+      _patternType = _boundaryEnumFromWire<UrlPatternType>(
         UrlPatternType.values,
         raw_patternType,
+        (v) => UrlPatternType.fromWire(v),
         patternTypePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_spaceEncoding = rawMap['spaceEncoding'];
     SpaceEncoding? _spaceEncoding;
     if (raw_spaceEncoding != null) {
-      _spaceEncoding = ZorphyPatchWire.enumByName<SpaceEncoding>(
+      _spaceEncoding = _boundaryEnumFromWire<SpaceEncoding>(
         SpaceEncoding.values,
         raw_spaceEncoding,
+        (v) => SpaceEncoding.fromWire(v),
         spaceEncodingPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_parameterMappings = rawMap['parameterMappings'];
@@ -580,21 +586,25 @@ final class UpdateUrlEndpointInput
     final Object? raw_clientType = rawMap['clientType'];
     HttpClientType? _clientType;
     if (raw_clientType != null) {
-      _clientType = ZorphyPatchWire.enumByName<HttpClientType>(
+      _clientType = _boundaryEnumFromWire<HttpClientType>(
         HttpClientType.values,
         raw_clientType,
+        (v) => HttpClientType.fromWire(v),
         clientTypePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_userAgent = rawMap['userAgent'];
     UserAgentType? _userAgent;
     if (raw_userAgent != null) {
-      _userAgent = ZorphyPatchWire.enumByName<UserAgentType>(
+      _userAgent = _boundaryEnumFromWire<UserAgentType>(
         UserAgentType.values,
         raw_userAgent,
+        (v) => UserAgentType.fromWire(v),
         userAgentPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_headers = rawMap['headers'];
@@ -624,21 +634,25 @@ final class UpdateUrlEndpointInput
     final Object? raw_requestType = rawMap['requestType'];
     RequestType? _requestType;
     if (raw_requestType != null) {
-      _requestType = ZorphyPatchWire.enumByName<RequestType>(
+      _requestType = _boundaryEnumFromWire<RequestType>(
         RequestType.values,
         raw_requestType,
+        (v) => RequestType.fromWire(v),
         requestTypePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_responseType = rawMap['responseType'];
     HttpResponseType? _responseType;
     if (raw_responseType != null) {
-      _responseType = ZorphyPatchWire.enumByName<HttpResponseType>(
+      _responseType = _boundaryEnumFromWire<HttpResponseType>(
         HttpResponseType.values,
         raw_responseType,
+        (v) => HttpResponseType.fromWire(v),
         responseTypePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_pageType = rawMap['pageType'];
@@ -676,11 +690,13 @@ final class UpdateUrlEndpointInput
     final Object? raw_payloadType = rawMap['payloadType'];
     HttpPayload? _payloadType;
     if (raw_payloadType != null) {
-      _payloadType = ZorphyPatchWire.enumByName<HttpPayload>(
+      _payloadType = _boundaryEnumFromWire<HttpPayload>(
         HttpPayload.values,
         raw_payloadType,
+        (v) => HttpPayload.fromWire(v),
         payloadTypePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_isRequired = rawMap['isRequired'];
@@ -750,7 +766,7 @@ final class UpdateUrlEndpointInput
     final map = <String, Object?>{};
     final _channel = this.channel;
     if (_channel != null) {
-      map['channel'] = _channel.name;
+      map['channel'] = _channel.toWire();
     }
     final _priority = this.priority;
     if (_priority != null) {
@@ -762,11 +778,11 @@ final class UpdateUrlEndpointInput
     }
     final _patternType = this.patternType;
     if (_patternType != null) {
-      map['patternType'] = _patternType.name;
+      map['patternType'] = _patternType.toWire();
     }
     final _spaceEncoding = this.spaceEncoding;
     if (_spaceEncoding != null) {
-      map['spaceEncoding'] = _spaceEncoding.name;
+      map['spaceEncoding'] = _spaceEncoding.toWire();
     }
     final _parameterMappings = this.parameterMappings;
     if (_parameterMappings != null) {
@@ -826,11 +842,11 @@ final class UpdateUrlEndpointInput
     }
     final _clientType = this.clientType;
     if (_clientType != null) {
-      map['clientType'] = _clientType.name;
+      map['clientType'] = _clientType.toWire();
     }
     final _userAgent = this.userAgent;
     if (_userAgent != null) {
-      map['userAgent'] = _userAgent.name;
+      map['userAgent'] = _userAgent.toWire();
     }
     final _headers = this.headers;
     if (_headers != null) {
@@ -850,11 +866,11 @@ final class UpdateUrlEndpointInput
     }
     final _requestType = this.requestType;
     if (_requestType != null) {
-      map['requestType'] = _requestType.name;
+      map['requestType'] = _requestType.toWire();
     }
     final _responseType = this.responseType;
     if (_responseType != null) {
-      map['responseType'] = _responseType.name;
+      map['responseType'] = _responseType.toWire();
     }
     final _pageType = this.pageType;
     if (_pageType != null) {
@@ -874,7 +890,7 @@ final class UpdateUrlEndpointInput
     }
     final _payloadType = this.payloadType;
     if (_payloadType != null) {
-      map['payloadType'] = _payloadType.name;
+      map['payloadType'] = _payloadType.toWire();
     }
     final _isRequired = this.isRequired;
     if (_isRequired != null) {
@@ -1322,6 +1338,39 @@ class UpdateUrlEndpointInputMockData {
   }
 }
 
+class UpdateUrlEndpointInputWireFixtures {
+  UpdateUrlEndpointInputWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateUrlEndpointInputMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['priority'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['urlPattern'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['queryFormat'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['maxQueryLength'] = 'not-an-int');
+    maps.add(
+      Map<String, Object?>.of(base)..['isParsedOnClient'] = 'not-a-bool',
+    );
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['pathPatterns'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['requiresHtml'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['parsers'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['pageType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['timeout'] = 'not-an-int');
+    maps.add(
+      Map<String, Object?>.of(base)..['useSparkUrlForParsing'] = 'not-a-bool',
+    );
+    maps.add(Map<String, Object?>.of(base)..['forceRefresh'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['isRequired'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['domain'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -1398,6 +1447,42 @@ List<Object?>? _boundaryList(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [UpdateUrlEndpointInput] — one per writable field.
@@ -2458,177 +2543,413 @@ final class _UpdateUrlEndpointInputDescriptor
     implements ZorphyValueDescriptor<UpdateUrlEndpointInput> {
   const _UpdateUrlEndpointInputDescriptor._();
 
+  static final List<ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'channel',
+      (entity) => entity.channel,
+      (entity, value) => entity.copyWith(channel: value as UrlChannel?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'priority',
+      (entity) => entity.priority,
+      (entity, value) => entity.copyWith(priority: value as int?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'urlPattern',
+      (entity) => entity.urlPattern,
+      (entity, value) => entity.copyWith(urlPattern: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'patternType',
+      (entity) => entity.patternType,
+      (entity, value) => entity.copyWith(patternType: value as UrlPatternType?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'spaceEncoding',
+      (entity) => entity.spaceEncoding,
+      (entity, value) =>
+          entity.copyWith(spaceEncoding: value as SpaceEncoding?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'parameterMappings',
+      (entity) => entity.parameterMappings,
+      (entity, value) => entity.copyWith(parameterMappings: value),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'additionalParams',
+      (entity) => entity.additionalParams,
+      (entity, value) => entity.copyWith(additionalParams: value),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'queryFormat',
+      (entity) => entity.queryFormat,
+      (entity, value) => entity.copyWith(queryFormat: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'maxQueryLength',
+      (entity) => entity.maxQueryLength,
+      (entity, value) => entity.copyWith(maxQueryLength: value as int?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'isParsedOnClient',
+      (entity) => entity.isParsedOnClient,
+      (entity, value) => entity.copyWith(isParsedOnClient: value as bool?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'pathPatterns',
+      (entity) => entity.pathPatterns,
+      (entity, value) => entity.copyWith(pathPatterns: value as List<String>?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'requiresHtml',
+      (entity) => entity.requiresHtml,
+      (entity, value) => entity.copyWith(requiresHtml: value as bool?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'urlCleaner',
+      (entity) => entity.urlCleaner,
+      (entity, value) => entity.copyWith(urlCleaner: value as UrlCleanerInput?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'pagination',
+      (entity) => entity.pagination,
+      (entity, value) => entity.copyWith(pagination: value as PaginationInput?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'filtering',
+      (entity) => entity.filtering,
+      (entity, value) => entity.copyWith(filtering: value),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'parsers',
+      (entity) => entity.parsers,
+      (entity, value) => entity.copyWith(parsers: value as List<ParserInput>?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'clientType',
+      (entity) => entity.clientType,
+      (entity, value) => entity.copyWith(clientType: value as HttpClientType?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'userAgent',
+      (entity) => entity.userAgent,
+      (entity, value) => entity.copyWith(userAgent: value as UserAgentType?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'headers',
+      (entity) => entity.headers,
+      (entity, value) => entity.copyWith(headers: value),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'globalSlots',
+      (entity) => entity.globalSlots,
+      (entity, value) => entity.copyWith(globalSlots: value),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'cookies',
+      (entity) => entity.cookies,
+      (entity, value) => entity.copyWith(cookies: value),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'body',
+      (entity) => entity.body,
+      (entity, value) => entity.copyWith(body: value),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'requestType',
+      (entity) => entity.requestType,
+      (entity, value) => entity.copyWith(requestType: value as RequestType?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'responseType',
+      (entity) => entity.responseType,
+      (entity, value) =>
+          entity.copyWith(responseType: value as HttpResponseType?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'pageType',
+      (entity) => entity.pageType,
+      (entity, value) => entity.copyWith(pageType: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'timeout',
+      (entity) => entity.timeout,
+      (entity, value) => entity.copyWith(timeout: value as int?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'useSparkUrlForParsing',
+      (entity) => entity.useSparkUrlForParsing,
+      (entity, value) => entity.copyWith(useSparkUrlForParsing: value as bool?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'forceRefresh',
+      (entity) => entity.forceRefresh,
+      (entity, value) => entity.copyWith(forceRefresh: value as bool?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'payloadType',
+      (entity) => entity.payloadType,
+      (entity, value) => entity.copyWith(payloadType: value as HttpPayload?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'isRequired',
+      (entity) => entity.isRequired,
+      (entity, value) => entity.copyWith(isRequired: value as bool?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
+      'domain',
+      (entity) => entity.domain,
+      (entity, value) => entity.copyWith(domain: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateUrlEndpointInput.channelPointer,
+    UpdateUrlEndpointInput.priorityPointer,
+    UpdateUrlEndpointInput.urlPatternPointer,
+    UpdateUrlEndpointInput.patternTypePointer,
+    UpdateUrlEndpointInput.spaceEncodingPointer,
+    UpdateUrlEndpointInput.parameterMappingsPointer,
+    UpdateUrlEndpointInput.additionalParamsPointer,
+    UpdateUrlEndpointInput.queryFormatPointer,
+    UpdateUrlEndpointInput.maxQueryLengthPointer,
+    UpdateUrlEndpointInput.isParsedOnClientPointer,
+    UpdateUrlEndpointInput.namePointer,
+    UpdateUrlEndpointInput.pathPatternsPointer,
+    UpdateUrlEndpointInput.requiresHtmlPointer,
+    UpdateUrlEndpointInput.urlCleanerPointer,
+    UpdateUrlEndpointInput.paginationPointer,
+    UpdateUrlEndpointInput.filteringPointer,
+    UpdateUrlEndpointInput.parsersPointer,
+    UpdateUrlEndpointInput.clientTypePointer,
+    UpdateUrlEndpointInput.userAgentPointer,
+    UpdateUrlEndpointInput.headersPointer,
+    UpdateUrlEndpointInput.globalSlotsPointer,
+    UpdateUrlEndpointInput.cookiesPointer,
+    UpdateUrlEndpointInput.bodyPointer,
+    UpdateUrlEndpointInput.requestTypePointer,
+    UpdateUrlEndpointInput.responseTypePointer,
+    UpdateUrlEndpointInput.pageTypePointer,
+    UpdateUrlEndpointInput.timeoutPointer,
+    UpdateUrlEndpointInput.useSparkUrlForParsingPointer,
+    UpdateUrlEndpointInput.forceRefreshPointer,
+    UpdateUrlEndpointInput.payloadTypePointer,
+    UpdateUrlEndpointInput.isRequiredPointer,
+    UpdateUrlEndpointInput.domainPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateUrlEndpointInput.channelPointer,
+    UpdateUrlEndpointInput.priorityPointer,
+    UpdateUrlEndpointInput.urlPatternPointer,
+    UpdateUrlEndpointInput.patternTypePointer,
+    UpdateUrlEndpointInput.spaceEncodingPointer,
+    UpdateUrlEndpointInput.parameterMappingsPointer,
+    UpdateUrlEndpointInput.additionalParamsPointer,
+    UpdateUrlEndpointInput.queryFormatPointer,
+    UpdateUrlEndpointInput.maxQueryLengthPointer,
+    UpdateUrlEndpointInput.isParsedOnClientPointer,
+    UpdateUrlEndpointInput.namePointer,
+    UpdateUrlEndpointInput.pathPatternsPointer,
+    UpdateUrlEndpointInput.requiresHtmlPointer,
+    UpdateUrlEndpointInput.urlCleanerPointer,
+    UpdateUrlEndpointInput.paginationPointer,
+    UpdateUrlEndpointInput.filteringPointer,
+    UpdateUrlEndpointInput.parsersPointer,
+    UpdateUrlEndpointInput.clientTypePointer,
+    UpdateUrlEndpointInput.userAgentPointer,
+    UpdateUrlEndpointInput.headersPointer,
+    UpdateUrlEndpointInput.globalSlotsPointer,
+    UpdateUrlEndpointInput.cookiesPointer,
+    UpdateUrlEndpointInput.bodyPointer,
+    UpdateUrlEndpointInput.requestTypePointer,
+    UpdateUrlEndpointInput.responseTypePointer,
+    UpdateUrlEndpointInput.pageTypePointer,
+    UpdateUrlEndpointInput.timeoutPointer,
+    UpdateUrlEndpointInput.useSparkUrlForParsingPointer,
+    UpdateUrlEndpointInput.forceRefreshPointer,
+    UpdateUrlEndpointInput.payloadTypePointer,
+    UpdateUrlEndpointInput.isRequiredPointer,
+    UpdateUrlEndpointInput.domainPointer,
+  ];
+
   String get typeName {
     return 'UpdateUrlEndpointInput';
   }
 
-  List<Field<UpdateUrlEndpointInput, Object?>> get fields {
+  List<ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>> get fields {
     return [
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'channel',
         (entity) => entity.channel,
         (entity, value) => entity.copyWith(channel: value as UrlChannel?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'priority',
         (entity) => entity.priority,
         (entity, value) => entity.copyWith(priority: value as int?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'urlPattern',
         (entity) => entity.urlPattern,
         (entity, value) => entity.copyWith(urlPattern: value as String?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'patternType',
         (entity) => entity.patternType,
         (entity, value) =>
             entity.copyWith(patternType: value as UrlPatternType?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'spaceEncoding',
         (entity) => entity.spaceEncoding,
         (entity, value) =>
             entity.copyWith(spaceEncoding: value as SpaceEncoding?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'parameterMappings',
         (entity) => entity.parameterMappings,
         (entity, value) => entity.copyWith(parameterMappings: value),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'additionalParams',
         (entity) => entity.additionalParams,
         (entity, value) => entity.copyWith(additionalParams: value),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'queryFormat',
         (entity) => entity.queryFormat,
         (entity, value) => entity.copyWith(queryFormat: value as String?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'maxQueryLength',
         (entity) => entity.maxQueryLength,
         (entity, value) => entity.copyWith(maxQueryLength: value as int?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'isParsedOnClient',
         (entity) => entity.isParsedOnClient,
         (entity, value) => entity.copyWith(isParsedOnClient: value as bool?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'pathPatterns',
         (entity) => entity.pathPatterns,
         (entity, value) =>
             entity.copyWith(pathPatterns: value as List<String>?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'requiresHtml',
         (entity) => entity.requiresHtml,
         (entity, value) => entity.copyWith(requiresHtml: value as bool?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'urlCleaner',
         (entity) => entity.urlCleaner,
         (entity, value) =>
             entity.copyWith(urlCleaner: value as UrlCleanerInput?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'pagination',
         (entity) => entity.pagination,
         (entity, value) =>
             entity.copyWith(pagination: value as PaginationInput?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'filtering',
         (entity) => entity.filtering,
         (entity, value) => entity.copyWith(filtering: value),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'parsers',
         (entity) => entity.parsers,
         (entity, value) =>
             entity.copyWith(parsers: value as List<ParserInput>?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'clientType',
         (entity) => entity.clientType,
         (entity, value) =>
             entity.copyWith(clientType: value as HttpClientType?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'userAgent',
         (entity) => entity.userAgent,
         (entity, value) => entity.copyWith(userAgent: value as UserAgentType?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'headers',
         (entity) => entity.headers,
         (entity, value) => entity.copyWith(headers: value),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'globalSlots',
         (entity) => entity.globalSlots,
         (entity, value) => entity.copyWith(globalSlots: value),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'cookies',
         (entity) => entity.cookies,
         (entity, value) => entity.copyWith(cookies: value),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'body',
         (entity) => entity.body,
         (entity, value) => entity.copyWith(body: value),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'requestType',
         (entity) => entity.requestType,
         (entity, value) => entity.copyWith(requestType: value as RequestType?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'responseType',
         (entity) => entity.responseType,
         (entity, value) =>
             entity.copyWith(responseType: value as HttpResponseType?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'pageType',
         (entity) => entity.pageType,
         (entity, value) => entity.copyWith(pageType: value as String?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'timeout',
         (entity) => entity.timeout,
         (entity, value) => entity.copyWith(timeout: value as int?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'useSparkUrlForParsing',
         (entity) => entity.useSparkUrlForParsing,
         (entity, value) =>
             entity.copyWith(useSparkUrlForParsing: value as bool?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'forceRefresh',
         (entity) => entity.forceRefresh,
         (entity, value) => entity.copyWith(forceRefresh: value as bool?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'payloadType',
         (entity) => entity.payloadType,
         (entity, value) => entity.copyWith(payloadType: value as HttpPayload?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'isRequired',
         (entity) => entity.isRequired,
         (entity, value) => entity.copyWith(isRequired: value as bool?),
       ),
-      Field<UpdateUrlEndpointInput, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>(
         'domain',
         (entity) => entity.domain,
         (entity, value) => entity.copyWith(domain: value as String?),
@@ -2647,12 +2968,25 @@ final class _UpdateUrlEndpointInputDescriptor
     return UpdateUrlEndpointInput.fromWire(raw, mode: mode);
   }
 
-  Field<UpdateUrlEndpointInput, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UpdateUrlEndpointInput, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

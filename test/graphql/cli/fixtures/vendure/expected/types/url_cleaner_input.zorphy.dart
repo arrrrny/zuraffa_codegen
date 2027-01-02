@@ -352,6 +352,23 @@ class UrlCleanerInputMockData {
   }
 }
 
+class UrlCleanerInputWireFixtures {
+  UrlCleanerInputWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UrlCleanerInputMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['whitelistParams'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['blacklistParams'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['cleanerName'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -546,30 +563,70 @@ final class _UrlCleanerInputDescriptor
     implements ZorphyValueDescriptor<UrlCleanerInput> {
   const _UrlCleanerInputDescriptor._();
 
+  static final List<ZorphyDescriptorField<UrlCleanerInput, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UrlCleanerInput, Object?>(
+      'whitelistParams',
+      (entity) => entity.whitelistParams,
+      (entity, value) =>
+          entity.copyWith(whitelistParams: value as List<String>?),
+    )),
+    (ZorphyDescriptorField<UrlCleanerInput, Object?>(
+      'blacklistParams',
+      (entity) => entity.blacklistParams,
+      (entity, value) =>
+          entity.copyWith(blacklistParams: value as List<String>?),
+    )),
+    (ZorphyDescriptorField<UrlCleanerInput, Object?>(
+      'appendParams',
+      (entity) => entity.appendParams,
+      (entity, value) => entity.copyWith(appendParams: value),
+    )),
+    (ZorphyDescriptorField<UrlCleanerInput, Object?>(
+      'cleanerName',
+      (entity) => entity.cleanerName,
+      (entity, value) => entity.copyWith(cleanerName: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UrlCleanerInput.whitelistParamsPointer,
+    UrlCleanerInput.blacklistParamsPointer,
+    UrlCleanerInput.appendParamsPointer,
+    UrlCleanerInput.cleanerNamePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UrlCleanerInput.whitelistParamsPointer,
+    UrlCleanerInput.blacklistParamsPointer,
+    UrlCleanerInput.appendParamsPointer,
+    UrlCleanerInput.cleanerNamePointer,
+  ];
+
   String get typeName {
     return 'UrlCleanerInput';
   }
 
-  List<Field<UrlCleanerInput, Object?>> get fields {
+  List<ZorphyDescriptorField<UrlCleanerInput, Object?>> get fields {
     return [
-      Field<UrlCleanerInput, Object?>(
+      ZorphyDescriptorField<UrlCleanerInput, Object?>(
         'whitelistParams',
         (entity) => entity.whitelistParams,
         (entity, value) =>
             entity.copyWith(whitelistParams: value as List<String>?),
       ),
-      Field<UrlCleanerInput, Object?>(
+      ZorphyDescriptorField<UrlCleanerInput, Object?>(
         'blacklistParams',
         (entity) => entity.blacklistParams,
         (entity, value) =>
             entity.copyWith(blacklistParams: value as List<String>?),
       ),
-      Field<UrlCleanerInput, Object?>(
+      ZorphyDescriptorField<UrlCleanerInput, Object?>(
         'appendParams',
         (entity) => entity.appendParams,
         (entity, value) => entity.copyWith(appendParams: value),
       ),
-      Field<UrlCleanerInput, Object?>(
+      ZorphyDescriptorField<UrlCleanerInput, Object?>(
         'cleanerName',
         (entity) => entity.cleanerName,
         (entity, value) => entity.copyWith(cleanerName: value as String?),
@@ -588,12 +645,26 @@ final class _UrlCleanerInputDescriptor
     return UrlCleanerInput.fromWire(raw, mode: mode);
   }
 
-  Field<UrlCleanerInput, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UrlCleanerInput, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UrlCleanerInput, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

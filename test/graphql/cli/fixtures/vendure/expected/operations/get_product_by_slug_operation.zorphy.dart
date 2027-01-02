@@ -198,6 +198,22 @@ class GetProductBySlugVariablesMockData {
   }
 }
 
+class GetProductBySlugVariablesWireFixtures {
+  GetProductBySlugVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('slug'));
+    maps.add(Map<String, Object?>.of(base)..['slug'] = 12345);
+    return maps;
+  }
+}
+
 final class GetProductBySlugData
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugData.fromTrusted({this.product});
@@ -352,6 +368,27 @@ final class GetProductBySlugData
   static ZorphyLens<GetProductBySlugData, Object?>? resolvePath(
     String pointer,
   ) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/product/')) {
+        final nested = GetProductBySlugDataProduct.resolvePath(remainder);
+        if (nested == null) return null;
+        return ZorphyLens<GetProductBySlugData, Object?>(
+          path: productPointer + nested.path,
+          get: (root) {
+            final product = root.product;
+            return product == null ? null : nested.get(product);
+          },
+          set: (root, value) {
+            final product = root.product;
+            if (product == null) return root;
+            if (value == null) return root;
+            return root.copyWith(product: nested.set(product, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       productPointer => ZorphyLens<GetProductBySlugData, Object?>(
         path: productPointer,
@@ -415,6 +452,19 @@ class GetProductBySlugDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataWireFixtures {
+  GetProductBySlugDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
   }
 }
 
@@ -654,13 +704,14 @@ final class GetProductBySlugDataProduct
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -924,7 +975,7 @@ final class GetProductBySlugDataProduct
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['slug'] = this.slug;
     map['description'] = this.description;
@@ -994,6 +1045,27 @@ final class GetProductBySlugDataProduct
               set: (root, value) => root.copyWith(variantList: value),
             )
             .then(nested);
+      }
+      if (pointer.startsWith('/featuredAsset/')) {
+        final nested = GetProductBySlugDataProductFeaturedAsset.resolvePath(
+          remainder,
+        );
+        if (nested == null) return null;
+        return ZorphyLens<GetProductBySlugDataProduct, Object?>(
+          path: featuredAssetPointer + nested.path,
+          get: (root) {
+            final featuredAsset = root.featuredAsset;
+            return featuredAsset == null ? null : nested.get(featuredAsset);
+          },
+          set: (root, value) {
+            final featuredAsset = root.featuredAsset;
+            if (featuredAsset == null) return root;
+            if (value == null) return root;
+            return root.copyWith(
+              featuredAsset: nested.set(featuredAsset, value),
+            );
+          },
+        );
       }
     }
     return switch (pointer) {
@@ -1254,6 +1326,46 @@ class GetProductBySlugDataProductMockData {
   }
 }
 
+class GetProductBySlugDataProductWireFixtures {
+  GetProductBySlugDataProductWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('slug'));
+    maps.add(Map<String, Object?>.of(base)..['slug'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('enabled'));
+    maps.add(Map<String, Object?>.of(base)..['enabled'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('assets'));
+    maps.add(Map<String, Object?>.of(base)..['assets'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('variants'));
+    maps.add(Map<String, Object?>.of(base)..['variants'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('variantList'));
+    maps.add(Map<String, Object?>.of(base)..remove('optionGroups'));
+    maps.add(Map<String, Object?>.of(base)..['optionGroups'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('facetValues'));
+    maps.add(Map<String, Object?>.of(base)..['facetValues'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductFeaturedAsset
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetProductBySlugDataProductFeaturedAsset.fromTrusted({
@@ -1469,11 +1581,13 @@ final class GetProductBySlugDataProductFeaturedAsset
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AssetType? _type = ZorphyPatchWire.enumByName<AssetType>(
+    final AssetType? _type = _boundaryEnumFromWire<AssetType>(
       AssetType.values,
       raw_type,
+      (v) => AssetType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_fileSize = rawMap['fileSize'];
     final int? _fileSize = _boundaryAs<int>(
@@ -1594,7 +1708,7 @@ final class GetProductBySlugDataProductFeaturedAsset
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
     map['name'] = this.name;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['fileSize'] = this.fileSize;
     map['mimeType'] = this.mimeType;
     map['width'] = this.width;
@@ -1631,6 +1745,30 @@ final class GetProductBySlugDataProductFeaturedAsset
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<GetProductBySlugDataProductFeaturedAsset, Object?>?
   resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/focalPoint/')) {
+        final nested =
+            GetProductBySlugDataProductFeaturedAssetFocalPoint.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<GetProductBySlugDataProductFeaturedAsset, Object?>(
+          path: focalPointPointer + nested.path,
+          get: (root) {
+            final focalPoint = root.focalPoint;
+            return focalPoint == null ? null : nested.get(focalPoint);
+          },
+          set: (root, value) {
+            final focalPoint = root.focalPoint;
+            if (focalPoint == null) return root;
+            if (value == null) return root;
+            return root.copyWith(focalPoint: nested.set(focalPoint, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       createdAtPointer =>
         ZorphyLens<GetProductBySlugDataProductFeaturedAsset, Object?>(
@@ -1837,6 +1975,44 @@ class GetProductBySlugDataProductFeaturedAssetMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductFeaturedAssetWireFixtures {
+  GetProductBySlugDataProductFeaturedAssetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductFeaturedAssetMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('fileSize'));
+    maps.add(Map<String, Object?>.of(base)..['fileSize'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('mimeType'));
+    maps.add(Map<String, Object?>.of(base)..['mimeType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('width'));
+    maps.add(Map<String, Object?>.of(base)..['width'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('height'));
+    maps.add(Map<String, Object?>.of(base)..['height'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('source'));
+    maps.add(Map<String, Object?>.of(base)..['source'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('preview'));
+    maps.add(Map<String, Object?>.of(base)..['preview'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('tags'));
+    maps.add(Map<String, Object?>.of(base)..['tags'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -2072,6 +2248,26 @@ class GetProductBySlugDataProductFeaturedAssetFocalPointMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductFeaturedAssetFocalPointWireFixtures {
+  GetProductBySlugDataProductFeaturedAssetFocalPointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductFeaturedAssetFocalPointMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('x'));
+    maps.add(Map<String, Object?>.of(base)..['x'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('y'));
+    maps.add(Map<String, Object?>.of(base)..['y'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -2352,6 +2548,30 @@ class GetProductBySlugDataProductFeaturedAssetTagsMockData {
   }
 }
 
+class GetProductBySlugDataProductFeaturedAssetTagsWireFixtures {
+  GetProductBySlugDataProductFeaturedAssetTagsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductFeaturedAssetTagsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductAssets
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetProductBySlugDataProductAssets.fromTrusted({
@@ -2564,11 +2784,13 @@ final class GetProductBySlugDataProductAssets
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AssetType? _type = ZorphyPatchWire.enumByName<AssetType>(
+    final AssetType? _type = _boundaryEnumFromWire<AssetType>(
       AssetType.values,
       raw_type,
+      (v) => AssetType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_fileSize = rawMap['fileSize'];
     final int? _fileSize = _boundaryAs<int>(
@@ -2689,7 +2911,7 @@ final class GetProductBySlugDataProductAssets
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
     map['name'] = this.name;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['fileSize'] = this.fileSize;
     map['mimeType'] = this.mimeType;
     map['width'] = this.width;
@@ -2728,6 +2950,29 @@ final class GetProductBySlugDataProductAssets
   static ZorphyLens<GetProductBySlugDataProductAssets, Object?>? resolvePath(
     String pointer,
   ) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/focalPoint/')) {
+        final nested = GetProductBySlugDataProductAssetsFocalPoint.resolvePath(
+          remainder,
+        );
+        if (nested == null) return null;
+        return ZorphyLens<GetProductBySlugDataProductAssets, Object?>(
+          path: focalPointPointer + nested.path,
+          get: (root) {
+            final focalPoint = root.focalPoint;
+            return focalPoint == null ? null : nested.get(focalPoint);
+          },
+          set: (root, value) {
+            final focalPoint = root.focalPoint;
+            if (focalPoint == null) return root;
+            if (value == null) return root;
+            return root.copyWith(focalPoint: nested.set(focalPoint, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       createdAtPointer =>
         ZorphyLens<GetProductBySlugDataProductAssets, Object?>(
@@ -2923,6 +3168,44 @@ class GetProductBySlugDataProductAssetsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductAssetsWireFixtures {
+  GetProductBySlugDataProductAssetsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductAssetsMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('fileSize'));
+    maps.add(Map<String, Object?>.of(base)..['fileSize'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('mimeType'));
+    maps.add(Map<String, Object?>.of(base)..['mimeType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('width'));
+    maps.add(Map<String, Object?>.of(base)..['width'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('height'));
+    maps.add(Map<String, Object?>.of(base)..['height'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('source'));
+    maps.add(Map<String, Object?>.of(base)..['source'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('preview'));
+    maps.add(Map<String, Object?>.of(base)..['preview'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('tags'));
+    maps.add(Map<String, Object?>.of(base)..['tags'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -3139,6 +3422,26 @@ class GetProductBySlugDataProductAssetsFocalPointMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductAssetsFocalPointWireFixtures {
+  GetProductBySlugDataProductAssetsFocalPointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductAssetsFocalPointMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('x'));
+    maps.add(Map<String, Object?>.of(base)..['x'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('y'));
+    maps.add(Map<String, Object?>.of(base)..['y'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -3411,6 +3714,29 @@ class GetProductBySlugDataProductAssetsTagsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductAssetsTagsWireFixtures {
+  GetProductBySlugDataProductAssetsTagsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductAssetsTagsMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -3693,13 +4019,14 @@ final class GetProductBySlugDataProductVariants
       violations,
     );
     final Object? raw_currencyCode = rawMap['currencyCode'];
-    final CurrencyCode? _currencyCode =
-        ZorphyPatchWire.enumByName<CurrencyCode>(
-          CurrencyCode.values,
-          raw_currencyCode,
-          currencyCodePointer,
-          violations,
-        );
+    final CurrencyCode? _currencyCode = _boundaryEnumFromWire<CurrencyCode>(
+      CurrencyCode.values,
+      raw_currencyCode,
+      (v) => CurrencyCode.fromWire(v),
+      currencyCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_product = rawMap['product'];
@@ -3737,13 +4064,14 @@ final class GetProductBySlugDataProductVariants
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_sku = rawMap['sku'];
     final String? _sku = _boundaryAs<String>(raw_sku, skuPointer, violations);
     final Object? raw_name = rawMap['name'];
@@ -3947,12 +4275,12 @@ final class GetProductBySlugDataProductVariants
         .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
         .toList();
     map['createdAt'] = this.createdAt.toIso8601String();
-    map['currencyCode'] = this.currencyCode.name;
+    map['currencyCode'] = this.currencyCode.toWire();
     map['id'] = this.id;
     map['product'] = this.product.toWire(depth: depth + 1, maxDepth: maxDepth);
     map['productId'] = this.productId;
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['sku'] = this.sku;
     map['name'] = this.name;
     final _featuredAsset = this.featuredAsset;
@@ -4033,6 +4361,28 @@ final class GetProductBySlugDataProductVariants
               set: (root, value) => root.copyWith(taxCategory: value),
             )
             .then(nested);
+      }
+      if (pointer.startsWith('/featuredAsset/')) {
+        final nested =
+            GetProductBySlugDataProductVariantsFeaturedAsset.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<GetProductBySlugDataProductVariants, Object?>(
+          path: featuredAssetPointer + nested.path,
+          get: (root) {
+            final featuredAsset = root.featuredAsset;
+            return featuredAsset == null ? null : nested.get(featuredAsset);
+          },
+          set: (root, value) {
+            final featuredAsset = root.featuredAsset;
+            if (featuredAsset == null) return root;
+            if (value == null) return root;
+            return root.copyWith(
+              featuredAsset: nested.set(featuredAsset, value),
+            );
+          },
+        );
       }
     }
     return switch (pointer) {
@@ -4343,6 +4693,51 @@ class GetProductBySlugDataProductVariantsMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantsWireFixtures {
+  GetProductBySlugDataProductVariantsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('assets'));
+    maps.add(Map<String, Object?>.of(base)..['assets'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('currencyCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('product'));
+    maps.add(Map<String, Object?>.of(base)..remove('productId'));
+    maps.add(Map<String, Object?>.of(base)..['productId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('sku'));
+    maps.add(Map<String, Object?>.of(base)..['sku'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('price'));
+    maps.add(Map<String, Object?>.of(base)..['price'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('priceWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['priceWithTax'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('stockLevel'));
+    maps.add(Map<String, Object?>.of(base)..['stockLevel'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taxCategory'));
+    maps.add(Map<String, Object?>.of(base)..remove('options'));
+    maps.add(Map<String, Object?>.of(base)..['options'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('facetValues'));
+    maps.add(Map<String, Object?>.of(base)..['facetValues'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantsAssets
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetProductBySlugDataProductVariantsAssets.fromTrusted({
@@ -4558,11 +4953,13 @@ final class GetProductBySlugDataProductVariantsAssets
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AssetType? _type = ZorphyPatchWire.enumByName<AssetType>(
+    final AssetType? _type = _boundaryEnumFromWire<AssetType>(
       AssetType.values,
       raw_type,
+      (v) => AssetType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_fileSize = rawMap['fileSize'];
     final int? _fileSize = _boundaryAs<int>(
@@ -4683,7 +5080,7 @@ final class GetProductBySlugDataProductVariantsAssets
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
     map['name'] = this.name;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['fileSize'] = this.fileSize;
     map['mimeType'] = this.mimeType;
     map['width'] = this.width;
@@ -4720,6 +5117,30 @@ final class GetProductBySlugDataProductVariantsAssets
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<GetProductBySlugDataProductVariantsAssets, Object?>?
   resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/focalPoint/')) {
+        final nested =
+            GetProductBySlugDataProductVariantsAssetsFocalPoint.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<GetProductBySlugDataProductVariantsAssets, Object?>(
+          path: focalPointPointer + nested.path,
+          get: (root) {
+            final focalPoint = root.focalPoint;
+            return focalPoint == null ? null : nested.get(focalPoint);
+          },
+          set: (root, value) {
+            final focalPoint = root.focalPoint;
+            if (focalPoint == null) return root;
+            if (value == null) return root;
+            return root.copyWith(focalPoint: nested.set(focalPoint, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       createdAtPointer =>
         ZorphyLens<GetProductBySlugDataProductVariantsAssets, Object?>(
@@ -4928,6 +5349,44 @@ class GetProductBySlugDataProductVariantsAssetsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductVariantsAssetsWireFixtures {
+  GetProductBySlugDataProductVariantsAssetsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsAssetsMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('fileSize'));
+    maps.add(Map<String, Object?>.of(base)..['fileSize'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('mimeType'));
+    maps.add(Map<String, Object?>.of(base)..['mimeType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('width'));
+    maps.add(Map<String, Object?>.of(base)..['width'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('height'));
+    maps.add(Map<String, Object?>.of(base)..['height'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('source'));
+    maps.add(Map<String, Object?>.of(base)..['source'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('preview'));
+    maps.add(Map<String, Object?>.of(base)..['preview'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('tags'));
+    maps.add(Map<String, Object?>.of(base)..['tags'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -5169,6 +5628,26 @@ class GetProductBySlugDataProductVariantsAssetsFocalPointMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductVariantsAssetsFocalPointWireFixtures {
+  GetProductBySlugDataProductVariantsAssetsFocalPointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsAssetsFocalPointMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('x'));
+    maps.add(Map<String, Object?>.of(base)..['x'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('y'));
+    maps.add(Map<String, Object?>.of(base)..['y'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -5449,6 +5928,30 @@ class GetProductBySlugDataProductVariantsAssetsTagsMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantsAssetsTagsWireFixtures {
+  GetProductBySlugDataProductVariantsAssetsTagsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsAssetsTagsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantsProduct
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductVariantsProduct.fromTrusted({
@@ -5642,6 +6145,23 @@ class GetProductBySlugDataProductVariantsProductMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductVariantsProductWireFixtures {
+  GetProductBySlugDataProductVariantsProductWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsProductMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    return maps;
   }
 }
 
@@ -5863,11 +6383,13 @@ final class GetProductBySlugDataProductVariantsFeaturedAsset
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AssetType? _type = ZorphyPatchWire.enumByName<AssetType>(
+    final AssetType? _type = _boundaryEnumFromWire<AssetType>(
       AssetType.values,
       raw_type,
+      (v) => AssetType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_fileSize = rawMap['fileSize'];
     final int? _fileSize = _boundaryAs<int>(
@@ -5989,7 +6511,7 @@ final class GetProductBySlugDataProductVariantsFeaturedAsset
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
     map['name'] = this.name;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['fileSize'] = this.fileSize;
     map['mimeType'] = this.mimeType;
     map['width'] = this.width;
@@ -6026,6 +6548,33 @@ final class GetProductBySlugDataProductVariantsFeaturedAsset
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>?
   resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/focalPoint/')) {
+        final nested =
+            GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<
+          GetProductBySlugDataProductVariantsFeaturedAsset,
+          Object?
+        >(
+          path: focalPointPointer + nested.path,
+          get: (root) {
+            final focalPoint = root.focalPoint;
+            return focalPoint == null ? null : nested.get(focalPoint);
+          },
+          set: (root, value) {
+            final focalPoint = root.focalPoint;
+            if (focalPoint == null) return root;
+            if (value == null) return root;
+            return root.copyWith(focalPoint: nested.set(focalPoint, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       createdAtPointer =>
         ZorphyLens<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
@@ -6240,6 +6789,45 @@ class GetProductBySlugDataProductVariantsFeaturedAssetMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductVariantsFeaturedAssetWireFixtures {
+  GetProductBySlugDataProductVariantsFeaturedAssetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsFeaturedAssetMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('fileSize'));
+    maps.add(Map<String, Object?>.of(base)..['fileSize'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('mimeType'));
+    maps.add(Map<String, Object?>.of(base)..['mimeType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('width'));
+    maps.add(Map<String, Object?>.of(base)..['width'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('height'));
+    maps.add(Map<String, Object?>.of(base)..['height'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('source'));
+    maps.add(Map<String, Object?>.of(base)..['source'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('preview'));
+    maps.add(Map<String, Object?>.of(base)..['preview'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('tags'));
+    maps.add(Map<String, Object?>.of(base)..['tags'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -6491,6 +7079,26 @@ class GetProductBySlugDataProductVariantsFeaturedAssetFocalPointMockData {
     return List<
       GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetProductBySlugDataProductVariantsFeaturedAssetFocalPointWireFixtures {
+  GetProductBySlugDataProductVariantsFeaturedAssetFocalPointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsFeaturedAssetFocalPointMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('x'));
+    maps.add(Map<String, Object?>.of(base)..['x'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('y'));
+    maps.add(Map<String, Object?>.of(base)..['y'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -6790,6 +7398,30 @@ class GetProductBySlugDataProductVariantsFeaturedAssetTagsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductVariantsFeaturedAssetTagsWireFixtures {
+  GetProductBySlugDataProductVariantsFeaturedAssetTagsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsFeaturedAssetTagsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -7101,6 +7733,32 @@ class GetProductBySlugDataProductVariantsTaxCategoryMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantsTaxCategoryWireFixtures {
+  GetProductBySlugDataProductVariantsTaxCategoryWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsTaxCategoryMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('isDefault'));
+    maps.add(Map<String, Object?>.of(base)..['isDefault'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantsOptions
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetProductBySlugDataProductVariantsOptions.fromTrusted({
@@ -7281,13 +7939,14 @@ final class GetProductBySlugDataProductVariantsOptions
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -7387,7 +8046,7 @@ final class GetProductBySlugDataProductVariantsOptions
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     map['groupId'] = this.groupId;
@@ -7609,6 +8268,37 @@ class GetProductBySlugDataProductVariantsOptionsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductVariantsOptionsWireFixtures {
+  GetProductBySlugDataProductVariantsOptionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsOptionsMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('groupId'));
+    maps.add(Map<String, Object?>.of(base)..['groupId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('group'));
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -7865,6 +8555,28 @@ class GetProductBySlugDataProductVariantsOptionsGroupMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantsOptionsGroupWireFixtures {
+  GetProductBySlugDataProductVariantsOptionsGroupWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsOptionsGroupMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantsOptionsTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductVariantsOptionsTranslations.fromTrusted({
@@ -7998,13 +8710,14 @@ final class GetProductBySlugDataProductVariantsOptionsTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -8050,7 +8763,7 @@ final class GetProductBySlugDataProductVariantsOptionsTranslations
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -8205,6 +8918,31 @@ class GetProductBySlugDataProductVariantsOptionsTranslationsMockData {
     return List<
       GetProductBySlugDataProductVariantsOptionsTranslations
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetProductBySlugDataProductVariantsOptionsTranslationsWireFixtures {
+  GetProductBySlugDataProductVariantsOptionsTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsOptionsTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -8390,13 +9128,14 @@ final class GetProductBySlugDataProductVariantsFacetValues
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_facet = rawMap['facet'];
     GetProductBySlugDataProductVariantsFacetValuesFacet? _facet;
     final map_facet = _boundaryObject(raw_facet, facetPointer, violations);
@@ -8497,7 +9236,7 @@ final class GetProductBySlugDataProductVariantsFacetValues
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['facet'] = this.facet.toWire(depth: depth + 1, maxDepth: maxDepth);
     map['facetId'] = this.facetId;
     map['name'] = this.name;
@@ -8725,6 +9464,38 @@ class GetProductBySlugDataProductVariantsFacetValuesMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantsFacetValuesWireFixtures {
+  GetProductBySlugDataProductVariantsFacetValuesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsFacetValuesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('facet'));
+    maps.add(Map<String, Object?>.of(base)..remove('facetId'));
+    maps.add(Map<String, Object?>.of(base)..['facetId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantsFacetValuesFacet
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductVariantsFacetValuesFacet.fromTrusted({
@@ -8875,13 +9646,14 @@ final class GetProductBySlugDataProductVariantsFacetValuesFacet
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -8922,7 +9694,7 @@ final class GetProductBySlugDataProductVariantsFacetValuesFacet
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     return map;
@@ -9091,6 +9863,33 @@ class GetProductBySlugDataProductVariantsFacetValuesFacetMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantsFacetValuesFacetWireFixtures {
+  GetProductBySlugDataProductVariantsFacetValuesFacetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsFacetValuesFacetMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantsFacetValuesTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductVariantsFacetValuesTranslations.fromTrusted({
@@ -9227,13 +10026,14 @@ final class GetProductBySlugDataProductVariantsFacetValuesTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -9282,7 +10082,7 @@ final class GetProductBySlugDataProductVariantsFacetValuesTranslations
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -9439,6 +10239,31 @@ class GetProductBySlugDataProductVariantsFacetValuesTranslationsMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantsFacetValuesTranslationsWireFixtures {
+  GetProductBySlugDataProductVariantsFacetValuesTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsFacetValuesTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantsTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductVariantsTranslations.fromTrusted({
@@ -9573,13 +10398,14 @@ final class GetProductBySlugDataProductVariantsTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -9618,7 +10444,7 @@ final class GetProductBySlugDataProductVariantsTranslations
     final map = <String, Object?>{};
     map['createdAt'] = this.createdAt.toIso8601String();
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['updatedAt'] = this.updatedAt.toIso8601String();
     return map;
@@ -9749,6 +10575,31 @@ class GetProductBySlugDataProductVariantsTranslationsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductVariantsTranslationsWireFixtures {
+  GetProductBySlugDataProductVariantsTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantsTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -10019,6 +10870,25 @@ class GetProductBySlugDataProductVariantListMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductVariantListWireFixtures {
+  GetProductBySlugDataProductVariantListWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('totalItems'));
+    maps.add(Map<String, Object?>.of(base)..['totalItems'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('items'));
+    maps.add(Map<String, Object?>.of(base)..['items'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -10311,13 +11181,14 @@ final class GetProductBySlugDataProductVariantListItems
       violations,
     );
     final Object? raw_currencyCode = rawMap['currencyCode'];
-    final CurrencyCode? _currencyCode =
-        ZorphyPatchWire.enumByName<CurrencyCode>(
-          CurrencyCode.values,
-          raw_currencyCode,
-          currencyCodePointer,
-          violations,
-        );
+    final CurrencyCode? _currencyCode = _boundaryEnumFromWire<CurrencyCode>(
+      CurrencyCode.values,
+      raw_currencyCode,
+      (v) => CurrencyCode.fromWire(v),
+      currencyCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_product = rawMap['product'];
@@ -10355,13 +11226,14 @@ final class GetProductBySlugDataProductVariantListItems
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_sku = rawMap['sku'];
     final String? _sku = _boundaryAs<String>(raw_sku, skuPointer, violations);
     final Object? raw_name = rawMap['name'];
@@ -10567,12 +11439,12 @@ final class GetProductBySlugDataProductVariantListItems
         .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
         .toList();
     map['createdAt'] = this.createdAt.toIso8601String();
-    map['currencyCode'] = this.currencyCode.name;
+    map['currencyCode'] = this.currencyCode.toWire();
     map['id'] = this.id;
     map['product'] = this.product.toWire(depth: depth + 1, maxDepth: maxDepth);
     map['productId'] = this.productId;
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['sku'] = this.sku;
     map['name'] = this.name;
     final _featuredAsset = this.featuredAsset;
@@ -10652,6 +11524,28 @@ final class GetProductBySlugDataProductVariantListItems
               set: (root, value) => root.copyWith(taxCategory: value),
             )
             .then(nested);
+      }
+      if (pointer.startsWith('/featuredAsset/')) {
+        final nested =
+            GetProductBySlugDataProductVariantListItemsFeaturedAsset.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<GetProductBySlugDataProductVariantListItems, Object?>(
+          path: featuredAssetPointer + nested.path,
+          get: (root) {
+            final featuredAsset = root.featuredAsset;
+            return featuredAsset == null ? null : nested.get(featuredAsset);
+          },
+          set: (root, value) {
+            final featuredAsset = root.featuredAsset;
+            if (featuredAsset == null) return root;
+            if (value == null) return root;
+            return root.copyWith(
+              featuredAsset: nested.set(featuredAsset, value),
+            );
+          },
+        );
       }
     }
     return switch (pointer) {
@@ -10987,6 +11881,52 @@ class GetProductBySlugDataProductVariantListItemsMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantListItemsWireFixtures {
+  GetProductBySlugDataProductVariantListItemsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('assets'));
+    maps.add(Map<String, Object?>.of(base)..['assets'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('currencyCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('product'));
+    maps.add(Map<String, Object?>.of(base)..remove('productId'));
+    maps.add(Map<String, Object?>.of(base)..['productId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('sku'));
+    maps.add(Map<String, Object?>.of(base)..['sku'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('price'));
+    maps.add(Map<String, Object?>.of(base)..['price'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('priceWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['priceWithTax'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('stockLevel'));
+    maps.add(Map<String, Object?>.of(base)..['stockLevel'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taxCategory'));
+    maps.add(Map<String, Object?>.of(base)..remove('options'));
+    maps.add(Map<String, Object?>.of(base)..['options'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('facetValues'));
+    maps.add(Map<String, Object?>.of(base)..['facetValues'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantListItemsAssets
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetProductBySlugDataProductVariantListItemsAssets.fromTrusted({
@@ -11205,11 +12145,13 @@ final class GetProductBySlugDataProductVariantListItemsAssets
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AssetType? _type = ZorphyPatchWire.enumByName<AssetType>(
+    final AssetType? _type = _boundaryEnumFromWire<AssetType>(
       AssetType.values,
       raw_type,
+      (v) => AssetType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_fileSize = rawMap['fileSize'];
     final int? _fileSize = _boundaryAs<int>(
@@ -11331,7 +12273,7 @@ final class GetProductBySlugDataProductVariantListItemsAssets
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
     map['name'] = this.name;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['fileSize'] = this.fileSize;
     map['mimeType'] = this.mimeType;
     map['width'] = this.width;
@@ -11368,6 +12310,33 @@ final class GetProductBySlugDataProductVariantListItemsAssets
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<GetProductBySlugDataProductVariantListItemsAssets, Object?>?
   resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/focalPoint/')) {
+        final nested =
+            GetProductBySlugDataProductVariantListItemsAssetsFocalPoint.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<
+          GetProductBySlugDataProductVariantListItemsAssets,
+          Object?
+        >(
+          path: focalPointPointer + nested.path,
+          get: (root) {
+            final focalPoint = root.focalPoint;
+            return focalPoint == null ? null : nested.get(focalPoint);
+          },
+          set: (root, value) {
+            final focalPoint = root.focalPoint;
+            if (focalPoint == null) return root;
+            if (value == null) return root;
+            return root.copyWith(focalPoint: nested.set(focalPoint, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       createdAtPointer =>
         ZorphyLens<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
@@ -11582,6 +12551,45 @@ class GetProductBySlugDataProductVariantListItemsAssetsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductVariantListItemsAssetsWireFixtures {
+  GetProductBySlugDataProductVariantListItemsAssetsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsAssetsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('fileSize'));
+    maps.add(Map<String, Object?>.of(base)..['fileSize'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('mimeType'));
+    maps.add(Map<String, Object?>.of(base)..['mimeType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('width'));
+    maps.add(Map<String, Object?>.of(base)..['width'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('height'));
+    maps.add(Map<String, Object?>.of(base)..['height'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('source'));
+    maps.add(Map<String, Object?>.of(base)..['source'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('preview'));
+    maps.add(Map<String, Object?>.of(base)..['preview'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('tags'));
+    maps.add(Map<String, Object?>.of(base)..['tags'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -11834,6 +12842,26 @@ class GetProductBySlugDataProductVariantListItemsAssetsFocalPointMockData {
     return List<
       GetProductBySlugDataProductVariantListItemsAssetsFocalPoint
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetProductBySlugDataProductVariantListItemsAssetsFocalPointWireFixtures {
+  GetProductBySlugDataProductVariantListItemsAssetsFocalPointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsAssetsFocalPointMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('x'));
+    maps.add(Map<String, Object?>.of(base)..['x'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('y'));
+    maps.add(Map<String, Object?>.of(base)..['y'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -12136,6 +13164,30 @@ class GetProductBySlugDataProductVariantListItemsAssetsTagsMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantListItemsAssetsTagsWireFixtures {
+  GetProductBySlugDataProductVariantListItemsAssetsTagsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsAssetsTagsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantListItemsProduct
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductVariantListItemsProduct.fromTrusted({
@@ -12342,6 +13394,24 @@ class GetProductBySlugDataProductVariantListItemsProductMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductVariantListItemsProductWireFixtures {
+  GetProductBySlugDataProductVariantListItemsProductWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsProductMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    return maps;
   }
 }
 
@@ -12571,11 +13641,13 @@ final class GetProductBySlugDataProductVariantListItemsFeaturedAsset
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AssetType? _type = ZorphyPatchWire.enumByName<AssetType>(
+    final AssetType? _type = _boundaryEnumFromWire<AssetType>(
       AssetType.values,
       raw_type,
+      (v) => AssetType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_fileSize = rawMap['fileSize'];
     final int? _fileSize = _boundaryAs<int>(
@@ -12700,7 +13772,7 @@ final class GetProductBySlugDataProductVariantListItemsFeaturedAsset
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
     map['name'] = this.name;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['fileSize'] = this.fileSize;
     map['mimeType'] = this.mimeType;
     map['width'] = this.width;
@@ -12744,6 +13816,33 @@ final class GetProductBySlugDataProductVariantListItemsFeaturedAsset
     Object?
   >?
   resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/focalPoint/')) {
+        final nested =
+            GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<
+          GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+          Object?
+        >(
+          path: focalPointPointer + nested.path,
+          get: (root) {
+            final focalPoint = root.focalPoint;
+            return focalPoint == null ? null : nested.get(focalPoint);
+          },
+          set: (root, value) {
+            final focalPoint = root.focalPoint;
+            if (focalPoint == null) return root;
+            if (value == null) return root;
+            return root.copyWith(focalPoint: nested.set(focalPoint, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       createdAtPointer =>
         ZorphyLens<
@@ -13005,6 +14104,45 @@ class GetProductBySlugDataProductVariantListItemsFeaturedAssetMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantListItemsFeaturedAssetWireFixtures {
+  GetProductBySlugDataProductVariantListItemsFeaturedAssetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsFeaturedAssetMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('fileSize'));
+    maps.add(Map<String, Object?>.of(base)..['fileSize'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('mimeType'));
+    maps.add(Map<String, Object?>.of(base)..['mimeType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('width'));
+    maps.add(Map<String, Object?>.of(base)..['width'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('height'));
+    maps.add(Map<String, Object?>.of(base)..['height'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('source'));
+    maps.add(Map<String, Object?>.of(base)..['source'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('preview'));
+    maps.add(Map<String, Object?>.of(base)..['preview'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('tags'));
+    maps.add(Map<String, Object?>.of(base)..['tags'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint.fromTrusted({
@@ -13254,6 +14392,26 @@ class GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPointMockData
     return List<
       GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPointWireFixtures {
+  GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPointMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('x'));
+    maps.add(Map<String, Object?>.of(base)..['x'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('y'));
+    maps.add(Map<String, Object?>.of(base)..['y'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -13564,6 +14722,30 @@ class GetProductBySlugDataProductVariantListItemsFeaturedAssetTagsMockData {
     return List<
       GetProductBySlugDataProductVariantListItemsFeaturedAssetTags
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetProductBySlugDataProductVariantListItemsFeaturedAssetTagsWireFixtures {
+  GetProductBySlugDataProductVariantListItemsFeaturedAssetTagsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsFeaturedAssetTagsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -13905,6 +15087,32 @@ class GetProductBySlugDataProductVariantListItemsTaxCategoryMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantListItemsTaxCategoryWireFixtures {
+  GetProductBySlugDataProductVariantListItemsTaxCategoryWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsTaxCategoryMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('isDefault'));
+    maps.add(Map<String, Object?>.of(base)..['isDefault'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantListItemsOptions
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetProductBySlugDataProductVariantListItemsOptions.fromTrusted({
@@ -14092,13 +15300,14 @@ final class GetProductBySlugDataProductVariantListItemsOptions
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -14199,7 +15408,7 @@ final class GetProductBySlugDataProductVariantListItemsOptions
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     map['groupId'] = this.groupId;
@@ -14434,6 +15643,38 @@ class GetProductBySlugDataProductVariantListItemsOptionsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductVariantListItemsOptionsWireFixtures {
+  GetProductBySlugDataProductVariantListItemsOptionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsOptionsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('groupId'));
+    maps.add(Map<String, Object?>.of(base)..['groupId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('group'));
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -14715,6 +15956,28 @@ class GetProductBySlugDataProductVariantListItemsOptionsGroupMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantListItemsOptionsGroupWireFixtures {
+  GetProductBySlugDataProductVariantListItemsOptionsGroupWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsOptionsGroupMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantListItemsOptionsTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductVariantListItemsOptionsTranslations.fromTrusted({
@@ -14854,13 +16117,14 @@ final class GetProductBySlugDataProductVariantListItemsOptionsTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -14909,7 +16173,7 @@ final class GetProductBySlugDataProductVariantListItemsOptionsTranslations
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -15062,6 +16326,31 @@ class GetProductBySlugDataProductVariantListItemsOptionsTranslationsMockData {
     return List<
       GetProductBySlugDataProductVariantListItemsOptionsTranslations
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetProductBySlugDataProductVariantListItemsOptionsTranslationsWireFixtures {
+  GetProductBySlugDataProductVariantListItemsOptionsTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsOptionsTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -15254,13 +16543,14 @@ final class GetProductBySlugDataProductVariantListItemsFacetValues
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_facet = rawMap['facet'];
     GetProductBySlugDataProductVariantListItemsFacetValuesFacet? _facet;
     final map_facet = _boundaryObject(raw_facet, facetPointer, violations);
@@ -15365,7 +16655,7 @@ final class GetProductBySlugDataProductVariantListItemsFacetValues
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['facet'] = this.facet.toWire(depth: depth + 1, maxDepth: maxDepth);
     map['facetId'] = this.facetId;
     map['name'] = this.name;
@@ -15632,6 +16922,38 @@ class GetProductBySlugDataProductVariantListItemsFacetValuesMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantListItemsFacetValuesWireFixtures {
+  GetProductBySlugDataProductVariantListItemsFacetValuesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsFacetValuesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('facet'));
+    maps.add(Map<String, Object?>.of(base)..remove('facetId'));
+    maps.add(Map<String, Object?>.of(base)..['facetId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantListItemsFacetValuesFacet
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductVariantListItemsFacetValuesFacet.fromTrusted({
@@ -15789,13 +17111,14 @@ final class GetProductBySlugDataProductVariantListItemsFacetValuesFacet
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -15841,7 +17164,7 @@ final class GetProductBySlugDataProductVariantListItemsFacetValuesFacet
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     return map;
@@ -16009,6 +17332,33 @@ class GetProductBySlugDataProductVariantListItemsFacetValuesFacetMockData {
   }
 }
 
+class GetProductBySlugDataProductVariantListItemsFacetValuesFacetWireFixtures {
+  GetProductBySlugDataProductVariantListItemsFacetValuesFacetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsFacetValuesFacetMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductVariantListItemsFacetValuesTranslations.fromTrusted({
@@ -16147,13 +17497,14 @@ final class GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -16201,7 +17552,7 @@ final class GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -16358,6 +17709,31 @@ class GetProductBySlugDataProductVariantListItemsFacetValuesTranslationsMockData
   }
 }
 
+class GetProductBySlugDataProductVariantListItemsFacetValuesTranslationsWireFixtures {
+  GetProductBySlugDataProductVariantListItemsFacetValuesTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsFacetValuesTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductVariantListItemsTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductVariantListItemsTranslations.fromTrusted({
@@ -16498,13 +17874,14 @@ final class GetProductBySlugDataProductVariantListItemsTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -16545,7 +17922,7 @@ final class GetProductBySlugDataProductVariantListItemsTranslations
     final map = <String, Object?>{};
     map['createdAt'] = this.createdAt.toIso8601String();
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['updatedAt'] = this.updatedAt.toIso8601String();
     return map;
@@ -16699,6 +18076,31 @@ class GetProductBySlugDataProductVariantListItemsTranslationsMockData {
     return List<
       GetProductBySlugDataProductVariantListItemsTranslations
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetProductBySlugDataProductVariantListItemsTranslationsWireFixtures {
+  GetProductBySlugDataProductVariantListItemsTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductVariantListItemsTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -16905,13 +18307,14 @@ final class GetProductBySlugDataProductOptionGroups
       _options = decoded_options;
     }
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -16990,7 +18393,7 @@ final class GetProductBySlugDataProductOptionGroups
     map['options'] = this.options
         .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
         .toList();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     map['translations'] = this.translations
@@ -17184,6 +18587,36 @@ class GetProductBySlugDataProductOptionGroupsMockData {
   }
 }
 
+class GetProductBySlugDataProductOptionGroupsWireFixtures {
+  GetProductBySlugDataProductOptionGroupsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductOptionGroupsMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('options'));
+    maps.add(Map<String, Object?>.of(base)..['options'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductOptionGroupsOptions
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetProductBySlugDataProductOptionGroupsOptions.fromTrusted({
@@ -17366,13 +18799,14 @@ final class GetProductBySlugDataProductOptionGroupsOptions
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -17473,7 +18907,7 @@ final class GetProductBySlugDataProductOptionGroupsOptions
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     map['groupId'] = this.groupId;
@@ -17698,6 +19132,38 @@ class GetProductBySlugDataProductOptionGroupsOptionsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductOptionGroupsOptionsWireFixtures {
+  GetProductBySlugDataProductOptionGroupsOptionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductOptionGroupsOptionsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('groupId'));
+    maps.add(Map<String, Object?>.of(base)..['groupId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('group'));
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -17973,6 +19439,28 @@ class GetProductBySlugDataProductOptionGroupsOptionsGroupMockData {
   }
 }
 
+class GetProductBySlugDataProductOptionGroupsOptionsGroupWireFixtures {
+  GetProductBySlugDataProductOptionGroupsOptionsGroupWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductOptionGroupsOptionsGroupMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductOptionGroupsOptionsTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductOptionGroupsOptionsTranslations.fromTrusted({
@@ -18109,13 +19597,14 @@ final class GetProductBySlugDataProductOptionGroupsOptionsTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -18164,7 +19653,7 @@ final class GetProductBySlugDataProductOptionGroupsOptionsTranslations
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -18321,6 +19810,31 @@ class GetProductBySlugDataProductOptionGroupsOptionsTranslationsMockData {
   }
 }
 
+class GetProductBySlugDataProductOptionGroupsOptionsTranslationsWireFixtures {
+  GetProductBySlugDataProductOptionGroupsOptionsTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductOptionGroupsOptionsTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductOptionGroupsTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductOptionGroupsTranslations.fromTrusted({
@@ -18452,13 +19966,14 @@ final class GetProductBySlugDataProductOptionGroupsTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -18502,7 +20017,7 @@ final class GetProductBySlugDataProductOptionGroupsTranslations
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -18656,6 +20171,31 @@ class GetProductBySlugDataProductOptionGroupsTranslationsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductOptionGroupsTranslationsWireFixtures {
+  GetProductBySlugDataProductOptionGroupsTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductOptionGroupsTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -18837,13 +20377,14 @@ final class GetProductBySlugDataProductFacetValues
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_facet = rawMap['facet'];
     GetProductBySlugDataProductFacetValuesFacet? _facet;
     final map_facet = _boundaryObject(raw_facet, facetPointer, violations);
@@ -18943,7 +20484,7 @@ final class GetProductBySlugDataProductFacetValues
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['facet'] = this.facet.toWire(depth: depth + 1, maxDepth: maxDepth);
     map['facetId'] = this.facetId;
     map['name'] = this.name;
@@ -19163,6 +20704,37 @@ class GetProductBySlugDataProductFacetValuesMockData {
   }
 }
 
+class GetProductBySlugDataProductFacetValuesWireFixtures {
+  GetProductBySlugDataProductFacetValuesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductFacetValuesMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('facet'));
+    maps.add(Map<String, Object?>.of(base)..remove('facetId'));
+    maps.add(Map<String, Object?>.of(base)..['facetId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductFacetValuesFacet
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductFacetValuesFacet.fromTrusted({
@@ -19310,13 +20882,14 @@ final class GetProductBySlugDataProductFacetValuesFacet
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -19357,7 +20930,7 @@ final class GetProductBySlugDataProductFacetValuesFacet
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     return map;
@@ -19501,6 +21074,33 @@ class GetProductBySlugDataProductFacetValuesFacetMockData {
   }
 }
 
+class GetProductBySlugDataProductFacetValuesFacetWireFixtures {
+  GetProductBySlugDataProductFacetValuesFacetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductFacetValuesFacetMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    return maps;
+  }
+}
+
 final class GetProductBySlugDataProductFacetValuesTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetProductBySlugDataProductFacetValuesTranslations.fromTrusted({
@@ -19632,13 +21232,14 @@ final class GetProductBySlugDataProductFacetValuesTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -19682,7 +21283,7 @@ final class GetProductBySlugDataProductFacetValuesTranslations
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -19821,6 +21422,31 @@ class GetProductBySlugDataProductFacetValuesTranslationsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetProductBySlugDataProductFacetValuesTranslationsWireFixtures {
+  GetProductBySlugDataProductFacetValuesTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductFacetValuesTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -19982,13 +21608,14 @@ final class GetProductBySlugDataProductTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -20036,7 +21663,7 @@ final class GetProductBySlugDataProductTranslations
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['slug'] = this.slug;
     map['description'] = this.description;
@@ -20191,6 +21818,34 @@ class GetProductBySlugDataProductTranslationsMockData {
   }
 }
 
+class GetProductBySlugDataProductTranslationsWireFixtures {
+  GetProductBySlugDataProductTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetProductBySlugDataProductTranslationsMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('slug'));
+    maps.add(Map<String, Object?>.of(base)..['slug'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -20312,6 +21967,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [GetProductBySlugVariables] — one per writable field.
@@ -35114,13 +36805,30 @@ final class _GetProductBySlugVariablesDescriptor
     implements ZorphyValueDescriptor<GetProductBySlugVariables> {
   const _GetProductBySlugVariablesDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetProductBySlugVariables, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugVariables, Object?>(
+      'slug',
+      (entity) => entity.slug,
+      (entity, value) => entity.copyWith(slug: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugVariables.slugPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugVariables.slugPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugVariables';
   }
 
-  List<Field<GetProductBySlugVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<GetProductBySlugVariables, Object?>> get fields {
     return [
-      Field<GetProductBySlugVariables, Object?>(
+      ZorphyDescriptorField<GetProductBySlugVariables, Object?>(
         'slug',
         (entity) => entity.slug,
         (entity, value) => entity.copyWith(slug: value as String),
@@ -35139,12 +36847,25 @@ final class _GetProductBySlugVariablesDescriptor
     return GetProductBySlugVariables.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugVariables, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugVariables, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetProductBySlugVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -35155,13 +36876,494 @@ final class _GetProductBySlugDataDescriptor
     implements ZorphyValueDescriptor<GetProductBySlugData> {
   const _GetProductBySlugDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetProductBySlugData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'id',
+      (entity) => entity.product != null ? entity.product!.id : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(id: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'createdAt',
+      (entity) => entity.product != null ? entity.product!.createdAt : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(createdAt: value as DateTime),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'updatedAt',
+      (entity) => entity.product != null ? entity.product!.updatedAt : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(updatedAt: value as DateTime),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'languageCode',
+      (entity) => entity.product != null ? entity.product!.languageCode : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                languageCode: value as LanguageCode,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'name',
+      (entity) => entity.product != null ? entity.product!.name : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(name: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'slug',
+      (entity) => entity.product != null ? entity.product!.slug : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(slug: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'description',
+      (entity) => entity.product != null ? entity.product!.description : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(description: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'enabled',
+      (entity) => entity.product != null ? entity.product!.enabled : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(enabled: value as bool),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'createdAt',
+      (entity) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.product!.featuredAsset!.createdAt
+          : null,
+      (entity, value) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  createdAt: value as DateTime,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'updatedAt',
+      (entity) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.product!.featuredAsset!.updatedAt
+          : null,
+      (entity, value) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  updatedAt: value as DateTime,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'id',
+      (entity) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.product!.featuredAsset!.id
+          : null,
+      (entity, value) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  id: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'name',
+      (entity) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.product!.featuredAsset!.name
+          : null,
+      (entity, value) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  name: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'type',
+      (entity) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.product!.featuredAsset!.type
+          : null,
+      (entity, value) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  type: value as AssetType,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'fileSize',
+      (entity) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.product!.featuredAsset!.fileSize
+          : null,
+      (entity, value) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  fileSize: value as int,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'mimeType',
+      (entity) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.product!.featuredAsset!.mimeType
+          : null,
+      (entity, value) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  mimeType: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'width',
+      (entity) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.product!.featuredAsset!.width
+          : null,
+      (entity, value) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  width: value as int,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'height',
+      (entity) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.product!.featuredAsset!.height
+          : null,
+      (entity, value) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  height: value as int,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'source',
+      (entity) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.product!.featuredAsset!.source
+          : null,
+      (entity, value) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  source: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'preview',
+      (entity) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.product!.featuredAsset!.preview
+          : null,
+      (entity, value) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  preview: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'x',
+      (entity) =>
+          entity.product != null &&
+              entity.product!.featuredAsset != null &&
+              entity.product!.featuredAsset!.focalPoint != null
+          ? entity.product!.featuredAsset!.focalPoint!.x
+          : null,
+      (entity, value) =>
+          entity.product != null &&
+              entity.product!.featuredAsset != null &&
+              entity.product!.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  focalPoint: entity.product!.featuredAsset!.focalPoint!
+                      .copyWith(x: value as double),
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'y',
+      (entity) =>
+          entity.product != null &&
+              entity.product!.featuredAsset != null &&
+              entity.product!.featuredAsset!.focalPoint != null
+          ? entity.product!.featuredAsset!.focalPoint!.y
+          : null,
+      (entity, value) =>
+          entity.product != null &&
+              entity.product!.featuredAsset != null &&
+              entity.product!.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  focalPoint: entity.product!.featuredAsset!.focalPoint!
+                      .copyWith(y: value as double),
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'tags',
+      (entity) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.product!.featuredAsset!.tags
+          : null,
+      (entity, value) =>
+          entity.product != null && entity.product!.featuredAsset != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                featuredAsset: entity.product!.featuredAsset!.copyWith(
+                  tags:
+                      value
+                          as List<GetProductBySlugDataProductFeaturedAssetTags>,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'assets',
+      (entity) => entity.product != null ? entity.product!.assets : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                assets: value as List<GetProductBySlugDataProductAssets>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'variants',
+      (entity) => entity.product != null ? entity.product!.variants : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                variants: value as List<GetProductBySlugDataProductVariants>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'totalItems',
+      (entity) => entity.product != null
+          ? entity.product!.variantList.totalItems
+          : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                variantList: entity.product!.variantList.copyWith(
+                  totalItems: value as int,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'items',
+      (entity) =>
+          entity.product != null ? entity.product!.variantList.items : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                variantList: entity.product!.variantList.copyWith(
+                  items:
+                      value
+                          as List<GetProductBySlugDataProductVariantListItems>,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'optionGroups',
+      (entity) => entity.product != null ? entity.product!.optionGroups : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                optionGroups:
+                    value as List<GetProductBySlugDataProductOptionGroups>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'facetValues',
+      (entity) => entity.product != null ? entity.product!.facetValues : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                facetValues:
+                    value as List<GetProductBySlugDataProductFacetValues>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugData, Object?>(
+      'translations',
+      (entity) => entity.product != null ? entity.product!.translations : null,
+      (entity, value) => entity.product != null
+          ? entity.copyWith(
+              product: entity.product!.copyWith(
+                translations:
+                    value as List<GetProductBySlugDataProductTranslations>,
+              ),
+            )
+          : entity,
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    '/product/id',
+    '/product/createdAt',
+    '/product/updatedAt',
+    '/product/languageCode',
+    '/product/name',
+    '/product/slug',
+    '/product/description',
+    '/product/enabled',
+    '/product/featuredAsset/createdAt',
+    '/product/featuredAsset/updatedAt',
+    '/product/featuredAsset/id',
+    '/product/featuredAsset/name',
+    '/product/featuredAsset/type',
+    '/product/featuredAsset/fileSize',
+    '/product/featuredAsset/mimeType',
+    '/product/featuredAsset/width',
+    '/product/featuredAsset/height',
+    '/product/featuredAsset/source',
+    '/product/featuredAsset/preview',
+    '/product/featuredAsset/focalPoint/x',
+    '/product/featuredAsset/focalPoint/y',
+    '/product/featuredAsset/tags',
+    '/product/assets',
+    '/product/variants',
+    '/product/variantList/totalItems',
+    '/product/variantList/items',
+    '/product/optionGroups',
+    '/product/facetValues',
+    '/product/translations',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    '/product/id',
+    '/product/createdAt',
+    '/product/updatedAt',
+    '/product/languageCode',
+    '/product/name',
+    '/product/slug',
+    '/product/description',
+    '/product/enabled',
+    '/product/featuredAsset/createdAt',
+    '/product/featuredAsset/updatedAt',
+    '/product/featuredAsset/id',
+    '/product/featuredAsset/name',
+    '/product/featuredAsset/type',
+    '/product/featuredAsset/fileSize',
+    '/product/featuredAsset/mimeType',
+    '/product/featuredAsset/width',
+    '/product/featuredAsset/height',
+    '/product/featuredAsset/source',
+    '/product/featuredAsset/preview',
+    '/product/featuredAsset/focalPoint/x',
+    '/product/featuredAsset/focalPoint/y',
+    '/product/featuredAsset/tags',
+    '/product/assets',
+    '/product/variants',
+    '/product/variantList/totalItems',
+    '/product/variantList/items',
+    '/product/optionGroups',
+    '/product/facetValues',
+    '/product/translations',
+  ];
+
   String get typeName {
     return 'GetProductBySlugData';
   }
 
-  List<Field<GetProductBySlugData, Object?>> get fields {
+  List<ZorphyDescriptorField<GetProductBySlugData, Object?>> get fields {
     return [
-      Field<GetProductBySlugData, Object?>(
+      ZorphyDescriptorField<GetProductBySlugData, Object?>(
         'product',
         (entity) => entity.product,
         (entity, value) =>
@@ -35181,12 +37383,25 @@ final class _GetProductBySlugDataDescriptor
     return GetProductBySlugData.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetProductBySlugData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -35197,95 +37412,437 @@ final class _GetProductBySlugDataProductDescriptor
     implements ZorphyValueDescriptor<GetProductBySlugDataProduct> {
   const _GetProductBySlugDataProductDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'slug',
+      (entity) => entity.slug,
+      (entity, value) => entity.copyWith(slug: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'enabled',
+      (entity) => entity.enabled,
+      (entity, value) => entity.copyWith(enabled: value as bool),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'createdAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.createdAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                createdAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'updatedAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.updatedAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                updatedAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'id',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.id : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                id: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'name',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.name : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                name: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'type',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.type : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                type: value as AssetType,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'fileSize',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.fileSize : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                fileSize: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'mimeType',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.mimeType : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                mimeType: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'width',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.width : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                width: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'height',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.height : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                height: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'source',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.source : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                source: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'preview',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.preview : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                preview: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'x',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.x
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  x: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'y',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.y
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  y: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'tags',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.tags : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                tags:
+                    value as List<GetProductBySlugDataProductFeaturedAssetTags>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'assets',
+      (entity) => entity.assets,
+      (entity, value) => entity.copyWith(
+        assets: value as List<GetProductBySlugDataProductAssets>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'variants',
+      (entity) => entity.variants,
+      (entity, value) => entity.copyWith(
+        variants: value as List<GetProductBySlugDataProductVariants>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'totalItems',
+      (entity) => entity.variantList.totalItems,
+      (entity, value) => entity.copyWith(
+        variantList: entity.variantList.copyWith(totalItems: value as int),
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'items',
+      (entity) => entity.variantList.items,
+      (entity, value) => entity.copyWith(
+        variantList: entity.variantList.copyWith(
+          items: value as List<GetProductBySlugDataProductVariantListItems>,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'optionGroups',
+      (entity) => entity.optionGroups,
+      (entity, value) => entity.copyWith(
+        optionGroups: value as List<GetProductBySlugDataProductOptionGroups>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'facetValues',
+      (entity) => entity.facetValues,
+      (entity, value) => entity.copyWith(
+        facetValues: value as List<GetProductBySlugDataProductFacetValues>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations: value as List<GetProductBySlugDataProductTranslations>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProduct.idPointer,
+    GetProductBySlugDataProduct.createdAtPointer,
+    GetProductBySlugDataProduct.updatedAtPointer,
+    GetProductBySlugDataProduct.languageCodePointer,
+    GetProductBySlugDataProduct.namePointer,
+    GetProductBySlugDataProduct.slugPointer,
+    GetProductBySlugDataProduct.descriptionPointer,
+    GetProductBySlugDataProduct.enabledPointer,
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    GetProductBySlugDataProduct.assetsPointer,
+    GetProductBySlugDataProduct.variantsPointer,
+    '/variantList/totalItems',
+    '/variantList/items',
+    GetProductBySlugDataProduct.optionGroupsPointer,
+    GetProductBySlugDataProduct.facetValuesPointer,
+    GetProductBySlugDataProduct.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProduct.idPointer,
+    GetProductBySlugDataProduct.createdAtPointer,
+    GetProductBySlugDataProduct.updatedAtPointer,
+    GetProductBySlugDataProduct.languageCodePointer,
+    GetProductBySlugDataProduct.namePointer,
+    GetProductBySlugDataProduct.slugPointer,
+    GetProductBySlugDataProduct.descriptionPointer,
+    GetProductBySlugDataProduct.enabledPointer,
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    GetProductBySlugDataProduct.assetsPointer,
+    GetProductBySlugDataProduct.variantsPointer,
+    '/variantList/totalItems',
+    '/variantList/items',
+    GetProductBySlugDataProduct.optionGroupsPointer,
+    GetProductBySlugDataProduct.facetValuesPointer,
+    GetProductBySlugDataProduct.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProduct';
   }
 
-  List<Field<GetProductBySlugDataProduct, Object?>> get fields {
+  List<ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>> get fields {
     return [
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'slug',
         (entity) => entity.slug,
         (entity, value) => entity.copyWith(slug: value as String),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'enabled',
         (entity) => entity.enabled,
         (entity, value) => entity.copyWith(enabled: value as bool),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'featuredAsset',
         (entity) => entity.featuredAsset,
         (entity, value) => entity.copyWith(
           featuredAsset: value as GetProductBySlugDataProductFeaturedAsset?,
         ),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'assets',
         (entity) => entity.assets,
         (entity, value) => entity.copyWith(
           assets: value as List<GetProductBySlugDataProductAssets>,
         ),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'variants',
         (entity) => entity.variants,
         (entity, value) => entity.copyWith(
           variants: value as List<GetProductBySlugDataProductVariants>,
         ),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'variantList',
         (entity) => entity.variantList,
         (entity, value) => entity.copyWith(
           variantList: value as GetProductBySlugDataProductVariantList,
         ),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'optionGroups',
         (entity) => entity.optionGroups,
         (entity, value) => entity.copyWith(
           optionGroups: value as List<GetProductBySlugDataProductOptionGroups>,
         ),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'facetValues',
         (entity) => entity.facetValues,
         (entity, value) => entity.copyWith(
           facetValues: value as List<GetProductBySlugDataProductFacetValues>,
         ),
       ),
-      Field<GetProductBySlugDataProduct, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -35306,12 +37863,25 @@ final class _GetProductBySlugDataProductDescriptor
     return GetProductBySlugDataProduct.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugDataProduct, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetProductBySlugDataProduct, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -35322,68 +37892,189 @@ final class _GetProductBySlugDataProductFeaturedAssetDescriptor
     implements ZorphyValueDescriptor<GetProductBySlugDataProductFeaturedAsset> {
   const _GetProductBySlugDataProductFeaturedAssetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AssetType),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'fileSize',
+      (entity) => entity.fileSize,
+      (entity, value) => entity.copyWith(fileSize: value as int),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'mimeType',
+      (entity) => entity.mimeType,
+      (entity, value) => entity.copyWith(mimeType: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'width',
+      (entity) => entity.width,
+      (entity, value) => entity.copyWith(width: value as int),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'height',
+      (entity) => entity.height,
+      (entity, value) => entity.copyWith(height: value as int),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'x',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.x : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(x: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'y',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.y : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(y: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      'tags',
+      (entity) => entity.tags,
+      (entity, value) => entity.copyWith(
+        tags: value as List<GetProductBySlugDataProductFeaturedAssetTags>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductFeaturedAsset.createdAtPointer,
+    GetProductBySlugDataProductFeaturedAsset.updatedAtPointer,
+    GetProductBySlugDataProductFeaturedAsset.idPointer,
+    GetProductBySlugDataProductFeaturedAsset.namePointer,
+    GetProductBySlugDataProductFeaturedAsset.typePointer,
+    GetProductBySlugDataProductFeaturedAsset.fileSizePointer,
+    GetProductBySlugDataProductFeaturedAsset.mimeTypePointer,
+    GetProductBySlugDataProductFeaturedAsset.widthPointer,
+    GetProductBySlugDataProductFeaturedAsset.heightPointer,
+    GetProductBySlugDataProductFeaturedAsset.sourcePointer,
+    GetProductBySlugDataProductFeaturedAsset.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetProductBySlugDataProductFeaturedAsset.tagsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductFeaturedAsset.createdAtPointer,
+    GetProductBySlugDataProductFeaturedAsset.updatedAtPointer,
+    GetProductBySlugDataProductFeaturedAsset.idPointer,
+    GetProductBySlugDataProductFeaturedAsset.namePointer,
+    GetProductBySlugDataProductFeaturedAsset.typePointer,
+    GetProductBySlugDataProductFeaturedAsset.fileSizePointer,
+    GetProductBySlugDataProductFeaturedAsset.mimeTypePointer,
+    GetProductBySlugDataProductFeaturedAsset.widthPointer,
+    GetProductBySlugDataProductFeaturedAsset.heightPointer,
+    GetProductBySlugDataProductFeaturedAsset.sourcePointer,
+    GetProductBySlugDataProductFeaturedAsset.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetProductBySlugDataProductFeaturedAsset.tagsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductFeaturedAsset';
   }
 
-  List<Field<GetProductBySlugDataProductFeaturedAsset, Object?>> get fields {
+  List<ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>>
+  get fields {
     return [
-      Field<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AssetType),
       ),
-      Field<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
         'fileSize',
         (entity) => entity.fileSize,
         (entity, value) => entity.copyWith(fileSize: value as int),
       ),
-      Field<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
         'mimeType',
         (entity) => entity.mimeType,
         (entity, value) => entity.copyWith(mimeType: value as String),
       ),
-      Field<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
         'width',
         (entity) => entity.width,
         (entity, value) => entity.copyWith(width: value as int),
       ),
-      Field<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
         'height',
         (entity) => entity.height,
         (entity, value) => entity.copyWith(height: value as int),
       ),
-      Field<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
         'source',
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
         'preview',
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
       ),
-      Field<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
         'focalPoint',
         (entity) => entity.focalPoint,
         (entity, value) => entity.copyWith(
@@ -35391,7 +38082,7 @@ final class _GetProductBySlugDataProductFeaturedAssetDescriptor
               value as GetProductBySlugDataProductFeaturedAssetFocalPoint?,
         ),
       ),
-      Field<GetProductBySlugDataProductFeaturedAsset, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>(
         'tags',
         (entity) => entity.tags,
         (entity, value) => entity.copyWith(
@@ -35412,14 +38103,27 @@ final class _GetProductBySlugDataProductFeaturedAssetDescriptor
     return GetProductBySlugDataProductFeaturedAsset.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugDataProductFeaturedAsset, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAsset, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductFeaturedAsset,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -35433,19 +38137,65 @@ final class _GetProductBySlugDataProductFeaturedAssetFocalPointDescriptor
         > {
   const _GetProductBySlugDataProductFeaturedAssetFocalPointDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductFeaturedAssetFocalPoint,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'x',
+      (entity) => entity.x,
+      (entity, value) => entity.copyWith(x: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'y',
+      (entity) => entity.y,
+      (entity, value) => entity.copyWith(y: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductFeaturedAssetFocalPoint.xPointer,
+    GetProductBySlugDataProductFeaturedAssetFocalPoint.yPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductFeaturedAssetFocalPoint.xPointer,
+    GetProductBySlugDataProductFeaturedAssetFocalPoint.yPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductFeaturedAssetFocalPoint';
   }
 
-  List<Field<GetProductBySlugDataProductFeaturedAssetFocalPoint, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductFeaturedAssetFocalPoint,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductFeaturedAssetFocalPoint, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFeaturedAssetFocalPoint,
+        Object?
+      >(
         'x',
         (entity) => entity.x,
         (entity, value) => entity.copyWith(x: value as double),
       ),
-      Field<GetProductBySlugDataProductFeaturedAssetFocalPoint, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFeaturedAssetFocalPoint,
+        Object?
+      >(
         'y',
         (entity) => entity.y,
         (entity, value) => entity.copyWith(y: value as double),
@@ -35470,13 +38220,30 @@ final class _GetProductBySlugDataProductFeaturedAssetFocalPointDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductFeaturedAssetFocalPoint, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductFeaturedAssetFocalPoint,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductFeaturedAssetFocalPoint,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -35488,29 +38255,95 @@ final class _GetProductBySlugDataProductFeaturedAssetTagsDescriptor
         ZorphyValueDescriptor<GetProductBySlugDataProductFeaturedAssetTags> {
   const _GetProductBySlugDataProductFeaturedAssetTagsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAssetTags, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFeaturedAssetTags,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFeaturedAssetTags,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFeaturedAssetTags,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFeaturedAssetTags,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductFeaturedAssetTags.idPointer,
+    GetProductBySlugDataProductFeaturedAssetTags.valuePointer,
+    GetProductBySlugDataProductFeaturedAssetTags.createdAtPointer,
+    GetProductBySlugDataProductFeaturedAssetTags.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductFeaturedAssetTags.idPointer,
+    GetProductBySlugDataProductFeaturedAssetTags.valuePointer,
+    GetProductBySlugDataProductFeaturedAssetTags.createdAtPointer,
+    GetProductBySlugDataProductFeaturedAssetTags.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductFeaturedAssetTags';
   }
 
-  List<Field<GetProductBySlugDataProductFeaturedAssetTags, Object?>>
+  List<
+    ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAssetTags, Object?>
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductFeaturedAssetTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFeaturedAssetTags,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductFeaturedAssetTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFeaturedAssetTags,
+        Object?
+      >(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
       ),
-      Field<GetProductBySlugDataProductFeaturedAssetTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFeaturedAssetTags,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductFeaturedAssetTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFeaturedAssetTags,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -35534,14 +38367,27 @@ final class _GetProductBySlugDataProductFeaturedAssetTagsDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductFeaturedAssetTags, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductFeaturedAssetTags, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductFeaturedAssetTags,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -35552,75 +38398,196 @@ final class _GetProductBySlugDataProductAssetsDescriptor
     implements ZorphyValueDescriptor<GetProductBySlugDataProductAssets> {
   const _GetProductBySlugDataProductAssetsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AssetType),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'fileSize',
+      (entity) => entity.fileSize,
+      (entity, value) => entity.copyWith(fileSize: value as int),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'mimeType',
+      (entity) => entity.mimeType,
+      (entity, value) => entity.copyWith(mimeType: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'width',
+      (entity) => entity.width,
+      (entity, value) => entity.copyWith(width: value as int),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'height',
+      (entity) => entity.height,
+      (entity, value) => entity.copyWith(height: value as int),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'x',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.x : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(x: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'y',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.y : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(y: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
+      'tags',
+      (entity) => entity.tags,
+      (entity, value) => entity.copyWith(
+        tags: value as List<GetProductBySlugDataProductAssetsTags>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductAssets.createdAtPointer,
+    GetProductBySlugDataProductAssets.updatedAtPointer,
+    GetProductBySlugDataProductAssets.idPointer,
+    GetProductBySlugDataProductAssets.namePointer,
+    GetProductBySlugDataProductAssets.typePointer,
+    GetProductBySlugDataProductAssets.fileSizePointer,
+    GetProductBySlugDataProductAssets.mimeTypePointer,
+    GetProductBySlugDataProductAssets.widthPointer,
+    GetProductBySlugDataProductAssets.heightPointer,
+    GetProductBySlugDataProductAssets.sourcePointer,
+    GetProductBySlugDataProductAssets.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetProductBySlugDataProductAssets.tagsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductAssets.createdAtPointer,
+    GetProductBySlugDataProductAssets.updatedAtPointer,
+    GetProductBySlugDataProductAssets.idPointer,
+    GetProductBySlugDataProductAssets.namePointer,
+    GetProductBySlugDataProductAssets.typePointer,
+    GetProductBySlugDataProductAssets.fileSizePointer,
+    GetProductBySlugDataProductAssets.mimeTypePointer,
+    GetProductBySlugDataProductAssets.widthPointer,
+    GetProductBySlugDataProductAssets.heightPointer,
+    GetProductBySlugDataProductAssets.sourcePointer,
+    GetProductBySlugDataProductAssets.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetProductBySlugDataProductAssets.tagsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductAssets';
   }
 
-  List<Field<GetProductBySlugDataProductAssets, Object?>> get fields {
+  List<ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>>
+  get fields {
     return [
-      Field<GetProductBySlugDataProductAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AssetType),
       ),
-      Field<GetProductBySlugDataProductAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
         'fileSize',
         (entity) => entity.fileSize,
         (entity, value) => entity.copyWith(fileSize: value as int),
       ),
-      Field<GetProductBySlugDataProductAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
         'mimeType',
         (entity) => entity.mimeType,
         (entity, value) => entity.copyWith(mimeType: value as String),
       ),
-      Field<GetProductBySlugDataProductAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
         'width',
         (entity) => entity.width,
         (entity, value) => entity.copyWith(width: value as int),
       ),
-      Field<GetProductBySlugDataProductAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
         'height',
         (entity) => entity.height,
         (entity, value) => entity.copyWith(height: value as int),
       ),
-      Field<GetProductBySlugDataProductAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
         'source',
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<GetProductBySlugDataProductAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
         'preview',
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
       ),
-      Field<GetProductBySlugDataProductAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
         'focalPoint',
         (entity) => entity.focalPoint,
         (entity, value) => entity.copyWith(
           focalPoint: value as GetProductBySlugDataProductAssetsFocalPoint?,
         ),
       ),
-      Field<GetProductBySlugDataProductAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>(
         'tags',
         (entity) => entity.tags,
         (entity, value) => entity.copyWith(
@@ -35641,14 +38608,24 @@ final class _GetProductBySlugDataProductAssetsDescriptor
     return GetProductBySlugDataProductAssets.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugDataProductAssets, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetProductBySlugDataProductAssets, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -35660,18 +38637,59 @@ final class _GetProductBySlugDataProductAssetsFocalPointDescriptor
         ZorphyValueDescriptor<GetProductBySlugDataProductAssetsFocalPoint> {
   const _GetProductBySlugDataProductAssetsFocalPointDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductAssetsFocalPoint, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductAssetsFocalPoint,
+      Object?
+    >(
+      'x',
+      (entity) => entity.x,
+      (entity, value) => entity.copyWith(x: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductAssetsFocalPoint,
+      Object?
+    >(
+      'y',
+      (entity) => entity.y,
+      (entity, value) => entity.copyWith(y: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductAssetsFocalPoint.xPointer,
+    GetProductBySlugDataProductAssetsFocalPoint.yPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductAssetsFocalPoint.xPointer,
+    GetProductBySlugDataProductAssetsFocalPoint.yPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductAssetsFocalPoint';
   }
 
-  List<Field<GetProductBySlugDataProductAssetsFocalPoint, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetProductBySlugDataProductAssetsFocalPoint, Object?>
+  >
+  get fields {
     return [
-      Field<GetProductBySlugDataProductAssetsFocalPoint, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductAssetsFocalPoint,
+        Object?
+      >(
         'x',
         (entity) => entity.x,
         (entity, value) => entity.copyWith(x: value as double),
       ),
-      Field<GetProductBySlugDataProductAssetsFocalPoint, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductAssetsFocalPoint,
+        Object?
+      >(
         'y',
         (entity) => entity.y,
         (entity, value) => entity.copyWith(y: value as double),
@@ -35695,14 +38713,27 @@ final class _GetProductBySlugDataProductAssetsFocalPointDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductAssetsFocalPoint, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductAssetsFocalPoint, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductAssetsFocalPoint,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -35713,28 +38744,69 @@ final class _GetProductBySlugDataProductAssetsTagsDescriptor
     implements ZorphyValueDescriptor<GetProductBySlugDataProductAssetsTags> {
   const _GetProductBySlugDataProductAssetsTagsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductAssetsTags, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssetsTags, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssetsTags, Object?>(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssetsTags, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductAssetsTags, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductAssetsTags.idPointer,
+    GetProductBySlugDataProductAssetsTags.valuePointer,
+    GetProductBySlugDataProductAssetsTags.createdAtPointer,
+    GetProductBySlugDataProductAssetsTags.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductAssetsTags.idPointer,
+    GetProductBySlugDataProductAssetsTags.valuePointer,
+    GetProductBySlugDataProductAssetsTags.createdAtPointer,
+    GetProductBySlugDataProductAssetsTags.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductAssetsTags';
   }
 
-  List<Field<GetProductBySlugDataProductAssetsTags, Object?>> get fields {
+  List<ZorphyDescriptorField<GetProductBySlugDataProductAssetsTags, Object?>>
+  get fields {
     return [
-      Field<GetProductBySlugDataProductAssetsTags, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssetsTags, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductAssetsTags, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssetsTags, Object?>(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
       ),
-      Field<GetProductBySlugDataProductAssetsTags, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssetsTags, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductAssetsTags, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductAssetsTags, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -35753,14 +38825,24 @@ final class _GetProductBySlugDataProductAssetsTagsDescriptor
     return GetProductBySlugDataProductAssetsTags.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugDataProductAssetsTags, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductAssetsTags, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetProductBySlugDataProductAssetsTags, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -35771,67 +38853,463 @@ final class _GetProductBySlugDataProductVariantsDescriptor
     implements ZorphyValueDescriptor<GetProductBySlugDataProductVariants> {
   const _GetProductBySlugDataProductVariantsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'assets',
+      (entity) => entity.assets,
+      (entity, value) => entity.copyWith(
+        assets: value as List<GetProductBySlugDataProductVariantsAssets>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'currencyCode',
+      (entity) => entity.currencyCode,
+      (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'id',
+      (entity) => entity.product.id,
+      (entity, value) => entity.copyWith(
+        product: entity.product.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'productId',
+      (entity) => entity.productId,
+      (entity, value) => entity.copyWith(productId: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'sku',
+      (entity) => entity.sku,
+      (entity, value) => entity.copyWith(sku: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'createdAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.createdAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                createdAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'updatedAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.updatedAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                updatedAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'id',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.id : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                id: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'name',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.name : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                name: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'type',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.type : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                type: value as AssetType,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'fileSize',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.fileSize : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                fileSize: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'mimeType',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.mimeType : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                mimeType: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'width',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.width : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                width: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'height',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.height : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                height: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'source',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.source : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                source: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'preview',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.preview : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                preview: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'x',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.x
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  x: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'y',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.y
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  y: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'tags',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.tags : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                tags:
+                    value
+                        as List<
+                          GetProductBySlugDataProductVariantsFeaturedAssetTags
+                        >,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as double),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) => entity.copyWith(priceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'stockLevel',
+      (entity) => entity.stockLevel,
+      (entity, value) => entity.copyWith(stockLevel: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'id',
+      (entity) => entity.taxCategory.id,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'createdAt',
+      (entity) => entity.taxCategory.createdAt,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(createdAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'updatedAt',
+      (entity) => entity.taxCategory.updatedAt,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(updatedAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'name',
+      (entity) => entity.taxCategory.name,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(name: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'isDefault',
+      (entity) => entity.taxCategory.isDefault,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(isDefault: value as bool),
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'options',
+      (entity) => entity.options,
+      (entity, value) => entity.copyWith(
+        options: value as List<GetProductBySlugDataProductVariantsOptions>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'facetValues',
+      (entity) => entity.facetValues,
+      (entity, value) => entity.copyWith(
+        facetValues:
+            value as List<GetProductBySlugDataProductVariantsFacetValues>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value as List<GetProductBySlugDataProductVariantsTranslations>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariants.assetsPointer,
+    GetProductBySlugDataProductVariants.createdAtPointer,
+    GetProductBySlugDataProductVariants.currencyCodePointer,
+    GetProductBySlugDataProductVariants.idPointer,
+    '/product/id',
+    GetProductBySlugDataProductVariants.productIdPointer,
+    GetProductBySlugDataProductVariants.updatedAtPointer,
+    GetProductBySlugDataProductVariants.languageCodePointer,
+    GetProductBySlugDataProductVariants.skuPointer,
+    GetProductBySlugDataProductVariants.namePointer,
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    GetProductBySlugDataProductVariants.pricePointer,
+    GetProductBySlugDataProductVariants.priceWithTaxPointer,
+    GetProductBySlugDataProductVariants.stockLevelPointer,
+    '/taxCategory/id',
+    '/taxCategory/createdAt',
+    '/taxCategory/updatedAt',
+    '/taxCategory/name',
+    '/taxCategory/isDefault',
+    GetProductBySlugDataProductVariants.optionsPointer,
+    GetProductBySlugDataProductVariants.facetValuesPointer,
+    GetProductBySlugDataProductVariants.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariants.assetsPointer,
+    GetProductBySlugDataProductVariants.createdAtPointer,
+    GetProductBySlugDataProductVariants.currencyCodePointer,
+    GetProductBySlugDataProductVariants.idPointer,
+    '/product/id',
+    GetProductBySlugDataProductVariants.productIdPointer,
+    GetProductBySlugDataProductVariants.updatedAtPointer,
+    GetProductBySlugDataProductVariants.languageCodePointer,
+    GetProductBySlugDataProductVariants.skuPointer,
+    GetProductBySlugDataProductVariants.namePointer,
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    GetProductBySlugDataProductVariants.pricePointer,
+    GetProductBySlugDataProductVariants.priceWithTaxPointer,
+    GetProductBySlugDataProductVariants.stockLevelPointer,
+    '/taxCategory/id',
+    '/taxCategory/createdAt',
+    '/taxCategory/updatedAt',
+    '/taxCategory/name',
+    '/taxCategory/isDefault',
+    GetProductBySlugDataProductVariants.optionsPointer,
+    GetProductBySlugDataProductVariants.facetValuesPointer,
+    GetProductBySlugDataProductVariants.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariants';
   }
 
-  List<Field<GetProductBySlugDataProductVariants, Object?>> get fields {
+  List<ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>>
+  get fields {
     return [
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'assets',
         (entity) => entity.assets,
         (entity, value) => entity.copyWith(
           assets: value as List<GetProductBySlugDataProductVariantsAssets>,
         ),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'currencyCode',
         (entity) => entity.currencyCode,
         (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'product',
         (entity) => entity.product,
         (entity, value) => entity.copyWith(
           product: value as GetProductBySlugDataProductVariantsProduct,
         ),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'productId',
         (entity) => entity.productId,
         (entity, value) => entity.copyWith(productId: value as String),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'sku',
         (entity) => entity.sku,
         (entity, value) => entity.copyWith(sku: value as String),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'featuredAsset',
         (entity) => entity.featuredAsset,
         (entity, value) => entity.copyWith(
@@ -35839,36 +39317,36 @@ final class _GetProductBySlugDataProductVariantsDescriptor
               value as GetProductBySlugDataProductVariantsFeaturedAsset?,
         ),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as double),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) => entity.copyWith(priceWithTax: value as double),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'stockLevel',
         (entity) => entity.stockLevel,
         (entity, value) => entity.copyWith(stockLevel: value as String),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'taxCategory',
         (entity) => entity.taxCategory,
         (entity, value) => entity.copyWith(
           taxCategory: value as GetProductBySlugDataProductVariantsTaxCategory,
         ),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'options',
         (entity) => entity.options,
         (entity, value) => entity.copyWith(
           options: value as List<GetProductBySlugDataProductVariantsOptions>,
         ),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'facetValues',
         (entity) => entity.facetValues,
         (entity, value) => entity.copyWith(
@@ -35876,7 +39354,7 @@ final class _GetProductBySlugDataProductVariantsDescriptor
               value as List<GetProductBySlugDataProductVariantsFacetValues>,
         ),
       ),
-      Field<GetProductBySlugDataProductVariants, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -35898,14 +39376,24 @@ final class _GetProductBySlugDataProductVariantsDescriptor
     return GetProductBySlugDataProductVariants.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugDataProductVariants, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetProductBySlugDataProductVariants, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -35917,68 +39405,191 @@ final class _GetProductBySlugDataProductVariantsAssetsDescriptor
         ZorphyValueDescriptor<GetProductBySlugDataProductVariantsAssets> {
   const _GetProductBySlugDataProductVariantsAssetsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AssetType),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'fileSize',
+      (entity) => entity.fileSize,
+      (entity, value) => entity.copyWith(fileSize: value as int),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'mimeType',
+      (entity) => entity.mimeType,
+      (entity, value) => entity.copyWith(mimeType: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'width',
+      (entity) => entity.width,
+      (entity, value) => entity.copyWith(width: value as int),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'height',
+      (entity) => entity.height,
+      (entity, value) => entity.copyWith(height: value as int),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'x',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.x : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(x: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'y',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.y : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(y: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
+      'tags',
+      (entity) => entity.tags,
+      (entity, value) => entity.copyWith(
+        tags: value as List<GetProductBySlugDataProductVariantsAssetsTags>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsAssets.createdAtPointer,
+    GetProductBySlugDataProductVariantsAssets.updatedAtPointer,
+    GetProductBySlugDataProductVariantsAssets.idPointer,
+    GetProductBySlugDataProductVariantsAssets.namePointer,
+    GetProductBySlugDataProductVariantsAssets.typePointer,
+    GetProductBySlugDataProductVariantsAssets.fileSizePointer,
+    GetProductBySlugDataProductVariantsAssets.mimeTypePointer,
+    GetProductBySlugDataProductVariantsAssets.widthPointer,
+    GetProductBySlugDataProductVariantsAssets.heightPointer,
+    GetProductBySlugDataProductVariantsAssets.sourcePointer,
+    GetProductBySlugDataProductVariantsAssets.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetProductBySlugDataProductVariantsAssets.tagsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsAssets.createdAtPointer,
+    GetProductBySlugDataProductVariantsAssets.updatedAtPointer,
+    GetProductBySlugDataProductVariantsAssets.idPointer,
+    GetProductBySlugDataProductVariantsAssets.namePointer,
+    GetProductBySlugDataProductVariantsAssets.typePointer,
+    GetProductBySlugDataProductVariantsAssets.fileSizePointer,
+    GetProductBySlugDataProductVariantsAssets.mimeTypePointer,
+    GetProductBySlugDataProductVariantsAssets.widthPointer,
+    GetProductBySlugDataProductVariantsAssets.heightPointer,
+    GetProductBySlugDataProductVariantsAssets.sourcePointer,
+    GetProductBySlugDataProductVariantsAssets.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetProductBySlugDataProductVariantsAssets.tagsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsAssets';
   }
 
-  List<Field<GetProductBySlugDataProductVariantsAssets, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>
+  >
+  get fields {
     return [
-      Field<GetProductBySlugDataProductVariantsAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AssetType),
       ),
-      Field<GetProductBySlugDataProductVariantsAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
         'fileSize',
         (entity) => entity.fileSize,
         (entity, value) => entity.copyWith(fileSize: value as int),
       ),
-      Field<GetProductBySlugDataProductVariantsAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
         'mimeType',
         (entity) => entity.mimeType,
         (entity, value) => entity.copyWith(mimeType: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
         'width',
         (entity) => entity.width,
         (entity, value) => entity.copyWith(width: value as int),
       ),
-      Field<GetProductBySlugDataProductVariantsAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
         'height',
         (entity) => entity.height,
         (entity, value) => entity.copyWith(height: value as int),
       ),
-      Field<GetProductBySlugDataProductVariantsAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
         'source',
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
         'preview',
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
         'focalPoint',
         (entity) => entity.focalPoint,
         (entity, value) => entity.copyWith(
@@ -35986,7 +39597,7 @@ final class _GetProductBySlugDataProductVariantsAssetsDescriptor
               value as GetProductBySlugDataProductVariantsAssetsFocalPoint?,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantsAssets, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>(
         'tags',
         (entity) => entity.tags,
         (entity, value) => entity.copyWith(
@@ -36009,14 +39620,27 @@ final class _GetProductBySlugDataProductVariantsAssetsDescriptor
     return GetProductBySlugDataProductVariantsAssets.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugDataProductVariantsAssets, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssets, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsAssets,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -36030,19 +39654,65 @@ final class _GetProductBySlugDataProductVariantsAssetsFocalPointDescriptor
         > {
   const _GetProductBySlugDataProductVariantsAssetsFocalPointDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsAssetsFocalPoint,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsAssetsFocalPoint,
+      Object?
+    >(
+      'x',
+      (entity) => entity.x,
+      (entity, value) => entity.copyWith(x: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsAssetsFocalPoint,
+      Object?
+    >(
+      'y',
+      (entity) => entity.y,
+      (entity, value) => entity.copyWith(y: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsAssetsFocalPoint.xPointer,
+    GetProductBySlugDataProductVariantsAssetsFocalPoint.yPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsAssetsFocalPoint.xPointer,
+    GetProductBySlugDataProductVariantsAssetsFocalPoint.yPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsAssetsFocalPoint';
   }
 
-  List<Field<GetProductBySlugDataProductVariantsAssetsFocalPoint, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsAssetsFocalPoint,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantsAssetsFocalPoint, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsAssetsFocalPoint,
+        Object?
+      >(
         'x',
         (entity) => entity.x,
         (entity, value) => entity.copyWith(x: value as double),
       ),
-      Field<GetProductBySlugDataProductVariantsAssetsFocalPoint, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsAssetsFocalPoint,
+        Object?
+      >(
         'y',
         (entity) => entity.y,
         (entity, value) => entity.copyWith(y: value as double),
@@ -36067,13 +39737,30 @@ final class _GetProductBySlugDataProductVariantsAssetsFocalPointDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantsAssetsFocalPoint, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsAssetsFocalPoint,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsAssetsFocalPoint,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -36085,29 +39772,101 @@ final class _GetProductBySlugDataProductVariantsAssetsTagsDescriptor
         ZorphyValueDescriptor<GetProductBySlugDataProductVariantsAssetsTags> {
   const _GetProductBySlugDataProductVariantsAssetsTagsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsAssetsTags,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsAssetsTags,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsAssetsTags,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsAssetsTags,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsAssetsTags,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsAssetsTags.idPointer,
+    GetProductBySlugDataProductVariantsAssetsTags.valuePointer,
+    GetProductBySlugDataProductVariantsAssetsTags.createdAtPointer,
+    GetProductBySlugDataProductVariantsAssetsTags.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsAssetsTags.idPointer,
+    GetProductBySlugDataProductVariantsAssetsTags.valuePointer,
+    GetProductBySlugDataProductVariantsAssetsTags.createdAtPointer,
+    GetProductBySlugDataProductVariantsAssetsTags.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsAssetsTags';
   }
 
-  List<Field<GetProductBySlugDataProductVariantsAssetsTags, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsAssetsTags,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantsAssetsTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsAssetsTags,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsAssetsTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsAssetsTags,
+        Object?
+      >(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsAssetsTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsAssetsTags,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsAssetsTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsAssetsTags,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -36131,14 +39890,27 @@ final class _GetProductBySlugDataProductVariantsAssetsTagsDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantsAssetsTags, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductVariantsAssetsTags, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsAssetsTags,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -36150,13 +39922,38 @@ final class _GetProductBySlugDataProductVariantsProductDescriptor
         ZorphyValueDescriptor<GetProductBySlugDataProductVariantsProduct> {
   const _GetProductBySlugDataProductVariantsProductDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductVariantsProduct, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsProduct, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsProduct.idPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsProduct.idPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsProduct';
   }
 
-  List<Field<GetProductBySlugDataProductVariantsProduct, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetProductBySlugDataProductVariantsProduct, Object?>
+  >
+  get fields {
     return [
-      Field<GetProductBySlugDataProductVariantsProduct, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsProduct,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -36177,14 +39974,27 @@ final class _GetProductBySlugDataProductVariantsProductDescriptor
     return GetProductBySlugDataProductVariantsProduct.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugDataProductVariantsProduct, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductVariantsProduct, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsProduct,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -36198,69 +40008,276 @@ final class _GetProductBySlugDataProductVariantsFeaturedAssetDescriptor
         > {
   const _GetProductBySlugDataProductVariantsFeaturedAssetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AssetType),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'fileSize',
+      (entity) => entity.fileSize,
+      (entity, value) => entity.copyWith(fileSize: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'mimeType',
+      (entity) => entity.mimeType,
+      (entity, value) => entity.copyWith(mimeType: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'width',
+      (entity) => entity.width,
+      (entity, value) => entity.copyWith(width: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'height',
+      (entity) => entity.height,
+      (entity, value) => entity.copyWith(height: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'x',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.x : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(x: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'y',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.y : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(y: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >(
+      'tags',
+      (entity) => entity.tags,
+      (entity, value) => entity.copyWith(
+        tags:
+            value as List<GetProductBySlugDataProductVariantsFeaturedAssetTags>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsFeaturedAsset.createdAtPointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.updatedAtPointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.idPointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.namePointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.typePointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.fileSizePointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.mimeTypePointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.widthPointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.heightPointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.sourcePointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetProductBySlugDataProductVariantsFeaturedAsset.tagsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsFeaturedAsset.createdAtPointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.updatedAtPointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.idPointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.namePointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.typePointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.fileSizePointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.mimeTypePointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.widthPointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.heightPointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.sourcePointer,
+    GetProductBySlugDataProductVariantsFeaturedAsset.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetProductBySlugDataProductVariantsFeaturedAsset.tagsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsFeaturedAsset';
   }
 
-  List<Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAsset,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAsset,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAsset,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAsset,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAsset,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAsset,
+        Object?
+      >(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AssetType),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAsset,
+        Object?
+      >(
         'fileSize',
         (entity) => entity.fileSize,
         (entity, value) => entity.copyWith(fileSize: value as int),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAsset,
+        Object?
+      >(
         'mimeType',
         (entity) => entity.mimeType,
         (entity, value) => entity.copyWith(mimeType: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAsset,
+        Object?
+      >(
         'width',
         (entity) => entity.width,
         (entity, value) => entity.copyWith(width: value as int),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAsset,
+        Object?
+      >(
         'height',
         (entity) => entity.height,
         (entity, value) => entity.copyWith(height: value as int),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAsset,
+        Object?
+      >(
         'source',
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAsset,
+        Object?
+      >(
         'preview',
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAsset,
+        Object?
+      >(
         'focalPoint',
         (entity) => entity.focalPoint,
         (entity, value) => entity.copyWith(
@@ -36269,7 +40286,10 @@ final class _GetProductBySlugDataProductVariantsFeaturedAssetDescriptor
                   as GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint?,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAsset,
+        Object?
+      >(
         'tags',
         (entity) => entity.tags,
         (entity, value) => entity.copyWith(
@@ -36298,14 +40318,30 @@ final class _GetProductBySlugDataProductVariantsFeaturedAssetDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantsFeaturedAsset, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsFeaturedAsset,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsFeaturedAsset,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -36319,16 +40355,54 @@ final class _GetProductBySlugDataProductVariantsFeaturedAssetFocalPointDescripto
         > {
   const _GetProductBySlugDataProductVariantsFeaturedAssetFocalPointDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'x',
+      (entity) => entity.x,
+      (entity, value) => entity.copyWith(x: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'y',
+      (entity) => entity.y,
+      (entity, value) => entity.copyWith(y: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint.xPointer,
+    GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint.yPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint.xPointer,
+    GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint.yPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint';
   }
 
   List<
-    Field<GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint, Object?>
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint,
         Object?
       >(
@@ -36336,7 +40410,7 @@ final class _GetProductBySlugDataProductVariantsFeaturedAssetFocalPointDescripto
         (entity) => entity.x,
         (entity, value) => entity.copyWith(x: value as double),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint,
         Object?
       >(
@@ -36366,13 +40440,30 @@ final class _GetProductBySlugDataProductVariantsFeaturedAssetFocalPointDescripto
     );
   }
 
-  Field<GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsFeaturedAssetFocalPoint,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -36386,29 +40477,101 @@ final class _GetProductBySlugDataProductVariantsFeaturedAssetTagsDescriptor
         > {
   const _GetProductBySlugDataProductVariantsFeaturedAssetTagsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAssetTags,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAssetTags,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAssetTags,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAssetTags,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAssetTags,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsFeaturedAssetTags.idPointer,
+    GetProductBySlugDataProductVariantsFeaturedAssetTags.valuePointer,
+    GetProductBySlugDataProductVariantsFeaturedAssetTags.createdAtPointer,
+    GetProductBySlugDataProductVariantsFeaturedAssetTags.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsFeaturedAssetTags.idPointer,
+    GetProductBySlugDataProductVariantsFeaturedAssetTags.valuePointer,
+    GetProductBySlugDataProductVariantsFeaturedAssetTags.createdAtPointer,
+    GetProductBySlugDataProductVariantsFeaturedAssetTags.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsFeaturedAssetTags';
   }
 
-  List<Field<GetProductBySlugDataProductVariantsFeaturedAssetTags, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFeaturedAssetTags,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantsFeaturedAssetTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAssetTags,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAssetTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAssetTags,
+        Object?
+      >(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAssetTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAssetTags,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsFeaturedAssetTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFeaturedAssetTags,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -36433,13 +40596,30 @@ final class _GetProductBySlugDataProductVariantsFeaturedAssetTagsDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantsFeaturedAssetTags, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsFeaturedAssetTags,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsFeaturedAssetTags,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -36451,34 +40631,119 @@ final class _GetProductBySlugDataProductVariantsTaxCategoryDescriptor
         ZorphyValueDescriptor<GetProductBySlugDataProductVariantsTaxCategory> {
   const _GetProductBySlugDataProductVariantsTaxCategoryDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTaxCategory,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTaxCategory,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTaxCategory,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTaxCategory,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTaxCategory,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTaxCategory,
+      Object?
+    >(
+      'isDefault',
+      (entity) => entity.isDefault,
+      (entity, value) => entity.copyWith(isDefault: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsTaxCategory.idPointer,
+    GetProductBySlugDataProductVariantsTaxCategory.createdAtPointer,
+    GetProductBySlugDataProductVariantsTaxCategory.updatedAtPointer,
+    GetProductBySlugDataProductVariantsTaxCategory.namePointer,
+    GetProductBySlugDataProductVariantsTaxCategory.isDefaultPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsTaxCategory.idPointer,
+    GetProductBySlugDataProductVariantsTaxCategory.createdAtPointer,
+    GetProductBySlugDataProductVariantsTaxCategory.updatedAtPointer,
+    GetProductBySlugDataProductVariantsTaxCategory.namePointer,
+    GetProductBySlugDataProductVariantsTaxCategory.isDefaultPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsTaxCategory';
   }
 
-  List<Field<GetProductBySlugDataProductVariantsTaxCategory, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTaxCategory,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantsTaxCategory, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsTaxCategory,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsTaxCategory, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsTaxCategory,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsTaxCategory, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsTaxCategory,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsTaxCategory, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsTaxCategory,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsTaxCategory, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsTaxCategory,
+        Object?
+      >(
         'isDefault',
         (entity) => entity.isDefault,
         (entity, value) => entity.copyWith(isDefault: value as bool),
@@ -36502,14 +40767,30 @@ final class _GetProductBySlugDataProductVariantsTaxCategoryDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantsTaxCategory, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsTaxCategory,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsTaxCategory,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -36521,55 +40802,181 @@ final class _GetProductBySlugDataProductVariantsOptionsDescriptor
         ZorphyValueDescriptor<GetProductBySlugDataProductVariantsOptions> {
   const _GetProductBySlugDataProductVariantsOptionsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>(
+      'groupId',
+      (entity) => entity.groupId,
+      (entity, value) => entity.copyWith(groupId: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>(
+      'id',
+      (entity) => entity.group.id,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>(
+      'name',
+      (entity) => entity.group.name,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>(
+      'code',
+      (entity) => entity.group.code,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(code: value as String)),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<GetProductBySlugDataProductVariantsOptionsTranslations>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsOptions.createdAtPointer,
+    GetProductBySlugDataProductVariantsOptions.updatedAtPointer,
+    GetProductBySlugDataProductVariantsOptions.idPointer,
+    GetProductBySlugDataProductVariantsOptions.languageCodePointer,
+    GetProductBySlugDataProductVariantsOptions.codePointer,
+    GetProductBySlugDataProductVariantsOptions.namePointer,
+    GetProductBySlugDataProductVariantsOptions.groupIdPointer,
+    '/group/id',
+    '/group/name',
+    '/group/code',
+    GetProductBySlugDataProductVariantsOptions.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsOptions.createdAtPointer,
+    GetProductBySlugDataProductVariantsOptions.updatedAtPointer,
+    GetProductBySlugDataProductVariantsOptions.idPointer,
+    GetProductBySlugDataProductVariantsOptions.languageCodePointer,
+    GetProductBySlugDataProductVariantsOptions.codePointer,
+    GetProductBySlugDataProductVariantsOptions.namePointer,
+    GetProductBySlugDataProductVariantsOptions.groupIdPointer,
+    '/group/id',
+    '/group/name',
+    '/group/code',
+    GetProductBySlugDataProductVariantsOptions.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsOptions';
   }
 
-  List<Field<GetProductBySlugDataProductVariantsOptions, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>
+  >
+  get fields {
     return [
-      Field<GetProductBySlugDataProductVariantsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptions,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptions,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptions,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptions,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductVariantsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptions,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptions,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptions,
+        Object?
+      >(
         'groupId',
         (entity) => entity.groupId,
         (entity, value) => entity.copyWith(groupId: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptions,
+        Object?
+      >(
         'group',
         (entity) => entity.group,
         (entity, value) => entity.copyWith(
           group: value as GetProductBySlugDataProductVariantsOptionsGroup,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptions,
+        Object?
+      >(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -36596,14 +41003,27 @@ final class _GetProductBySlugDataProductVariantsOptionsDescriptor
     return GetProductBySlugDataProductVariantsOptions.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugDataProductVariantsOptions, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductVariantsOptions, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsOptions,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -36615,24 +41035,83 @@ final class _GetProductBySlugDataProductVariantsOptionsGroupDescriptor
         ZorphyValueDescriptor<GetProductBySlugDataProductVariantsOptionsGroup> {
   const _GetProductBySlugDataProductVariantsOptionsGroupDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsOptionsGroup,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsOptionsGroup,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsOptionsGroup,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsOptionsGroup,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsOptionsGroup.idPointer,
+    GetProductBySlugDataProductVariantsOptionsGroup.namePointer,
+    GetProductBySlugDataProductVariantsOptionsGroup.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsOptionsGroup.idPointer,
+    GetProductBySlugDataProductVariantsOptionsGroup.namePointer,
+    GetProductBySlugDataProductVariantsOptionsGroup.codePointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsOptionsGroup';
   }
 
-  List<Field<GetProductBySlugDataProductVariantsOptionsGroup, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsOptionsGroup,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantsOptionsGroup, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptionsGroup,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsOptionsGroup, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptionsGroup,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsOptionsGroup, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptionsGroup,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
@@ -36657,14 +41136,30 @@ final class _GetProductBySlugDataProductVariantsOptionsGroupDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantsOptionsGroup, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsOptionsGroup,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsOptionsGroup,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -36678,34 +41173,119 @@ final class _GetProductBySlugDataProductVariantsOptionsTranslationsDescriptor
         > {
   const _GetProductBySlugDataProductVariantsOptionsTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsOptionsTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsOptionsTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsOptionsTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsOptionsTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsOptionsTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsOptionsTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsOptionsTranslations.idPointer,
+    GetProductBySlugDataProductVariantsOptionsTranslations.languageCodePointer,
+    GetProductBySlugDataProductVariantsOptionsTranslations.namePointer,
+    GetProductBySlugDataProductVariantsOptionsTranslations.createdAtPointer,
+    GetProductBySlugDataProductVariantsOptionsTranslations.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsOptionsTranslations.idPointer,
+    GetProductBySlugDataProductVariantsOptionsTranslations.languageCodePointer,
+    GetProductBySlugDataProductVariantsOptionsTranslations.namePointer,
+    GetProductBySlugDataProductVariantsOptionsTranslations.createdAtPointer,
+    GetProductBySlugDataProductVariantsOptionsTranslations.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsOptionsTranslations';
   }
 
-  List<Field<GetProductBySlugDataProductVariantsOptionsTranslations, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsOptionsTranslations,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantsOptionsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptionsTranslations,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsOptionsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptionsTranslations,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductVariantsOptionsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptionsTranslations,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsOptionsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptionsTranslations,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsOptionsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsOptionsTranslations,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -36730,13 +41310,30 @@ final class _GetProductBySlugDataProductVariantsOptionsTranslationsDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantsOptionsTranslations, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsOptionsTranslations,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsOptionsTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -36748,56 +41345,258 @@ final class _GetProductBySlugDataProductVariantsFacetValuesDescriptor
         ZorphyValueDescriptor<GetProductBySlugDataProductVariantsFacetValues> {
   const _GetProductBySlugDataProductVariantsFacetValuesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'id',
+      (entity) => entity.facet.id,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.facet.createdAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(createdAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.facet.updatedAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(updatedAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.facet.languageCode,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(languageCode: value as LanguageCode),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'code',
+      (entity) => entity.facet.code,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(code: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'name',
+      (entity) => entity.facet.name,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'facetId',
+      (entity) => entity.facetId,
+      (entity, value) => entity.copyWith(facetId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  GetProductBySlugDataProductVariantsFacetValuesTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsFacetValues.idPointer,
+    GetProductBySlugDataProductVariantsFacetValues.createdAtPointer,
+    GetProductBySlugDataProductVariantsFacetValues.updatedAtPointer,
+    GetProductBySlugDataProductVariantsFacetValues.languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    GetProductBySlugDataProductVariantsFacetValues.facetIdPointer,
+    GetProductBySlugDataProductVariantsFacetValues.namePointer,
+    GetProductBySlugDataProductVariantsFacetValues.codePointer,
+    GetProductBySlugDataProductVariantsFacetValues.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsFacetValues.idPointer,
+    GetProductBySlugDataProductVariantsFacetValues.createdAtPointer,
+    GetProductBySlugDataProductVariantsFacetValues.updatedAtPointer,
+    GetProductBySlugDataProductVariantsFacetValues.languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    GetProductBySlugDataProductVariantsFacetValues.facetIdPointer,
+    GetProductBySlugDataProductVariantsFacetValues.namePointer,
+    GetProductBySlugDataProductVariantsFacetValues.codePointer,
+    GetProductBySlugDataProductVariantsFacetValues.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsFacetValues';
   }
 
-  List<Field<GetProductBySlugDataProductVariantsFacetValues, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValues,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValues,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValues,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValues,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValues,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductVariantsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValues,
+        Object?
+      >(
         'facet',
         (entity) => entity.facet,
         (entity, value) => entity.copyWith(
           facet: value as GetProductBySlugDataProductVariantsFacetValuesFacet,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValues,
+        Object?
+      >(
         'facetId',
         (entity) => entity.facetId,
         (entity, value) => entity.copyWith(facetId: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValues,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValues,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValues,
+        Object?
+      >(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -36827,14 +41626,30 @@ final class _GetProductBySlugDataProductVariantsFacetValuesDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantsFacetValues, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsFacetValues,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsFacetValues,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -36848,39 +41663,137 @@ final class _GetProductBySlugDataProductVariantsFacetValuesFacetDescriptor
         > {
   const _GetProductBySlugDataProductVariantsFacetValuesFacetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesFacet,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesFacet,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesFacet,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesFacet,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesFacet,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesFacet,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesFacet,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsFacetValuesFacet.idPointer,
+    GetProductBySlugDataProductVariantsFacetValuesFacet.createdAtPointer,
+    GetProductBySlugDataProductVariantsFacetValuesFacet.updatedAtPointer,
+    GetProductBySlugDataProductVariantsFacetValuesFacet.languageCodePointer,
+    GetProductBySlugDataProductVariantsFacetValuesFacet.codePointer,
+    GetProductBySlugDataProductVariantsFacetValuesFacet.namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsFacetValuesFacet.idPointer,
+    GetProductBySlugDataProductVariantsFacetValuesFacet.createdAtPointer,
+    GetProductBySlugDataProductVariantsFacetValuesFacet.updatedAtPointer,
+    GetProductBySlugDataProductVariantsFacetValuesFacet.languageCodePointer,
+    GetProductBySlugDataProductVariantsFacetValuesFacet.codePointer,
+    GetProductBySlugDataProductVariantsFacetValuesFacet.namePointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsFacetValuesFacet';
   }
 
-  List<Field<GetProductBySlugDataProductVariantsFacetValuesFacet, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesFacet,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantsFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValuesFacet,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValuesFacet,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValuesFacet,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValuesFacet,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductVariantsFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValuesFacet,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsFacetValuesFacet,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
@@ -36905,13 +41818,30 @@ final class _GetProductBySlugDataProductVariantsFacetValuesFacetDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantsFacetValuesFacet, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsFacetValuesFacet,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsFacetValuesFacet,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -36925,16 +41855,86 @@ final class _GetProductBySlugDataProductVariantsFacetValuesTranslationsDescripto
         > {
   const _GetProductBySlugDataProductVariantsFacetValuesTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsFacetValuesTranslations.idPointer,
+    GetProductBySlugDataProductVariantsFacetValuesTranslations
+        .languageCodePointer,
+    GetProductBySlugDataProductVariantsFacetValuesTranslations.namePointer,
+    GetProductBySlugDataProductVariantsFacetValuesTranslations.createdAtPointer,
+    GetProductBySlugDataProductVariantsFacetValuesTranslations.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsFacetValuesTranslations.idPointer,
+    GetProductBySlugDataProductVariantsFacetValuesTranslations
+        .languageCodePointer,
+    GetProductBySlugDataProductVariantsFacetValuesTranslations.namePointer,
+    GetProductBySlugDataProductVariantsFacetValuesTranslations.createdAtPointer,
+    GetProductBySlugDataProductVariantsFacetValuesTranslations.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsFacetValuesTranslations';
   }
 
   List<
-    Field<GetProductBySlugDataProductVariantsFacetValuesTranslations, Object?>
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsFacetValuesTranslations,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantsFacetValuesTranslations,
         Object?
       >(
@@ -36942,7 +41942,7 @@ final class _GetProductBySlugDataProductVariantsFacetValuesTranslationsDescripto
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantsFacetValuesTranslations,
         Object?
       >(
@@ -36950,7 +41950,7 @@ final class _GetProductBySlugDataProductVariantsFacetValuesTranslationsDescripto
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantsFacetValuesTranslations,
         Object?
       >(
@@ -36958,7 +41958,7 @@ final class _GetProductBySlugDataProductVariantsFacetValuesTranslationsDescripto
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantsFacetValuesTranslations,
         Object?
       >(
@@ -36966,7 +41966,7 @@ final class _GetProductBySlugDataProductVariantsFacetValuesTranslationsDescripto
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantsFacetValuesTranslations,
         Object?
       >(
@@ -36996,13 +41996,30 @@ final class _GetProductBySlugDataProductVariantsFacetValuesTranslationsDescripto
     );
   }
 
-  Field<GetProductBySlugDataProductVariantsFacetValuesTranslations, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsFacetValuesTranslations,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsFacetValuesTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -37014,34 +42031,119 @@ final class _GetProductBySlugDataProductVariantsTranslationsDescriptor
         ZorphyValueDescriptor<GetProductBySlugDataProductVariantsTranslations> {
   const _GetProductBySlugDataProductVariantsTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantsTranslations.createdAtPointer,
+    GetProductBySlugDataProductVariantsTranslations.idPointer,
+    GetProductBySlugDataProductVariantsTranslations.languageCodePointer,
+    GetProductBySlugDataProductVariantsTranslations.namePointer,
+    GetProductBySlugDataProductVariantsTranslations.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantsTranslations.createdAtPointer,
+    GetProductBySlugDataProductVariantsTranslations.idPointer,
+    GetProductBySlugDataProductVariantsTranslations.languageCodePointer,
+    GetProductBySlugDataProductVariantsTranslations.namePointer,
+    GetProductBySlugDataProductVariantsTranslations.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantsTranslations';
   }
 
-  List<Field<GetProductBySlugDataProductVariantsTranslations, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantsTranslations,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsTranslations,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsTranslations,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsTranslations,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductVariantsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsTranslations,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantsTranslations,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -37066,14 +42168,30 @@ final class _GetProductBySlugDataProductVariantsTranslationsDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantsTranslations, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsTranslations,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantsTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -37084,18 +42202,47 @@ final class _GetProductBySlugDataProductVariantListDescriptor
     implements ZorphyValueDescriptor<GetProductBySlugDataProductVariantList> {
   const _GetProductBySlugDataProductVariantListDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductVariantList, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantList, Object?>(
+      'totalItems',
+      (entity) => entity.totalItems,
+      (entity, value) => entity.copyWith(totalItems: value as int),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductVariantList, Object?>(
+      'items',
+      (entity) => entity.items,
+      (entity, value) => entity.copyWith(
+        items: value as List<GetProductBySlugDataProductVariantListItems>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantList.totalItemsPointer,
+    GetProductBySlugDataProductVariantList.itemsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantList.totalItemsPointer,
+    GetProductBySlugDataProductVariantList.itemsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantList';
   }
 
-  List<Field<GetProductBySlugDataProductVariantList, Object?>> get fields {
+  List<ZorphyDescriptorField<GetProductBySlugDataProductVariantList, Object?>>
+  get fields {
     return [
-      Field<GetProductBySlugDataProductVariantList, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantList, Object?>(
         'totalItems',
         (entity) => entity.totalItems,
         (entity, value) => entity.copyWith(totalItems: value as int),
       ),
-      Field<GetProductBySlugDataProductVariantList, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductVariantList, Object?>(
         'items',
         (entity) => entity.items,
         (entity, value) => entity.copyWith(
@@ -37116,14 +42263,24 @@ final class _GetProductBySlugDataProductVariantListDescriptor
     return GetProductBySlugDataProductVariantList.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugDataProductVariantList, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductVariantList, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetProductBySlugDataProductVariantList, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -37135,13 +42292,525 @@ final class _GetProductBySlugDataProductVariantListItemsDescriptor
         ZorphyValueDescriptor<GetProductBySlugDataProductVariantListItems> {
   const _GetProductBySlugDataProductVariantListItemsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductVariantListItems, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'assets',
+      (entity) => entity.assets,
+      (entity, value) => entity.copyWith(
+        assets:
+            value as List<GetProductBySlugDataProductVariantListItemsAssets>,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'currencyCode',
+      (entity) => entity.currencyCode,
+      (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'id',
+      (entity) => entity.product.id,
+      (entity, value) => entity.copyWith(
+        product: entity.product.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'productId',
+      (entity) => entity.productId,
+      (entity, value) => entity.copyWith(productId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'sku',
+      (entity) => entity.sku,
+      (entity, value) => entity.copyWith(sku: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'createdAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.createdAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                createdAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'updatedAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.updatedAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                updatedAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'id',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.id : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                id: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'name',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.name : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                name: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'type',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.type : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                type: value as AssetType,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'fileSize',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.fileSize : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                fileSize: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'mimeType',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.mimeType : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                mimeType: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'width',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.width : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                width: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'height',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.height : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                height: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'source',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.source : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                source: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'preview',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.preview : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                preview: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'x',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.x
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  x: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'y',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.y
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  y: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'tags',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.tags : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                tags:
+                    value
+                        as List<
+                          GetProductBySlugDataProductVariantListItemsFeaturedAssetTags
+                        >,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) => entity.copyWith(priceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'stockLevel',
+      (entity) => entity.stockLevel,
+      (entity, value) => entity.copyWith(stockLevel: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'id',
+      (entity) => entity.taxCategory.id,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.taxCategory.createdAt,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(createdAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.taxCategory.updatedAt,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(updatedAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'name',
+      (entity) => entity.taxCategory.name,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(name: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'isDefault',
+      (entity) => entity.taxCategory.isDefault,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(isDefault: value as bool),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'options',
+      (entity) => entity.options,
+      (entity, value) => entity.copyWith(
+        options:
+            value as List<GetProductBySlugDataProductVariantListItemsOptions>,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'facetValues',
+      (entity) => entity.facetValues,
+      (entity, value) => entity.copyWith(
+        facetValues:
+            value
+                as List<GetProductBySlugDataProductVariantListItemsFacetValues>,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItems,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  GetProductBySlugDataProductVariantListItemsTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItems.assetsPointer,
+    GetProductBySlugDataProductVariantListItems.createdAtPointer,
+    GetProductBySlugDataProductVariantListItems.currencyCodePointer,
+    GetProductBySlugDataProductVariantListItems.idPointer,
+    '/product/id',
+    GetProductBySlugDataProductVariantListItems.productIdPointer,
+    GetProductBySlugDataProductVariantListItems.updatedAtPointer,
+    GetProductBySlugDataProductVariantListItems.languageCodePointer,
+    GetProductBySlugDataProductVariantListItems.skuPointer,
+    GetProductBySlugDataProductVariantListItems.namePointer,
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    GetProductBySlugDataProductVariantListItems.pricePointer,
+    GetProductBySlugDataProductVariantListItems.priceWithTaxPointer,
+    GetProductBySlugDataProductVariantListItems.stockLevelPointer,
+    '/taxCategory/id',
+    '/taxCategory/createdAt',
+    '/taxCategory/updatedAt',
+    '/taxCategory/name',
+    '/taxCategory/isDefault',
+    GetProductBySlugDataProductVariantListItems.optionsPointer,
+    GetProductBySlugDataProductVariantListItems.facetValuesPointer,
+    GetProductBySlugDataProductVariantListItems.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItems.assetsPointer,
+    GetProductBySlugDataProductVariantListItems.createdAtPointer,
+    GetProductBySlugDataProductVariantListItems.currencyCodePointer,
+    GetProductBySlugDataProductVariantListItems.idPointer,
+    '/product/id',
+    GetProductBySlugDataProductVariantListItems.productIdPointer,
+    GetProductBySlugDataProductVariantListItems.updatedAtPointer,
+    GetProductBySlugDataProductVariantListItems.languageCodePointer,
+    GetProductBySlugDataProductVariantListItems.skuPointer,
+    GetProductBySlugDataProductVariantListItems.namePointer,
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    GetProductBySlugDataProductVariantListItems.pricePointer,
+    GetProductBySlugDataProductVariantListItems.priceWithTaxPointer,
+    GetProductBySlugDataProductVariantListItems.stockLevelPointer,
+    '/taxCategory/id',
+    '/taxCategory/createdAt',
+    '/taxCategory/updatedAt',
+    '/taxCategory/name',
+    '/taxCategory/isDefault',
+    GetProductBySlugDataProductVariantListItems.optionsPointer,
+    GetProductBySlugDataProductVariantListItems.facetValuesPointer,
+    GetProductBySlugDataProductVariantListItems.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItems';
   }
 
-  List<Field<GetProductBySlugDataProductVariantListItems, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetProductBySlugDataProductVariantListItems, Object?>
+  >
+  get fields {
     return [
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'assets',
         (entity) => entity.assets,
         (entity, value) => entity.copyWith(
@@ -37149,54 +42818,84 @@ final class _GetProductBySlugDataProductVariantListItemsDescriptor
               value as List<GetProductBySlugDataProductVariantListItemsAssets>,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'currencyCode',
         (entity) => entity.currencyCode,
         (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'product',
         (entity) => entity.product,
         (entity, value) => entity.copyWith(
           product: value as GetProductBySlugDataProductVariantListItemsProduct,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'productId',
         (entity) => entity.productId,
         (entity, value) => entity.copyWith(productId: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'sku',
         (entity) => entity.sku,
         (entity, value) => entity.copyWith(sku: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'featuredAsset',
         (entity) => entity.featuredAsset,
         (entity, value) => entity.copyWith(
@@ -37205,22 +42904,34 @@ final class _GetProductBySlugDataProductVariantListItemsDescriptor
                   as GetProductBySlugDataProductVariantListItemsFeaturedAsset?,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as double),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) => entity.copyWith(priceWithTax: value as double),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'stockLevel',
         (entity) => entity.stockLevel,
         (entity, value) => entity.copyWith(stockLevel: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'taxCategory',
         (entity) => entity.taxCategory,
         (entity, value) => entity.copyWith(
@@ -37228,7 +42939,10 @@ final class _GetProductBySlugDataProductVariantListItemsDescriptor
               value as GetProductBySlugDataProductVariantListItemsTaxCategory,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'options',
         (entity) => entity.options,
         (entity, value) => entity.copyWith(
@@ -37236,7 +42950,10 @@ final class _GetProductBySlugDataProductVariantListItemsDescriptor
               value as List<GetProductBySlugDataProductVariantListItemsOptions>,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'facetValues',
         (entity) => entity.facetValues,
         (entity, value) => entity.copyWith(
@@ -37247,7 +42964,10 @@ final class _GetProductBySlugDataProductVariantListItemsDescriptor
                   >,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantListItems, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItems,
+        Object?
+      >(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -37277,14 +42997,27 @@ final class _GetProductBySlugDataProductVariantListItemsDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantListItems, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductVariantListItems, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItems,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -37298,69 +43031,277 @@ final class _GetProductBySlugDataProductVariantListItemsAssetsDescriptor
         > {
   const _GetProductBySlugDataProductVariantListItemsAssetsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AssetType),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'fileSize',
+      (entity) => entity.fileSize,
+      (entity, value) => entity.copyWith(fileSize: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'mimeType',
+      (entity) => entity.mimeType,
+      (entity, value) => entity.copyWith(mimeType: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'width',
+      (entity) => entity.width,
+      (entity, value) => entity.copyWith(width: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'height',
+      (entity) => entity.height,
+      (entity, value) => entity.copyWith(height: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'x',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.x : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(x: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'y',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.y : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(y: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >(
+      'tags',
+      (entity) => entity.tags,
+      (entity, value) => entity.copyWith(
+        tags:
+            value
+                as List<GetProductBySlugDataProductVariantListItemsAssetsTags>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsAssets.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsAssets.updatedAtPointer,
+    GetProductBySlugDataProductVariantListItemsAssets.idPointer,
+    GetProductBySlugDataProductVariantListItemsAssets.namePointer,
+    GetProductBySlugDataProductVariantListItemsAssets.typePointer,
+    GetProductBySlugDataProductVariantListItemsAssets.fileSizePointer,
+    GetProductBySlugDataProductVariantListItemsAssets.mimeTypePointer,
+    GetProductBySlugDataProductVariantListItemsAssets.widthPointer,
+    GetProductBySlugDataProductVariantListItemsAssets.heightPointer,
+    GetProductBySlugDataProductVariantListItemsAssets.sourcePointer,
+    GetProductBySlugDataProductVariantListItemsAssets.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetProductBySlugDataProductVariantListItemsAssets.tagsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsAssets.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsAssets.updatedAtPointer,
+    GetProductBySlugDataProductVariantListItemsAssets.idPointer,
+    GetProductBySlugDataProductVariantListItemsAssets.namePointer,
+    GetProductBySlugDataProductVariantListItemsAssets.typePointer,
+    GetProductBySlugDataProductVariantListItemsAssets.fileSizePointer,
+    GetProductBySlugDataProductVariantListItemsAssets.mimeTypePointer,
+    GetProductBySlugDataProductVariantListItemsAssets.widthPointer,
+    GetProductBySlugDataProductVariantListItemsAssets.heightPointer,
+    GetProductBySlugDataProductVariantListItemsAssets.sourcePointer,
+    GetProductBySlugDataProductVariantListItemsAssets.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetProductBySlugDataProductVariantListItemsAssets.tagsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsAssets';
   }
 
-  List<Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssets,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssets,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssets,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssets,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssets,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssets,
+        Object?
+      >(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AssetType),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssets,
+        Object?
+      >(
         'fileSize',
         (entity) => entity.fileSize,
         (entity, value) => entity.copyWith(fileSize: value as int),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssets,
+        Object?
+      >(
         'mimeType',
         (entity) => entity.mimeType,
         (entity, value) => entity.copyWith(mimeType: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssets,
+        Object?
+      >(
         'width',
         (entity) => entity.width,
         (entity, value) => entity.copyWith(width: value as int),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssets,
+        Object?
+      >(
         'height',
         (entity) => entity.height,
         (entity, value) => entity.copyWith(height: value as int),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssets,
+        Object?
+      >(
         'source',
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssets,
+        Object?
+      >(
         'preview',
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssets,
+        Object?
+      >(
         'focalPoint',
         (entity) => entity.focalPoint,
         (entity, value) => entity.copyWith(
@@ -37369,7 +43310,10 @@ final class _GetProductBySlugDataProductVariantListItemsAssetsDescriptor
                   as GetProductBySlugDataProductVariantListItemsAssetsFocalPoint?,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssets,
+        Object?
+      >(
         'tags',
         (entity) => entity.tags,
         (entity, value) => entity.copyWith(
@@ -37400,13 +43344,30 @@ final class _GetProductBySlugDataProductVariantListItemsAssetsDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantListItemsAssets, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsAssets,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsAssets,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -37420,16 +43381,54 @@ final class _GetProductBySlugDataProductVariantListItemsAssetsFocalPointDescript
         > {
   const _GetProductBySlugDataProductVariantListItemsAssetsFocalPointDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssetsFocalPoint,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssetsFocalPoint,
+      Object?
+    >(
+      'x',
+      (entity) => entity.x,
+      (entity, value) => entity.copyWith(x: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssetsFocalPoint,
+      Object?
+    >(
+      'y',
+      (entity) => entity.y,
+      (entity, value) => entity.copyWith(y: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsAssetsFocalPoint.xPointer,
+    GetProductBySlugDataProductVariantListItemsAssetsFocalPoint.yPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsAssetsFocalPoint.xPointer,
+    GetProductBySlugDataProductVariantListItemsAssetsFocalPoint.yPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsAssetsFocalPoint';
   }
 
   List<
-    Field<GetProductBySlugDataProductVariantListItemsAssetsFocalPoint, Object?>
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssetsFocalPoint,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsAssetsFocalPoint,
         Object?
       >(
@@ -37437,7 +43436,7 @@ final class _GetProductBySlugDataProductVariantListItemsAssetsFocalPointDescript
         (entity) => entity.x,
         (entity, value) => entity.copyWith(x: value as double),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsAssetsFocalPoint,
         Object?
       >(
@@ -37467,13 +43466,30 @@ final class _GetProductBySlugDataProductVariantListItemsAssetsFocalPointDescript
     );
   }
 
-  Field<GetProductBySlugDataProductVariantListItemsAssetsFocalPoint, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsAssetsFocalPoint,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsAssetsFocalPoint,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -37487,29 +43503,101 @@ final class _GetProductBySlugDataProductVariantListItemsAssetsTagsDescriptor
         > {
   const _GetProductBySlugDataProductVariantListItemsAssetsTagsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssetsTags,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssetsTags,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssetsTags,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssetsTags,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssetsTags,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsAssetsTags.idPointer,
+    GetProductBySlugDataProductVariantListItemsAssetsTags.valuePointer,
+    GetProductBySlugDataProductVariantListItemsAssetsTags.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsAssetsTags.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsAssetsTags.idPointer,
+    GetProductBySlugDataProductVariantListItemsAssetsTags.valuePointer,
+    GetProductBySlugDataProductVariantListItemsAssetsTags.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsAssetsTags.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsAssetsTags';
   }
 
-  List<Field<GetProductBySlugDataProductVariantListItemsAssetsTags, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsAssetsTags,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantListItemsAssetsTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssetsTags,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssetsTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssetsTags,
+        Object?
+      >(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssetsTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssetsTags,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsAssetsTags, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsAssetsTags,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -37534,13 +43622,30 @@ final class _GetProductBySlugDataProductVariantListItemsAssetsTagsDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantListItemsAssetsTags, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsAssetsTags,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsAssetsTags,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -37554,14 +43659,47 @@ final class _GetProductBySlugDataProductVariantListItemsProductDescriptor
         > {
   const _GetProductBySlugDataProductVariantListItemsProductDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsProduct,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsProduct,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsProduct.idPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsProduct.idPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsProduct';
   }
 
-  List<Field<GetProductBySlugDataProductVariantListItemsProduct, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsProduct,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantListItemsProduct, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsProduct,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -37586,13 +43724,30 @@ final class _GetProductBySlugDataProductVariantListItemsProductDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantListItemsProduct, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsProduct,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsProduct,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -37606,69 +43761,279 @@ final class _GetProductBySlugDataProductVariantListItemsFeaturedAssetDescriptor
         > {
   const _GetProductBySlugDataProductVariantListItemsFeaturedAssetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AssetType),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'fileSize',
+      (entity) => entity.fileSize,
+      (entity, value) => entity.copyWith(fileSize: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'mimeType',
+      (entity) => entity.mimeType,
+      (entity, value) => entity.copyWith(mimeType: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'width',
+      (entity) => entity.width,
+      (entity, value) => entity.copyWith(width: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'height',
+      (entity) => entity.height,
+      (entity, value) => entity.copyWith(height: value as int),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'x',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.x : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(x: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'y',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.y : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(y: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >(
+      'tags',
+      (entity) => entity.tags,
+      (entity, value) => entity.copyWith(
+        tags:
+            value
+                as List<
+                  GetProductBySlugDataProductVariantListItemsFeaturedAssetTags
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.updatedAtPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.idPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.namePointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.typePointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.fileSizePointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.mimeTypePointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.widthPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.heightPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.sourcePointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.tagsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.updatedAtPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.idPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.namePointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.typePointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.fileSizePointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.mimeTypePointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.widthPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.heightPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.sourcePointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset.tagsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsFeaturedAsset';
   }
 
-  List<Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+        Object?
+      >(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AssetType),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+        Object?
+      >(
         'fileSize',
         (entity) => entity.fileSize,
         (entity, value) => entity.copyWith(fileSize: value as int),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+        Object?
+      >(
         'mimeType',
         (entity) => entity.mimeType,
         (entity, value) => entity.copyWith(mimeType: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+        Object?
+      >(
         'width',
         (entity) => entity.width,
         (entity, value) => entity.copyWith(width: value as int),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+        Object?
+      >(
         'height',
         (entity) => entity.height,
         (entity, value) => entity.copyWith(height: value as int),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+        Object?
+      >(
         'source',
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+        Object?
+      >(
         'preview',
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+        Object?
+      >(
         'focalPoint',
         (entity) => entity.focalPoint,
         (entity, value) => entity.copyWith(
@@ -37677,7 +44042,10 @@ final class _GetProductBySlugDataProductVariantListItemsFeaturedAssetDescriptor
                   as GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint?,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+        Object?
+      >(
         'tags',
         (entity) => entity.tags,
         (entity, value) => entity.copyWith(
@@ -37708,13 +44076,30 @@ final class _GetProductBySlugDataProductVariantListItemsFeaturedAssetDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantListItemsFeaturedAsset, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsFeaturedAsset,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -37728,19 +44113,54 @@ final class _GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPointD
         > {
   const _GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPointDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'x',
+      (entity) => entity.x,
+      (entity, value) => entity.copyWith(x: value as double),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'y',
+      (entity) => entity.y,
+      (entity, value) => entity.copyWith(y: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint.xPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint.yPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint.xPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint.yPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint,
         Object?
       >(
@@ -37748,7 +44168,7 @@ final class _GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPointD
         (entity) => entity.x,
         (entity, value) => entity.copyWith(x: value as double),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint,
         Object?
       >(
@@ -37778,16 +44198,30 @@ final class _GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPointD
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetFocalPoint,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -37801,16 +44235,78 @@ final class _GetProductBySlugDataProductVariantListItemsFeaturedAssetTagsDescrip
         > {
   const _GetProductBySlugDataProductVariantListItemsFeaturedAssetTagsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAssetTags,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAssetTags,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAssetTags,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAssetTags,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAssetTags,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetTags.idPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetTags.valuePointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetTags
+        .createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetTags
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetTags.idPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetTags.valuePointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetTags
+        .createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetTags
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsFeaturedAssetTags';
   }
 
   List<
-    Field<GetProductBySlugDataProductVariantListItemsFeaturedAssetTags, Object?>
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFeaturedAssetTags,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFeaturedAssetTags,
         Object?
       >(
@@ -37818,7 +44314,7 @@ final class _GetProductBySlugDataProductVariantListItemsFeaturedAssetTagsDescrip
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFeaturedAssetTags,
         Object?
       >(
@@ -37826,7 +44322,7 @@ final class _GetProductBySlugDataProductVariantListItemsFeaturedAssetTagsDescrip
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFeaturedAssetTags,
         Object?
       >(
@@ -37834,7 +44330,7 @@ final class _GetProductBySlugDataProductVariantListItemsFeaturedAssetTagsDescrip
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFeaturedAssetTags,
         Object?
       >(
@@ -37864,13 +44360,30 @@ final class _GetProductBySlugDataProductVariantListItemsFeaturedAssetTagsDescrip
     );
   }
 
-  Field<GetProductBySlugDataProductVariantListItemsFeaturedAssetTags, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetTags,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsFeaturedAssetTags,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -37884,34 +44397,119 @@ final class _GetProductBySlugDataProductVariantListItemsTaxCategoryDescriptor
         > {
   const _GetProductBySlugDataProductVariantListItemsTaxCategoryDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTaxCategory,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTaxCategory,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTaxCategory,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTaxCategory,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTaxCategory,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTaxCategory,
+      Object?
+    >(
+      'isDefault',
+      (entity) => entity.isDefault,
+      (entity, value) => entity.copyWith(isDefault: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsTaxCategory.idPointer,
+    GetProductBySlugDataProductVariantListItemsTaxCategory.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsTaxCategory.updatedAtPointer,
+    GetProductBySlugDataProductVariantListItemsTaxCategory.namePointer,
+    GetProductBySlugDataProductVariantListItemsTaxCategory.isDefaultPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsTaxCategory.idPointer,
+    GetProductBySlugDataProductVariantListItemsTaxCategory.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsTaxCategory.updatedAtPointer,
+    GetProductBySlugDataProductVariantListItemsTaxCategory.namePointer,
+    GetProductBySlugDataProductVariantListItemsTaxCategory.isDefaultPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsTaxCategory';
   }
 
-  List<Field<GetProductBySlugDataProductVariantListItemsTaxCategory, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTaxCategory,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantListItemsTaxCategory, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsTaxCategory,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsTaxCategory, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsTaxCategory,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsTaxCategory, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsTaxCategory,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsTaxCategory, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsTaxCategory,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsTaxCategory, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsTaxCategory,
+        Object?
+      >(
         'isDefault',
         (entity) => entity.isDefault,
         (entity, value) => entity.copyWith(isDefault: value as bool),
@@ -37936,13 +44534,30 @@ final class _GetProductBySlugDataProductVariantListItemsTaxCategoryDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantListItemsTaxCategory, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsTaxCategory,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsTaxCategory,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -37956,49 +44571,212 @@ final class _GetProductBySlugDataProductVariantListItemsOptionsDescriptor
         > {
   const _GetProductBySlugDataProductVariantListItemsOptionsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptions,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptions,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptions,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptions,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptions,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptions,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptions,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptions,
+      Object?
+    >(
+      'groupId',
+      (entity) => entity.groupId,
+      (entity, value) => entity.copyWith(groupId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptions,
+      Object?
+    >(
+      'id',
+      (entity) => entity.group.id,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptions,
+      Object?
+    >(
+      'name',
+      (entity) => entity.group.name,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptions,
+      Object?
+    >(
+      'code',
+      (entity) => entity.group.code,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(code: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptions,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  GetProductBySlugDataProductVariantListItemsOptionsTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsOptions.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsOptions.updatedAtPointer,
+    GetProductBySlugDataProductVariantListItemsOptions.idPointer,
+    GetProductBySlugDataProductVariantListItemsOptions.languageCodePointer,
+    GetProductBySlugDataProductVariantListItemsOptions.codePointer,
+    GetProductBySlugDataProductVariantListItemsOptions.namePointer,
+    GetProductBySlugDataProductVariantListItemsOptions.groupIdPointer,
+    '/group/id',
+    '/group/name',
+    '/group/code',
+    GetProductBySlugDataProductVariantListItemsOptions.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsOptions.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsOptions.updatedAtPointer,
+    GetProductBySlugDataProductVariantListItemsOptions.idPointer,
+    GetProductBySlugDataProductVariantListItemsOptions.languageCodePointer,
+    GetProductBySlugDataProductVariantListItemsOptions.codePointer,
+    GetProductBySlugDataProductVariantListItemsOptions.namePointer,
+    GetProductBySlugDataProductVariantListItemsOptions.groupIdPointer,
+    '/group/id',
+    '/group/name',
+    '/group/code',
+    GetProductBySlugDataProductVariantListItemsOptions.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsOptions';
   }
 
-  List<Field<GetProductBySlugDataProductVariantListItemsOptions, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptions,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantListItemsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsOptions,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsOptions,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsOptions,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsOptions,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsOptions,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsOptions,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsOptions,
+        Object?
+      >(
         'groupId',
         (entity) => entity.groupId,
         (entity, value) => entity.copyWith(groupId: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsOptions,
+        Object?
+      >(
         'group',
         (entity) => entity.group,
         (entity, value) => entity.copyWith(
@@ -38006,7 +44784,10 @@ final class _GetProductBySlugDataProductVariantListItemsOptionsDescriptor
               value as GetProductBySlugDataProductVariantListItemsOptionsGroup,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsOptions,
+        Object?
+      >(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -38037,13 +44818,30 @@ final class _GetProductBySlugDataProductVariantListItemsOptionsDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantListItemsOptions, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsOptions,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsOptions,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -38057,24 +44855,83 @@ final class _GetProductBySlugDataProductVariantListItemsOptionsGroupDescriptor
         > {
   const _GetProductBySlugDataProductVariantListItemsOptionsGroupDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptionsGroup,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptionsGroup,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptionsGroup,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptionsGroup,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsOptionsGroup.idPointer,
+    GetProductBySlugDataProductVariantListItemsOptionsGroup.namePointer,
+    GetProductBySlugDataProductVariantListItemsOptionsGroup.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsOptionsGroup.idPointer,
+    GetProductBySlugDataProductVariantListItemsOptionsGroup.namePointer,
+    GetProductBySlugDataProductVariantListItemsOptionsGroup.codePointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsOptionsGroup';
   }
 
-  List<Field<GetProductBySlugDataProductVariantListItemsOptionsGroup, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptionsGroup,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantListItemsOptionsGroup, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsOptionsGroup,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsOptionsGroup, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsOptionsGroup,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsOptionsGroup, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsOptionsGroup,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
@@ -38099,13 +44956,30 @@ final class _GetProductBySlugDataProductVariantListItemsOptionsGroupDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantListItemsOptionsGroup, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsOptionsGroup,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsOptionsGroup,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -38119,19 +44993,90 @@ final class _GetProductBySlugDataProductVariantListItemsOptionsTranslationsDescr
         > {
   const _GetProductBySlugDataProductVariantListItemsOptionsTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptionsTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptionsTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptionsTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptionsTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptionsTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsOptionsTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsOptionsTranslations.idPointer,
+    GetProductBySlugDataProductVariantListItemsOptionsTranslations
+        .languageCodePointer,
+    GetProductBySlugDataProductVariantListItemsOptionsTranslations.namePointer,
+    GetProductBySlugDataProductVariantListItemsOptionsTranslations
+        .createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsOptionsTranslations
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsOptionsTranslations.idPointer,
+    GetProductBySlugDataProductVariantListItemsOptionsTranslations
+        .languageCodePointer,
+    GetProductBySlugDataProductVariantListItemsOptionsTranslations.namePointer,
+    GetProductBySlugDataProductVariantListItemsOptionsTranslations
+        .createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsOptionsTranslations
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsOptionsTranslations';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetProductBySlugDataProductVariantListItemsOptionsTranslations,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsOptionsTranslations,
         Object?
       >(
@@ -38139,7 +45084,7 @@ final class _GetProductBySlugDataProductVariantListItemsOptionsTranslationsDescr
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsOptionsTranslations,
         Object?
       >(
@@ -38147,7 +45092,7 @@ final class _GetProductBySlugDataProductVariantListItemsOptionsTranslationsDescr
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsOptionsTranslations,
         Object?
       >(
@@ -38155,7 +45100,7 @@ final class _GetProductBySlugDataProductVariantListItemsOptionsTranslationsDescr
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsOptionsTranslations,
         Object?
       >(
@@ -38163,7 +45108,7 @@ final class _GetProductBySlugDataProductVariantListItemsOptionsTranslationsDescr
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsOptionsTranslations,
         Object?
       >(
@@ -38193,16 +45138,30 @@ final class _GetProductBySlugDataProductVariantListItemsOptionsTranslationsDescr
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetProductBySlugDataProductVariantListItemsOptionsTranslations,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsOptionsTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -38216,34 +45175,224 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesDescriptor
         > {
   const _GetProductBySlugDataProductVariantListItemsFacetValuesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'id',
+      (entity) => entity.facet.id,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.facet.createdAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(createdAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.facet.updatedAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(updatedAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.facet.languageCode,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(languageCode: value as LanguageCode),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'code',
+      (entity) => entity.facet.code,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(code: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'name',
+      (entity) => entity.facet.name,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'facetId',
+      (entity) => entity.facetId,
+      (entity, value) => entity.copyWith(facetId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsFacetValues.idPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValues.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValues.updatedAtPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValues.languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    GetProductBySlugDataProductVariantListItemsFacetValues.facetIdPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValues.namePointer,
+    GetProductBySlugDataProductVariantListItemsFacetValues.codePointer,
+    GetProductBySlugDataProductVariantListItemsFacetValues.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsFacetValues.idPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValues.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValues.updatedAtPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValues.languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    GetProductBySlugDataProductVariantListItemsFacetValues.facetIdPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValues.namePointer,
+    GetProductBySlugDataProductVariantListItemsFacetValues.codePointer,
+    GetProductBySlugDataProductVariantListItemsFacetValues.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsFacetValues';
   }
 
-  List<Field<GetProductBySlugDataProductVariantListItemsFacetValues, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValues,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantListItemsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFacetValues,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFacetValues,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFacetValues,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFacetValues,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFacetValues,
+        Object?
+      >(
         'facet',
         (entity) => entity.facet,
         (entity, value) => entity.copyWith(
@@ -38252,22 +45401,34 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesDescriptor
                   as GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
         ),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFacetValues,
+        Object?
+      >(
         'facetId',
         (entity) => entity.facetId,
         (entity, value) => entity.copyWith(facetId: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFacetValues,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFacetValues,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsFacetValues, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsFacetValues,
+        Object?
+      >(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -38298,13 +45459,30 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantListItemsFacetValues, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsFacetValues,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsFacetValues,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -38318,16 +45496,100 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesFacetDescript
         > {
   const _GetProductBySlugDataProductVariantListItemsFacetValuesFacetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet.idPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet
+        .createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet
+        .updatedAtPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet
+        .languageCodePointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet.codePointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet.namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet.idPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet
+        .createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet
+        .updatedAtPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet
+        .languageCodePointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet.codePointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet.namePointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsFacetValuesFacet';
   }
 
   List<
-    Field<GetProductBySlugDataProductVariantListItemsFacetValuesFacet, Object?>
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
         Object?
       >(
@@ -38335,7 +45597,7 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesFacetDescript
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
         Object?
       >(
@@ -38343,7 +45605,7 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesFacetDescript
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
         Object?
       >(
@@ -38351,7 +45613,7 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesFacetDescript
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
         Object?
       >(
@@ -38359,7 +45621,7 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesFacetDescript
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
         Object?
       >(
@@ -38367,7 +45629,7 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesFacetDescript
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
         Object?
       >(
@@ -38397,13 +45659,30 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesFacetDescript
     );
   }
 
-  Field<GetProductBySlugDataProductVariantListItemsFacetValuesFacet, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsFacetValuesFacet,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -38417,19 +45696,94 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesTranslationsD
         > {
   const _GetProductBySlugDataProductVariantListItemsFacetValuesTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
+        .idPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
+        .languageCodePointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
+        .namePointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
+        .createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
+        .idPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
+        .languageCodePointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
+        .namePointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
+        .createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsFacetValuesTranslations
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsFacetValuesTranslations';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
         Object?
       >(
@@ -38437,7 +45791,7 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesTranslationsD
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
         Object?
       >(
@@ -38445,7 +45799,7 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesTranslationsD
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
         Object?
       >(
@@ -38453,7 +45807,7 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesTranslationsD
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
         Object?
       >(
@@ -38461,7 +45815,7 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesTranslationsD
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
         Object?
       >(
@@ -38491,16 +45845,30 @@ final class _GetProductBySlugDataProductVariantListItemsFacetValuesTranslationsD
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsFacetValuesTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -38514,34 +45882,119 @@ final class _GetProductBySlugDataProductVariantListItemsTranslationsDescriptor
         > {
   const _GetProductBySlugDataProductVariantListItemsTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductVariantListItemsTranslations.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsTranslations.idPointer,
+    GetProductBySlugDataProductVariantListItemsTranslations.languageCodePointer,
+    GetProductBySlugDataProductVariantListItemsTranslations.namePointer,
+    GetProductBySlugDataProductVariantListItemsTranslations.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductVariantListItemsTranslations.createdAtPointer,
+    GetProductBySlugDataProductVariantListItemsTranslations.idPointer,
+    GetProductBySlugDataProductVariantListItemsTranslations.languageCodePointer,
+    GetProductBySlugDataProductVariantListItemsTranslations.namePointer,
+    GetProductBySlugDataProductVariantListItemsTranslations.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductVariantListItemsTranslations';
   }
 
-  List<Field<GetProductBySlugDataProductVariantListItemsTranslations, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductVariantListItemsTranslations,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductVariantListItemsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsTranslations,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsTranslations,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsTranslations,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsTranslations,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductVariantListItemsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductVariantListItemsTranslations,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -38566,13 +46019,30 @@ final class _GetProductBySlugDataProductVariantListItemsTranslationsDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductVariantListItemsTranslations, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsTranslations,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductVariantListItemsTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -38583,28 +46053,102 @@ final class _GetProductBySlugDataProductOptionGroupsDescriptor
     implements ZorphyValueDescriptor<GetProductBySlugDataProductOptionGroups> {
   const _GetProductBySlugDataProductOptionGroupsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
+      'options',
+      (entity) => entity.options,
+      (entity, value) => entity.copyWith(
+        options: value as List<GetProductBySlugDataProductOptionGroupsOptions>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value as List<GetProductBySlugDataProductOptionGroupsTranslations>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductOptionGroups.idPointer,
+    GetProductBySlugDataProductOptionGroups.createdAtPointer,
+    GetProductBySlugDataProductOptionGroups.updatedAtPointer,
+    GetProductBySlugDataProductOptionGroups.optionsPointer,
+    GetProductBySlugDataProductOptionGroups.languageCodePointer,
+    GetProductBySlugDataProductOptionGroups.codePointer,
+    GetProductBySlugDataProductOptionGroups.namePointer,
+    GetProductBySlugDataProductOptionGroups.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductOptionGroups.idPointer,
+    GetProductBySlugDataProductOptionGroups.createdAtPointer,
+    GetProductBySlugDataProductOptionGroups.updatedAtPointer,
+    GetProductBySlugDataProductOptionGroups.optionsPointer,
+    GetProductBySlugDataProductOptionGroups.languageCodePointer,
+    GetProductBySlugDataProductOptionGroups.codePointer,
+    GetProductBySlugDataProductOptionGroups.namePointer,
+    GetProductBySlugDataProductOptionGroups.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductOptionGroups';
   }
 
-  List<Field<GetProductBySlugDataProductOptionGroups, Object?>> get fields {
+  List<ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>>
+  get fields {
     return [
-      Field<GetProductBySlugDataProductOptionGroups, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductOptionGroups, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductOptionGroups, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductOptionGroups, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
         'options',
         (entity) => entity.options,
         (entity, value) => entity.copyWith(
@@ -38612,22 +46156,22 @@ final class _GetProductBySlugDataProductOptionGroupsDescriptor
               value as List<GetProductBySlugDataProductOptionGroupsOptions>,
         ),
       ),
-      Field<GetProductBySlugDataProductOptionGroups, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductOptionGroups, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetProductBySlugDataProductOptionGroups, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductOptionGroups, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -38650,14 +46194,27 @@ final class _GetProductBySlugDataProductOptionGroupsDescriptor
     return GetProductBySlugDataProductOptionGroups.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugDataProductOptionGroups, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductOptionGroups, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductOptionGroups,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -38669,56 +46226,222 @@ final class _GetProductBySlugDataProductOptionGroupsOptionsDescriptor
         ZorphyValueDescriptor<GetProductBySlugDataProductOptionGroupsOptions> {
   const _GetProductBySlugDataProductOptionGroupsOptionsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptions,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptions,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptions,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptions,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptions,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptions,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptions,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptions,
+      Object?
+    >(
+      'groupId',
+      (entity) => entity.groupId,
+      (entity, value) => entity.copyWith(groupId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptions,
+      Object?
+    >(
+      'id',
+      (entity) => entity.group.id,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptions,
+      Object?
+    >(
+      'name',
+      (entity) => entity.group.name,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptions,
+      Object?
+    >(
+      'code',
+      (entity) => entity.group.code,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(code: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptions,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  GetProductBySlugDataProductOptionGroupsOptionsTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductOptionGroupsOptions.createdAtPointer,
+    GetProductBySlugDataProductOptionGroupsOptions.updatedAtPointer,
+    GetProductBySlugDataProductOptionGroupsOptions.idPointer,
+    GetProductBySlugDataProductOptionGroupsOptions.languageCodePointer,
+    GetProductBySlugDataProductOptionGroupsOptions.codePointer,
+    GetProductBySlugDataProductOptionGroupsOptions.namePointer,
+    GetProductBySlugDataProductOptionGroupsOptions.groupIdPointer,
+    '/group/id',
+    '/group/name',
+    '/group/code',
+    GetProductBySlugDataProductOptionGroupsOptions.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductOptionGroupsOptions.createdAtPointer,
+    GetProductBySlugDataProductOptionGroupsOptions.updatedAtPointer,
+    GetProductBySlugDataProductOptionGroupsOptions.idPointer,
+    GetProductBySlugDataProductOptionGroupsOptions.languageCodePointer,
+    GetProductBySlugDataProductOptionGroupsOptions.codePointer,
+    GetProductBySlugDataProductOptionGroupsOptions.namePointer,
+    GetProductBySlugDataProductOptionGroupsOptions.groupIdPointer,
+    '/group/id',
+    '/group/name',
+    '/group/code',
+    GetProductBySlugDataProductOptionGroupsOptions.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductOptionGroupsOptions';
   }
 
-  List<Field<GetProductBySlugDataProductOptionGroupsOptions, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptions,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductOptionGroupsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsOptions,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsOptions,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsOptions,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsOptions,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsOptions,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsOptions,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsOptions,
+        Object?
+      >(
         'groupId',
         (entity) => entity.groupId,
         (entity, value) => entity.copyWith(groupId: value as String),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsOptions,
+        Object?
+      >(
         'group',
         (entity) => entity.group,
         (entity, value) => entity.copyWith(
           group: value as GetProductBySlugDataProductOptionGroupsOptionsGroup,
         ),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsOptions, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsOptions,
+        Object?
+      >(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -38748,14 +46471,30 @@ final class _GetProductBySlugDataProductOptionGroupsOptionsDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductOptionGroupsOptions, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductOptionGroupsOptions,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductOptionGroupsOptions,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -38769,24 +46508,83 @@ final class _GetProductBySlugDataProductOptionGroupsOptionsGroupDescriptor
         > {
   const _GetProductBySlugDataProductOptionGroupsOptionsGroupDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptionsGroup,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptionsGroup,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptionsGroup,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptionsGroup,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductOptionGroupsOptionsGroup.idPointer,
+    GetProductBySlugDataProductOptionGroupsOptionsGroup.namePointer,
+    GetProductBySlugDataProductOptionGroupsOptionsGroup.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductOptionGroupsOptionsGroup.idPointer,
+    GetProductBySlugDataProductOptionGroupsOptionsGroup.namePointer,
+    GetProductBySlugDataProductOptionGroupsOptionsGroup.codePointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductOptionGroupsOptionsGroup';
   }
 
-  List<Field<GetProductBySlugDataProductOptionGroupsOptionsGroup, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptionsGroup,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductOptionGroupsOptionsGroup, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsOptionsGroup,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsOptionsGroup, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsOptionsGroup,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsOptionsGroup, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsOptionsGroup,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
@@ -38811,13 +46609,30 @@ final class _GetProductBySlugDataProductOptionGroupsOptionsGroupDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductOptionGroupsOptionsGroup, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductOptionGroupsOptionsGroup,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductOptionGroupsOptionsGroup,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -38831,16 +46646,86 @@ final class _GetProductBySlugDataProductOptionGroupsOptionsTranslationsDescripto
         > {
   const _GetProductBySlugDataProductOptionGroupsOptionsTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptionsTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptionsTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptionsTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptionsTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptionsTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptionsTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductOptionGroupsOptionsTranslations.idPointer,
+    GetProductBySlugDataProductOptionGroupsOptionsTranslations
+        .languageCodePointer,
+    GetProductBySlugDataProductOptionGroupsOptionsTranslations.namePointer,
+    GetProductBySlugDataProductOptionGroupsOptionsTranslations.createdAtPointer,
+    GetProductBySlugDataProductOptionGroupsOptionsTranslations.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductOptionGroupsOptionsTranslations.idPointer,
+    GetProductBySlugDataProductOptionGroupsOptionsTranslations
+        .languageCodePointer,
+    GetProductBySlugDataProductOptionGroupsOptionsTranslations.namePointer,
+    GetProductBySlugDataProductOptionGroupsOptionsTranslations.createdAtPointer,
+    GetProductBySlugDataProductOptionGroupsOptionsTranslations.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductOptionGroupsOptionsTranslations';
   }
 
   List<
-    Field<GetProductBySlugDataProductOptionGroupsOptionsTranslations, Object?>
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsOptionsTranslations,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductOptionGroupsOptionsTranslations,
         Object?
       >(
@@ -38848,7 +46733,7 @@ final class _GetProductBySlugDataProductOptionGroupsOptionsTranslationsDescripto
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductOptionGroupsOptionsTranslations,
         Object?
       >(
@@ -38856,7 +46741,7 @@ final class _GetProductBySlugDataProductOptionGroupsOptionsTranslationsDescripto
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductOptionGroupsOptionsTranslations,
         Object?
       >(
@@ -38864,7 +46749,7 @@ final class _GetProductBySlugDataProductOptionGroupsOptionsTranslationsDescripto
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductOptionGroupsOptionsTranslations,
         Object?
       >(
@@ -38872,7 +46757,7 @@ final class _GetProductBySlugDataProductOptionGroupsOptionsTranslationsDescripto
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         GetProductBySlugDataProductOptionGroupsOptionsTranslations,
         Object?
       >(
@@ -38902,13 +46787,30 @@ final class _GetProductBySlugDataProductOptionGroupsOptionsTranslationsDescripto
     );
   }
 
-  Field<GetProductBySlugDataProductOptionGroupsOptionsTranslations, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductOptionGroupsOptionsTranslations,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductOptionGroupsOptionsTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -38922,34 +46824,119 @@ final class _GetProductBySlugDataProductOptionGroupsTranslationsDescriptor
         > {
   const _GetProductBySlugDataProductOptionGroupsTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductOptionGroupsTranslations.idPointer,
+    GetProductBySlugDataProductOptionGroupsTranslations.languageCodePointer,
+    GetProductBySlugDataProductOptionGroupsTranslations.namePointer,
+    GetProductBySlugDataProductOptionGroupsTranslations.createdAtPointer,
+    GetProductBySlugDataProductOptionGroupsTranslations.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductOptionGroupsTranslations.idPointer,
+    GetProductBySlugDataProductOptionGroupsTranslations.languageCodePointer,
+    GetProductBySlugDataProductOptionGroupsTranslations.namePointer,
+    GetProductBySlugDataProductOptionGroupsTranslations.createdAtPointer,
+    GetProductBySlugDataProductOptionGroupsTranslations.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductOptionGroupsTranslations';
   }
 
-  List<Field<GetProductBySlugDataProductOptionGroupsTranslations, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductOptionGroupsTranslations,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductOptionGroupsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsTranslations,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsTranslations,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsTranslations,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsTranslations,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductOptionGroupsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductOptionGroupsTranslations,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -38974,13 +46961,30 @@ final class _GetProductBySlugDataProductOptionGroupsTranslationsDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductOptionGroupsTranslations, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductOptionGroupsTranslations,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductOptionGroupsTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -38991,55 +46995,178 @@ final class _GetProductBySlugDataProductFacetValuesDescriptor
     implements ZorphyValueDescriptor<GetProductBySlugDataProductFacetValues> {
   const _GetProductBySlugDataProductFacetValuesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'id',
+      (entity) => entity.facet.id,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'createdAt',
+      (entity) => entity.facet.createdAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(createdAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'updatedAt',
+      (entity) => entity.facet.updatedAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(updatedAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'languageCode',
+      (entity) => entity.facet.languageCode,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(languageCode: value as LanguageCode),
+      ),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'code',
+      (entity) => entity.facet.code,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(code: value as String)),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'name',
+      (entity) => entity.facet.name,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'facetId',
+      (entity) => entity.facetId,
+      (entity, value) => entity.copyWith(facetId: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value as List<GetProductBySlugDataProductFacetValuesTranslations>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductFacetValues.idPointer,
+    GetProductBySlugDataProductFacetValues.createdAtPointer,
+    GetProductBySlugDataProductFacetValues.updatedAtPointer,
+    GetProductBySlugDataProductFacetValues.languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    GetProductBySlugDataProductFacetValues.facetIdPointer,
+    GetProductBySlugDataProductFacetValues.namePointer,
+    GetProductBySlugDataProductFacetValues.codePointer,
+    GetProductBySlugDataProductFacetValues.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductFacetValues.idPointer,
+    GetProductBySlugDataProductFacetValues.createdAtPointer,
+    GetProductBySlugDataProductFacetValues.updatedAtPointer,
+    GetProductBySlugDataProductFacetValues.languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    GetProductBySlugDataProductFacetValues.facetIdPointer,
+    GetProductBySlugDataProductFacetValues.namePointer,
+    GetProductBySlugDataProductFacetValues.codePointer,
+    GetProductBySlugDataProductFacetValues.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductFacetValues';
   }
 
-  List<Field<GetProductBySlugDataProductFacetValues, Object?>> get fields {
+  List<ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>>
+  get fields {
     return [
-      Field<GetProductBySlugDataProductFacetValues, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductFacetValues, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductFacetValues, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductFacetValues, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductFacetValues, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
         'facet',
         (entity) => entity.facet,
         (entity, value) => entity.copyWith(
           facet: value as GetProductBySlugDataProductFacetValuesFacet,
         ),
       ),
-      Field<GetProductBySlugDataProductFacetValues, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
         'facetId',
         (entity) => entity.facetId,
         (entity, value) => entity.copyWith(facetId: value as String),
       ),
-      Field<GetProductBySlugDataProductFacetValues, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductFacetValues, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetProductBySlugDataProductFacetValues, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -39061,14 +47188,24 @@ final class _GetProductBySlugDataProductFacetValuesDescriptor
     return GetProductBySlugDataProductFacetValues.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugDataProductFacetValues, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetProductBySlugDataProductFacetValues, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -39080,38 +47217,131 @@ final class _GetProductBySlugDataProductFacetValuesFacetDescriptor
         ZorphyValueDescriptor<GetProductBySlugDataProductFacetValuesFacet> {
   const _GetProductBySlugDataProductFacetValuesFacetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductFacetValuesFacet, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFacetValuesFacet,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFacetValuesFacet,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFacetValuesFacet,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFacetValuesFacet,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFacetValuesFacet,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFacetValuesFacet,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductFacetValuesFacet.idPointer,
+    GetProductBySlugDataProductFacetValuesFacet.createdAtPointer,
+    GetProductBySlugDataProductFacetValuesFacet.updatedAtPointer,
+    GetProductBySlugDataProductFacetValuesFacet.languageCodePointer,
+    GetProductBySlugDataProductFacetValuesFacet.codePointer,
+    GetProductBySlugDataProductFacetValuesFacet.namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductFacetValuesFacet.idPointer,
+    GetProductBySlugDataProductFacetValuesFacet.createdAtPointer,
+    GetProductBySlugDataProductFacetValuesFacet.updatedAtPointer,
+    GetProductBySlugDataProductFacetValuesFacet.languageCodePointer,
+    GetProductBySlugDataProductFacetValuesFacet.codePointer,
+    GetProductBySlugDataProductFacetValuesFacet.namePointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductFacetValuesFacet';
   }
 
-  List<Field<GetProductBySlugDataProductFacetValuesFacet, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetProductBySlugDataProductFacetValuesFacet, Object?>
+  >
+  get fields {
     return [
-      Field<GetProductBySlugDataProductFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFacetValuesFacet,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFacetValuesFacet,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFacetValuesFacet,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFacetValuesFacet,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFacetValuesFacet,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetProductBySlugDataProductFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFacetValuesFacet,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
@@ -39135,14 +47365,27 @@ final class _GetProductBySlugDataProductFacetValuesFacetDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductFacetValuesFacet, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductFacetValuesFacet, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductFacetValuesFacet,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -39156,34 +47399,119 @@ final class _GetProductBySlugDataProductFacetValuesTranslationsDescriptor
         > {
   const _GetProductBySlugDataProductFacetValuesTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductFacetValuesTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFacetValuesTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFacetValuesTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFacetValuesTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFacetValuesTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetProductBySlugDataProductFacetValuesTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductFacetValuesTranslations.idPointer,
+    GetProductBySlugDataProductFacetValuesTranslations.languageCodePointer,
+    GetProductBySlugDataProductFacetValuesTranslations.namePointer,
+    GetProductBySlugDataProductFacetValuesTranslations.createdAtPointer,
+    GetProductBySlugDataProductFacetValuesTranslations.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductFacetValuesTranslations.idPointer,
+    GetProductBySlugDataProductFacetValuesTranslations.languageCodePointer,
+    GetProductBySlugDataProductFacetValuesTranslations.namePointer,
+    GetProductBySlugDataProductFacetValuesTranslations.createdAtPointer,
+    GetProductBySlugDataProductFacetValuesTranslations.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductFacetValuesTranslations';
   }
 
-  List<Field<GetProductBySlugDataProductFacetValuesTranslations, Object?>>
+  List<
+    ZorphyDescriptorField<
+      GetProductBySlugDataProductFacetValuesTranslations,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<GetProductBySlugDataProductFacetValuesTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFacetValuesTranslations,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductFacetValuesTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFacetValuesTranslations,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductFacetValuesTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFacetValuesTranslations,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductFacetValuesTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFacetValuesTranslations,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductFacetValuesTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetProductBySlugDataProductFacetValuesTranslations,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -39208,13 +47536,30 @@ final class _GetProductBySlugDataProductFacetValuesTranslationsDescriptor
     );
   }
 
-  Field<GetProductBySlugDataProductFacetValuesTranslations, Object?>?
+  ZorphyDescriptorField<
+    GetProductBySlugDataProductFacetValuesTranslations,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductFacetValuesTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -39225,43 +47570,105 @@ final class _GetProductBySlugDataProductTranslationsDescriptor
     implements ZorphyValueDescriptor<GetProductBySlugDataProductTranslations> {
   const _GetProductBySlugDataProductTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
+      'slug',
+      (entity) => entity.slug,
+      (entity, value) => entity.copyWith(slug: value as String),
+    )),
+    (ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetProductBySlugDataProductTranslations.createdAtPointer,
+    GetProductBySlugDataProductTranslations.updatedAtPointer,
+    GetProductBySlugDataProductTranslations.idPointer,
+    GetProductBySlugDataProductTranslations.languageCodePointer,
+    GetProductBySlugDataProductTranslations.namePointer,
+    GetProductBySlugDataProductTranslations.slugPointer,
+    GetProductBySlugDataProductTranslations.descriptionPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetProductBySlugDataProductTranslations.createdAtPointer,
+    GetProductBySlugDataProductTranslations.updatedAtPointer,
+    GetProductBySlugDataProductTranslations.idPointer,
+    GetProductBySlugDataProductTranslations.languageCodePointer,
+    GetProductBySlugDataProductTranslations.namePointer,
+    GetProductBySlugDataProductTranslations.slugPointer,
+    GetProductBySlugDataProductTranslations.descriptionPointer,
+  ];
+
   String get typeName {
     return 'GetProductBySlugDataProductTranslations';
   }
 
-  List<Field<GetProductBySlugDataProductTranslations, Object?>> get fields {
+  List<ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>>
+  get fields {
     return [
-      Field<GetProductBySlugDataProductTranslations, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductTranslations, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetProductBySlugDataProductTranslations, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetProductBySlugDataProductTranslations, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetProductBySlugDataProductTranslations, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetProductBySlugDataProductTranslations, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
         'slug',
         (entity) => entity.slug,
         (entity, value) => entity.copyWith(slug: value as String),
       ),
-      Field<GetProductBySlugDataProductTranslations, Object?>(
+      ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
@@ -39280,14 +47687,27 @@ final class _GetProductBySlugDataProductTranslationsDescriptor
     return GetProductBySlugDataProductTranslations.fromWire(raw, mode: mode);
   }
 
-  Field<GetProductBySlugDataProductTranslations, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetProductBySlugDataProductTranslations, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetProductBySlugDataProductTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

@@ -399,19 +399,6 @@ final class Customer
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<Customer, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/orders/')) {
-        final nested = OrderList.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<Customer, OrderList>(
-          path: ordersPointer,
-          get: (root) => root.orders,
-          set: (root, value) => root.copyWith(orders: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       addressesPointer => ZorphyLens<Customer, Object?>(
         path: addressesPointer,
@@ -1110,8 +1097,11 @@ final class CustomerPatch implements ZorphyPatch<Customer> {
   }
 
   static ZorphyBoundaryResult<CustomerPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1136,13 +1126,17 @@ final class CustomerPatch implements ZorphyPatch<Customer> {
             );
             return map == null
                 ? null
-                : Address.fromWire(map)
-                      .fold<Address?>((decoded) => decoded, (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      });
+                : Address.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Address?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
           })(),
         );
         return addressesDecoded == null
@@ -1273,9 +1267,12 @@ final class CustomerPatch implements ZorphyPatch<Customer> {
           );
           return map == null
               ? null
-              : OrderList.fromWire(map).fold<OrderList?>((decoded) => decoded, (
-                  error,
-                ) {
+              : OrderList.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<OrderList?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(error.violations, '$prefix/orders'),
                   );
@@ -1360,7 +1357,12 @@ final class CustomerPatch implements ZorphyPatch<Customer> {
           );
           return map == null
               ? null
-              : User.fromWire(map).fold<User?>((decoded) => decoded, (error) {
+              : User.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<User?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(error.violations, '$prefix/user'),
                   );
@@ -1932,6 +1934,100 @@ final class _CustomerDescriptor
         ZorphySingleKeyDigestible<Customer> {
   const _CustomerDescriptor._();
 
+  static final List<ZorphyDescriptorField<Customer, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Customer, Object?>(
+      'addresses',
+      (entity) => entity.addresses,
+      (entity, value) => entity.copyWith(addresses: value as List<Address>?),
+    )),
+    (ZorphyDescriptorField<Customer, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Customer, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<Customer, Object?>(
+      'emailAddress',
+      (entity) => entity.emailAddress,
+      (entity, value) => entity.copyWith(emailAddress: value as String),
+    )),
+    (ZorphyDescriptorField<Customer, Object?>(
+      'firstName',
+      (entity) => entity.firstName,
+      (entity, value) => entity.copyWith(firstName: value as String),
+    )),
+    (ZorphyDescriptorField<Customer, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<Customer, Object?>(
+      'lastName',
+      (entity) => entity.lastName,
+      (entity, value) => entity.copyWith(lastName: value as String),
+    )),
+    (ZorphyDescriptorField<Customer, Object?>(
+      'orders',
+      (entity) => entity.orders,
+      (entity, value) => entity.copyWith(orders: value as OrderList),
+    )),
+    (ZorphyDescriptorField<Customer, Object?>(
+      'phoneNumber',
+      (entity) => entity.phoneNumber,
+      (entity, value) => entity.copyWith(phoneNumber: value as String?),
+    )),
+    (ZorphyDescriptorField<Customer, Object?>(
+      'title',
+      (entity) => entity.title,
+      (entity, value) => entity.copyWith(title: value as String?),
+    )),
+    (ZorphyDescriptorField<Customer, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Customer, Object?>(
+      'user',
+      (entity) => entity.user,
+      (entity, value) => entity.copyWith(user: value as User?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Customer.addressesPointer,
+    Customer.createdAtPointer,
+    Customer.customFieldsPointer,
+    Customer.emailAddressPointer,
+    Customer.firstNamePointer,
+    Customer.idPointer,
+    Customer.lastNamePointer,
+    Customer.ordersPointer,
+    Customer.phoneNumberPointer,
+    Customer.titlePointer,
+    Customer.updatedAtPointer,
+    Customer.userPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Customer.addressesPointer,
+    Customer.createdAtPointer,
+    Customer.customFieldsPointer,
+    Customer.emailAddressPointer,
+    Customer.firstNamePointer,
+    Customer.idPointer,
+    Customer.lastNamePointer,
+    Customer.ordersPointer,
+    Customer.phoneNumberPointer,
+    Customer.titlePointer,
+    Customer.updatedAtPointer,
+    Customer.userPointer,
+  ];
+
   String get typeName {
     return 'Customer';
   }
@@ -1945,9 +2041,9 @@ final class _CustomerDescriptor
     return null;
   }
 
-  List<Field<Customer, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Customer, Object?>> get principalKeyFields {
     return [
-      Field<Customer, Object?>(
+      ZorphyDescriptorField<Customer, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1955,7 +2051,7 @@ final class _CustomerDescriptor
     ];
   }
 
-  Field<Customer, Object?> get principalKeyField {
+  ZorphyDescriptorField<Customer, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -2019,64 +2115,64 @@ final class _CustomerDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Customer, Object?>> get fields {
+  List<ZorphyDescriptorField<Customer, Object?>> get fields {
     return [
-      Field<Customer, Object?>(
+      ZorphyDescriptorField<Customer, Object?>(
         'addresses',
         (entity) => entity.addresses,
         (entity, value) => entity.copyWith(addresses: value as List<Address>?),
       ),
-      Field<Customer, Object?>(
+      ZorphyDescriptorField<Customer, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Customer, Object?>(
+      ZorphyDescriptorField<Customer, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<Customer, Object?>(
+      ZorphyDescriptorField<Customer, Object?>(
         'emailAddress',
         (entity) => entity.emailAddress,
         (entity, value) => entity.copyWith(emailAddress: value as String),
       ),
-      Field<Customer, Object?>(
+      ZorphyDescriptorField<Customer, Object?>(
         'firstName',
         (entity) => entity.firstName,
         (entity, value) => entity.copyWith(firstName: value as String),
       ),
-      Field<Customer, Object?>(
+      ZorphyDescriptorField<Customer, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Customer, Object?>(
+      ZorphyDescriptorField<Customer, Object?>(
         'lastName',
         (entity) => entity.lastName,
         (entity, value) => entity.copyWith(lastName: value as String),
       ),
-      Field<Customer, Object?>(
+      ZorphyDescriptorField<Customer, Object?>(
         'orders',
         (entity) => entity.orders,
         (entity, value) => entity.copyWith(orders: value as OrderList),
       ),
-      Field<Customer, Object?>(
+      ZorphyDescriptorField<Customer, Object?>(
         'phoneNumber',
         (entity) => entity.phoneNumber,
         (entity, value) => entity.copyWith(phoneNumber: value as String?),
       ),
-      Field<Customer, Object?>(
+      ZorphyDescriptorField<Customer, Object?>(
         'title',
         (entity) => entity.title,
         (entity, value) => entity.copyWith(title: value as String?),
       ),
-      Field<Customer, Object?>(
+      ZorphyDescriptorField<Customer, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<Customer, Object?>(
+      ZorphyDescriptorField<Customer, Object?>(
         'user',
         (entity) => entity.user,
         (entity, value) => entity.copyWith(user: value as User?),
@@ -2135,23 +2231,15 @@ final class _CustomerDescriptor
     return entity.id;
   }
 
-  Field<Customer, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Customer, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<Customer> a,
     ZorphyPatch<Customer> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Customer> composePatches(
@@ -2159,5 +2247,23 @@ final class _CustomerDescriptor
     ZorphyPatch<Customer> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Customer, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

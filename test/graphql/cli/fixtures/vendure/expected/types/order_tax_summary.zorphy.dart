@@ -272,6 +272,28 @@ class OrderTaxSummaryMockData {
   }
 }
 
+class OrderTaxSummaryWireFixtures {
+  OrderTaxSummaryWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return OrderTaxSummaryMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taxBase'));
+    maps.add(Map<String, Object?>.of(base)..['taxBase'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('taxRate'));
+    maps.add(Map<String, Object?>.of(base)..['taxRate'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('taxTotal'));
+    maps.add(Map<String, Object?>.of(base)..['taxTotal'] = 'not-a-number');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -450,28 +472,66 @@ final class _OrderTaxSummaryDescriptor
     implements ZorphyValueDescriptor<OrderTaxSummary> {
   const _OrderTaxSummaryDescriptor._();
 
+  static final List<ZorphyDescriptorField<OrderTaxSummary, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<OrderTaxSummary, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<OrderTaxSummary, Object?>(
+      'taxBase',
+      (entity) => entity.taxBase,
+      (entity, value) => entity.copyWith(taxBase: value as double),
+    )),
+    (ZorphyDescriptorField<OrderTaxSummary, Object?>(
+      'taxRate',
+      (entity) => entity.taxRate,
+      (entity, value) => entity.copyWith(taxRate: value as double),
+    )),
+    (ZorphyDescriptorField<OrderTaxSummary, Object?>(
+      'taxTotal',
+      (entity) => entity.taxTotal,
+      (entity, value) => entity.copyWith(taxTotal: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    OrderTaxSummary.descriptionPointer,
+    OrderTaxSummary.taxBasePointer,
+    OrderTaxSummary.taxRatePointer,
+    OrderTaxSummary.taxTotalPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    OrderTaxSummary.descriptionPointer,
+    OrderTaxSummary.taxBasePointer,
+    OrderTaxSummary.taxRatePointer,
+    OrderTaxSummary.taxTotalPointer,
+  ];
+
   String get typeName {
     return 'OrderTaxSummary';
   }
 
-  List<Field<OrderTaxSummary, Object?>> get fields {
+  List<ZorphyDescriptorField<OrderTaxSummary, Object?>> get fields {
     return [
-      Field<OrderTaxSummary, Object?>(
+      ZorphyDescriptorField<OrderTaxSummary, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<OrderTaxSummary, Object?>(
+      ZorphyDescriptorField<OrderTaxSummary, Object?>(
         'taxBase',
         (entity) => entity.taxBase,
         (entity, value) => entity.copyWith(taxBase: value as double),
       ),
-      Field<OrderTaxSummary, Object?>(
+      ZorphyDescriptorField<OrderTaxSummary, Object?>(
         'taxRate',
         (entity) => entity.taxRate,
         (entity, value) => entity.copyWith(taxRate: value as double),
       ),
-      Field<OrderTaxSummary, Object?>(
+      ZorphyDescriptorField<OrderTaxSummary, Object?>(
         'taxTotal',
         (entity) => entity.taxTotal,
         (entity, value) => entity.copyWith(taxTotal: value as double),
@@ -490,12 +550,26 @@ final class _OrderTaxSummaryDescriptor
     return OrderTaxSummary.fromWire(raw, mode: mode);
   }
 
-  Field<OrderTaxSummary, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<OrderTaxSummary, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<OrderTaxSummary, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

@@ -168,19 +168,6 @@ final class UpdateUrlEndpointVariables
   static ZorphyLens<UpdateUrlEndpointVariables, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/input/')) {
-        final nested = UpdateUrlEndpointInput.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<UpdateUrlEndpointVariables, UpdateUrlEndpointInput>(
-          path: inputPointer,
-          get: (root) => root.input,
-          set: (root, value) => root.copyWith(input: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       idPointer => ZorphyLens<UpdateUrlEndpointVariables, Object?>(
         path: idPointer,
@@ -252,6 +239,23 @@ class UpdateUrlEndpointVariablesMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class UpdateUrlEndpointVariablesWireFixtures {
+  UpdateUrlEndpointVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateUrlEndpointVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('input'));
+    return maps;
   }
 }
 
@@ -495,6 +499,21 @@ class UpdateUrlEndpointDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class UpdateUrlEndpointDataWireFixtures {
+  UpdateUrlEndpointDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateUrlEndpointDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('updateUrlEndpoint'));
+    return maps;
   }
 }
 
@@ -931,11 +950,13 @@ final class UpdateUrlEndpointDataUpdateUrlEndpoint
     final Object? raw_channel = rawMap['channel'];
     UrlChannel? _channel;
     if (raw_channel != null) {
-      _channel = ZorphyPatchWire.enumByName<UrlChannel>(
+      _channel = _boundaryEnumFromWire<UrlChannel>(
         UrlChannel.values,
         raw_channel,
+        (v) => UrlChannel.fromWire(v),
         channelPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_priority = rawMap['priority'];
@@ -945,21 +966,23 @@ final class UpdateUrlEndpointDataUpdateUrlEndpoint
       violations,
     );
     final Object? raw_patternType = rawMap['patternType'];
-    final UrlPatternType? _patternType =
-        ZorphyPatchWire.enumByName<UrlPatternType>(
-          UrlPatternType.values,
-          raw_patternType,
-          patternTypePointer,
-          violations,
-        );
+    final UrlPatternType? _patternType = _boundaryEnumFromWire<UrlPatternType>(
+      UrlPatternType.values,
+      raw_patternType,
+      (v) => UrlPatternType.fromWire(v),
+      patternTypePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_spaceEncoding = rawMap['spaceEncoding'];
-    final SpaceEncoding? _spaceEncoding =
-        ZorphyPatchWire.enumByName<SpaceEncoding>(
-          SpaceEncoding.values,
-          raw_spaceEncoding,
-          spaceEncodingPointer,
-          violations,
-        );
+    final SpaceEncoding? _spaceEncoding = _boundaryEnumFromWire<SpaceEncoding>(
+      SpaceEncoding.values,
+      raw_spaceEncoding,
+      (v) => SpaceEncoding.fromWire(v),
+      spaceEncodingPointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_parameterMappings = rawMap['parameterMappings'];
     Object? _parameterMappings;
     if (raw_parameterMappings != null) {
@@ -1032,21 +1055,25 @@ final class UpdateUrlEndpointDataUpdateUrlEndpoint
     final Object? raw_clientType = rawMap['clientType'];
     HttpClientType? _clientType;
     if (raw_clientType != null) {
-      _clientType = ZorphyPatchWire.enumByName<HttpClientType>(
+      _clientType = _boundaryEnumFromWire<HttpClientType>(
         HttpClientType.values,
         raw_clientType,
+        (v) => HttpClientType.fromWire(v),
         clientTypePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_userAgent = rawMap['userAgent'];
     UserAgentType? _userAgent;
     if (raw_userAgent != null) {
-      _userAgent = ZorphyPatchWire.enumByName<UserAgentType>(
+      _userAgent = _boundaryEnumFromWire<UserAgentType>(
         UserAgentType.values,
         raw_userAgent,
+        (v) => UserAgentType.fromWire(v),
         userAgentPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_globalSlots = rawMap['globalSlots'];
@@ -1076,21 +1103,25 @@ final class UpdateUrlEndpointDataUpdateUrlEndpoint
     final Object? raw_requestType = rawMap['requestType'];
     RequestType? _requestType;
     if (raw_requestType != null) {
-      _requestType = ZorphyPatchWire.enumByName<RequestType>(
+      _requestType = _boundaryEnumFromWire<RequestType>(
         RequestType.values,
         raw_requestType,
+        (v) => RequestType.fromWire(v),
         requestTypePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_responseType = rawMap['responseType'];
     HttpResponseType? _responseType;
     if (raw_responseType != null) {
-      _responseType = ZorphyPatchWire.enumByName<HttpResponseType>(
+      _responseType = _boundaryEnumFromWire<HttpResponseType>(
         HttpResponseType.values,
         raw_responseType,
+        (v) => HttpResponseType.fromWire(v),
         responseTypePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_timeout = rawMap['timeout'];
@@ -1101,11 +1132,13 @@ final class UpdateUrlEndpointDataUpdateUrlEndpoint
     final Object? raw_payloadType = rawMap['payloadType'];
     HttpPayload? _payloadType;
     if (raw_payloadType != null) {
-      _payloadType = ZorphyPatchWire.enumByName<HttpPayload>(
+      _payloadType = _boundaryEnumFromWire<HttpPayload>(
         HttpPayload.values,
         raw_payloadType,
+        (v) => HttpPayload.fromWire(v),
         payloadTypePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_urlCleaner = rawMap['urlCleaner'];
@@ -1319,11 +1352,11 @@ final class UpdateUrlEndpointDataUpdateUrlEndpoint
     map['version'] = this.version;
     final _channel = this.channel;
     if (_channel != null) {
-      map['channel'] = _channel.name;
+      map['channel'] = _channel.toWire();
     }
     map['priority'] = this.priority;
-    map['patternType'] = this.patternType.name;
-    map['spaceEncoding'] = this.spaceEncoding.name;
+    map['patternType'] = this.patternType.toWire();
+    map['spaceEncoding'] = this.spaceEncoding.toWire();
     final _parameterMappings = this.parameterMappings;
     if (_parameterMappings != null) {
       map['parameterMappings'] = _parameterMappings;
@@ -1350,11 +1383,11 @@ final class UpdateUrlEndpointDataUpdateUrlEndpoint
     map['forceRefresh'] = this.forceRefresh;
     final _clientType = this.clientType;
     if (_clientType != null) {
-      map['clientType'] = _clientType.name;
+      map['clientType'] = _clientType.toWire();
     }
     final _userAgent = this.userAgent;
     if (_userAgent != null) {
-      map['userAgent'] = _userAgent.name;
+      map['userAgent'] = _userAgent.toWire();
     }
     final _globalSlots = this.globalSlots;
     if (_globalSlots != null) {
@@ -1374,11 +1407,11 @@ final class UpdateUrlEndpointDataUpdateUrlEndpoint
     }
     final _requestType = this.requestType;
     if (_requestType != null) {
-      map['requestType'] = _requestType.name;
+      map['requestType'] = _requestType.toWire();
     }
     final _responseType = this.responseType;
     if (_responseType != null) {
-      map['responseType'] = _responseType.name;
+      map['responseType'] = _responseType.toWire();
     }
     final _timeout = this.timeout;
     if (_timeout != null) {
@@ -1386,7 +1419,7 @@ final class UpdateUrlEndpointDataUpdateUrlEndpoint
     }
     final _payloadType = this.payloadType;
     if (_payloadType != null) {
-      map['payloadType'] = _payloadType.name;
+      map['payloadType'] = _payloadType.toWire();
     }
     final _urlCleaner = this.urlCleaner;
     if (_urlCleaner != null) {
@@ -1439,6 +1472,50 @@ final class UpdateUrlEndpointDataUpdateUrlEndpoint
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>?
   resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/urlCleaner/')) {
+        final nested =
+            UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+          path: urlCleanerPointer + nested.path,
+          get: (root) {
+            final urlCleaner = root.urlCleaner;
+            return urlCleaner == null ? null : nested.get(urlCleaner);
+          },
+          set: (root, value) {
+            final urlCleaner = root.urlCleaner;
+            if (urlCleaner == null) return root;
+            if (value == null) return root;
+            return root.copyWith(urlCleaner: nested.set(urlCleaner, value));
+          },
+        );
+      }
+      if (pointer.startsWith('/template/')) {
+        final nested =
+            UpdateUrlEndpointDataUpdateUrlEndpointTemplate.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+          path: templatePointer + nested.path,
+          get: (root) {
+            final template = root.template;
+            return template == null ? null : nested.get(template);
+          },
+          set: (root, value) {
+            final template = root.template;
+            if (template == null) return root;
+            if (value == null) return root;
+            return root.copyWith(template: nested.set(template, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       idPointer => ZorphyLens<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         path: idPointer,
@@ -1948,6 +2025,59 @@ class UpdateUrlEndpointDataUpdateUrlEndpointMockData {
   }
 }
 
+class UpdateUrlEndpointDataUpdateUrlEndpointWireFixtures {
+  UpdateUrlEndpointDataUpdateUrlEndpointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateUrlEndpointDataUpdateUrlEndpointMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('urlPattern'));
+    maps.add(Map<String, Object?>.of(base)..['urlPattern'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['pathPatterns'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('version'));
+    maps.add(Map<String, Object?>.of(base)..['version'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('priority'));
+    maps.add(Map<String, Object?>.of(base)..['priority'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('patternType'));
+    maps.add(Map<String, Object?>.of(base)..remove('spaceEncoding'));
+    maps.add(Map<String, Object?>.of(base)..['queryFormat'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['maxQueryLength'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('isParsedOnClient'));
+    maps.add(
+      Map<String, Object?>.of(base)..['isParsedOnClient'] = 'not-a-bool',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('requiresHtml'));
+    maps.add(Map<String, Object?>.of(base)..['requiresHtml'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['pageType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('useSparkUrlForParsing'));
+    maps.add(
+      Map<String, Object?>.of(base)..['useSparkUrlForParsing'] = 'not-a-bool',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('forceRefresh'));
+    maps.add(Map<String, Object?>.of(base)..['forceRefresh'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['timeout'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['countryCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['channelSlug'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('channels'));
+    maps.add(Map<String, Object?>.of(base)..['channels'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['parsers'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner.fromTrusted({
@@ -2307,6 +2437,25 @@ class UpdateUrlEndpointDataUpdateUrlEndpointUrlCleanerMockData {
   }
 }
 
+class UpdateUrlEndpointDataUpdateUrlEndpointUrlCleanerWireFixtures {
+  UpdateUrlEndpointDataUpdateUrlEndpointUrlCleanerWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateUrlEndpointDataUpdateUrlEndpointUrlCleanerMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['cleanerName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['whitelistParams'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['blacklistParams'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class UpdateUrlEndpointDataUpdateUrlEndpointChannels
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const UpdateUrlEndpointDataUpdateUrlEndpointChannels.fromTrusted({
@@ -2536,6 +2685,26 @@ class UpdateUrlEndpointDataUpdateUrlEndpointChannelsMockData {
   }
 }
 
+class UpdateUrlEndpointDataUpdateUrlEndpointChannelsWireFixtures {
+  UpdateUrlEndpointDataUpdateUrlEndpointChannelsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateUrlEndpointDataUpdateUrlEndpointChannelsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
+  }
+}
+
 final class UpdateUrlEndpointDataUpdateUrlEndpointParsers
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   UpdateUrlEndpointDataUpdateUrlEndpointParsers.fromTrusted({
@@ -2753,11 +2922,13 @@ final class UpdateUrlEndpointDataUpdateUrlEndpointParsers
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_type = rawMap['type'];
-    final ParserType? _type = ZorphyPatchWire.enumByName<ParserType>(
+    final ParserType? _type = _boundaryEnumFromWire<ParserType>(
       ParserType.values,
       raw_type,
+      (v) => ParserType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_parents = rawMap['parents'];
     List<String>? _parents;
@@ -2958,7 +3129,7 @@ final class UpdateUrlEndpointDataUpdateUrlEndpointParsers
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['parents'] = this.parents;
     final _selectors = this.selectors;
     if (_selectors != null) {
@@ -3031,6 +3202,58 @@ final class UpdateUrlEndpointDataUpdateUrlEndpointParsers
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>?
   resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/range/')) {
+        final nested =
+            UpdateUrlEndpointDataUpdateUrlEndpointParsersRange.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<
+          UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+          Object?
+        >(
+          path: rangePointer + nested.path,
+          get: (root) {
+            final range = root.range;
+            return range == null ? null : nested.get(range);
+          },
+          set: (root, value) {
+            final range = root.range;
+            if (range == null) return root;
+            if (value == null) return root;
+            return root.copyWith(range: nested.set(range, value));
+          },
+        );
+      }
+      if (pointer.startsWith('/cleaningOptions/')) {
+        final nested =
+            UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<
+          UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+          Object?
+        >(
+          path: cleaningOptionsPointer + nested.path,
+          get: (root) {
+            final cleaningOptions = root.cleaningOptions;
+            return cleaningOptions == null ? null : nested.get(cleaningOptions);
+          },
+          set: (root, value) {
+            final cleaningOptions = root.cleaningOptions;
+            if (cleaningOptions == null) return root;
+            if (value == null) return root;
+            return root.copyWith(
+              cleaningOptions: nested.set(cleaningOptions, value),
+            );
+          },
+        );
+      }
+    }
     return switch (pointer) {
       idPointer =>
         ZorphyLens<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
@@ -3279,6 +3502,34 @@ class UpdateUrlEndpointDataUpdateUrlEndpointParsersMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class UpdateUrlEndpointDataUpdateUrlEndpointParsersWireFixtures {
+  UpdateUrlEndpointDataUpdateUrlEndpointParsersWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateUrlEndpointDataUpdateUrlEndpointParsersMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('parents'));
+    maps.add(Map<String, Object?>.of(base)..['parents'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['selectors'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['cleanerName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['multiple'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['isPrivate'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['unwrapOutput'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['hideFields'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['isRequired'] = 'not-a-bool');
+    return maps;
   }
 }
 
@@ -3551,6 +3802,26 @@ class UpdateUrlEndpointDataUpdateUrlEndpointParsersRangeMockData {
   }
 }
 
+class UpdateUrlEndpointDataUpdateUrlEndpointParsersRangeWireFixtures {
+  UpdateUrlEndpointDataUpdateUrlEndpointParsersRangeWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateUrlEndpointDataUpdateUrlEndpointParsersRangeMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('start'));
+    maps.add(Map<String, Object?>.of(base)..['start'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['end'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['limit'] = 'not-an-int');
+    return maps;
+  }
+}
+
 final class UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions.fromTrusted({
@@ -3768,11 +4039,13 @@ final class UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
     final Object? raw_type = rawMap['type'];
     CleanerType? _type;
     if (raw_type != null) {
-      _type = ZorphyPatchWire.enumByName<CleanerType>(
+      _type = _boundaryEnumFromWire<CleanerType>(
         CleanerType.values,
         raw_type,
+        (v) => CleanerType.fromWire(v),
         typePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_divideBy = rawMap['divideBy'];
@@ -3935,7 +4208,7 @@ final class UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
     final map = <String, Object?>{};
     final _type = this.type;
     if (_type != null) {
-      map['type'] = _type.name;
+      map['type'] = _type.toWire();
     }
     final _divideBy = this.divideBy;
     if (_divideBy != null) {
@@ -4282,6 +4555,35 @@ class UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsMockData {
   }
 }
 
+class UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsWireFixtures {
+  UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['divideBy'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..['multiplyBy'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..['rejectZero'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['rejectPrefix'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['rejectContains'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['mapKeyValue'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['extractFields'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['mapKeyField'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['mapValueField'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['matchUrlParam'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['multiple'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['nth'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['cleanerName'] = 12345);
+    return maps;
+  }
+}
+
 final class UpdateUrlEndpointDataUpdateUrlEndpointTemplate
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const UpdateUrlEndpointDataUpdateUrlEndpointTemplate.fromTrusted({
@@ -4590,6 +4892,35 @@ final class UpdateUrlEndpointDataUpdateUrlEndpointTemplate
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<UpdateUrlEndpointDataUpdateUrlEndpointTemplate, Object?>?
   resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/channelConfig/')) {
+        final nested =
+            UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<
+          UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+          Object?
+        >(
+          path: channelConfigPointer + nested.path,
+          get: (root) {
+            final channelConfig = root.channelConfig;
+            return channelConfig == null ? null : nested.get(channelConfig);
+          },
+          set: (root, value) {
+            final channelConfig = root.channelConfig;
+            if (channelConfig == null) return root;
+            if (value == null) return root;
+            return root.copyWith(
+              channelConfig: nested.set(channelConfig, value),
+            );
+          },
+        );
+      }
+    }
     return switch (pointer) {
       idPointer =>
         ZorphyLens<UpdateUrlEndpointDataUpdateUrlEndpointTemplate, Object?>(
@@ -4753,6 +5084,31 @@ class UpdateUrlEndpointDataUpdateUrlEndpointTemplateMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class UpdateUrlEndpointDataUpdateUrlEndpointTemplateWireFixtures {
+  UpdateUrlEndpointDataUpdateUrlEndpointTemplateWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateUrlEndpointDataUpdateUrlEndpointTemplateMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..['type'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['skuRegex'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['slugRegex'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['productIdRegex'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['identifierRegex'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['categorySlugRegex'] = 12345);
+    return maps;
   }
 }
 
@@ -5047,6 +5403,27 @@ class UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfigMockData {
   }
 }
 
+class UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfigWireFixtures {
+  UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfigMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('website'));
+    maps.add(Map<String, Object?>.of(base)..['website'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['displayName'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -5168,6 +5545,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [UpdateUrlEndpointVariables] — one per writable field.
@@ -9048,18 +9461,43 @@ final class _UpdateUrlEndpointVariablesDescriptor
     implements ZorphyValueDescriptor<UpdateUrlEndpointVariables> {
   const _UpdateUrlEndpointVariablesDescriptor._();
 
+  static final List<ZorphyDescriptorField<UpdateUrlEndpointVariables, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UpdateUrlEndpointVariables, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointVariables, Object?>(
+      'input',
+      (entity) => entity.input,
+      (entity, value) =>
+          entity.copyWith(input: value as UpdateUrlEndpointInput),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateUrlEndpointVariables.idPointer,
+    UpdateUrlEndpointVariables.inputPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateUrlEndpointVariables.idPointer,
+    UpdateUrlEndpointVariables.inputPointer,
+  ];
+
   String get typeName {
     return 'UpdateUrlEndpointVariables';
   }
 
-  List<Field<UpdateUrlEndpointVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<UpdateUrlEndpointVariables, Object?>> get fields {
     return [
-      Field<UpdateUrlEndpointVariables, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointVariables, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<UpdateUrlEndpointVariables, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointVariables, Object?>(
         'input',
         (entity) => entity.input,
         (entity, value) =>
@@ -9079,12 +9517,25 @@ final class _UpdateUrlEndpointVariablesDescriptor
     return UpdateUrlEndpointVariables.fromWire(raw, mode: mode);
   }
 
-  Field<UpdateUrlEndpointVariables, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UpdateUrlEndpointVariables, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UpdateUrlEndpointVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -9095,13 +9546,655 @@ final class _UpdateUrlEndpointDataDescriptor
     implements ZorphyValueDescriptor<UpdateUrlEndpointData> {
   const _UpdateUrlEndpointDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<UpdateUrlEndpointData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'id',
+      (entity) => entity.updateUrlEndpoint.id,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          id: value as String,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'name',
+      (entity) => entity.updateUrlEndpoint.name,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          name: value as String,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'urlPattern',
+      (entity) => entity.updateUrlEndpoint.urlPattern,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          urlPattern: value as String,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'pathPatterns',
+      (entity) => entity.updateUrlEndpoint.pathPatterns,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          pathPatterns: value as List<String>?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'version',
+      (entity) => entity.updateUrlEndpoint.version,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          version: value as int,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'channel',
+      (entity) => entity.updateUrlEndpoint.channel,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          channel: value as UrlChannel?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'priority',
+      (entity) => entity.updateUrlEndpoint.priority,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          priority: value as int,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'patternType',
+      (entity) => entity.updateUrlEndpoint.patternType,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          patternType: value as UrlPatternType,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'spaceEncoding',
+      (entity) => entity.updateUrlEndpoint.spaceEncoding,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          spaceEncoding: value as SpaceEncoding,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'parameterMappings',
+      (entity) => entity.updateUrlEndpoint.parameterMappings,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          parameterMappings: value,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'additionalParams',
+      (entity) => entity.updateUrlEndpoint.additionalParams,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          additionalParams: value,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'queryFormat',
+      (entity) => entity.updateUrlEndpoint.queryFormat,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          queryFormat: value as String?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'maxQueryLength',
+      (entity) => entity.updateUrlEndpoint.maxQueryLength,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          maxQueryLength: value as int?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'isParsedOnClient',
+      (entity) => entity.updateUrlEndpoint.isParsedOnClient,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          isParsedOnClient: value as bool,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'requiresHtml',
+      (entity) => entity.updateUrlEndpoint.requiresHtml,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          requiresHtml: value as bool,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'pageType',
+      (entity) => entity.updateUrlEndpoint.pageType,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          pageType: value as String?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'useSparkUrlForParsing',
+      (entity) => entity.updateUrlEndpoint.useSparkUrlForParsing,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          useSparkUrlForParsing: value as bool,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'forceRefresh',
+      (entity) => entity.updateUrlEndpoint.forceRefresh,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          forceRefresh: value as bool,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'clientType',
+      (entity) => entity.updateUrlEndpoint.clientType,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          clientType: value as HttpClientType?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'userAgent',
+      (entity) => entity.updateUrlEndpoint.userAgent,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          userAgent: value as UserAgentType?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'globalSlots',
+      (entity) => entity.updateUrlEndpoint.globalSlots,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          globalSlots: value,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'body',
+      (entity) => entity.updateUrlEndpoint.body,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(body: value),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'headers',
+      (entity) => entity.updateUrlEndpoint.headers,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(headers: value),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'cookies',
+      (entity) => entity.updateUrlEndpoint.cookies,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(cookies: value),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'requestType',
+      (entity) => entity.updateUrlEndpoint.requestType,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          requestType: value as RequestType?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'responseType',
+      (entity) => entity.updateUrlEndpoint.responseType,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          responseType: value as HttpResponseType?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'timeout',
+      (entity) => entity.updateUrlEndpoint.timeout,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          timeout: value as int?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'payloadType',
+      (entity) => entity.updateUrlEndpoint.payloadType,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          payloadType: value as HttpPayload?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'cleanerName',
+      (entity) => entity.updateUrlEndpoint.urlCleaner != null
+          ? entity.updateUrlEndpoint.urlCleaner!.cleanerName
+          : null,
+      (entity, value) => entity.updateUrlEndpoint.urlCleaner != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                urlCleaner: entity.updateUrlEndpoint.urlCleaner!.copyWith(
+                  cleanerName: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'whitelistParams',
+      (entity) => entity.updateUrlEndpoint.urlCleaner != null
+          ? entity.updateUrlEndpoint.urlCleaner!.whitelistParams
+          : null,
+      (entity, value) => entity.updateUrlEndpoint.urlCleaner != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                urlCleaner: entity.updateUrlEndpoint.urlCleaner!.copyWith(
+                  whitelistParams: value as List<String>?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'blacklistParams',
+      (entity) => entity.updateUrlEndpoint.urlCleaner != null
+          ? entity.updateUrlEndpoint.urlCleaner!.blacklistParams
+          : null,
+      (entity, value) => entity.updateUrlEndpoint.urlCleaner != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                urlCleaner: entity.updateUrlEndpoint.urlCleaner!.copyWith(
+                  blacklistParams: value as List<String>?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'appendParams',
+      (entity) => entity.updateUrlEndpoint.urlCleaner != null
+          ? entity.updateUrlEndpoint.urlCleaner!.appendParams
+          : null,
+      (entity, value) => entity.updateUrlEndpoint.urlCleaner != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                urlCleaner: entity.updateUrlEndpoint.urlCleaner!.copyWith(
+                  appendParams: value,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'countryCode',
+      (entity) => entity.updateUrlEndpoint.countryCode,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          countryCode: value as String?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'channelSlug',
+      (entity) => entity.updateUrlEndpoint.channelSlug,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          channelSlug: value as String?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'channels',
+      (entity) => entity.updateUrlEndpoint.channels,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          channels:
+              value as List<UpdateUrlEndpointDataUpdateUrlEndpointChannels>,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'parsers',
+      (entity) => entity.updateUrlEndpoint.parsers,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          parsers:
+              value as List<UpdateUrlEndpointDataUpdateUrlEndpointParsers>?,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'id',
+      (entity) => entity.updateUrlEndpoint.template != null
+          ? entity.updateUrlEndpoint.template!.id
+          : null,
+      (entity, value) => entity.updateUrlEndpoint.template != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                template: entity.updateUrlEndpoint.template!.copyWith(
+                  id: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'type',
+      (entity) => entity.updateUrlEndpoint.template != null
+          ? entity.updateUrlEndpoint.template!.type
+          : null,
+      (entity, value) => entity.updateUrlEndpoint.template != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                template: entity.updateUrlEndpoint.template!.copyWith(
+                  type: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'skuRegex',
+      (entity) => entity.updateUrlEndpoint.template != null
+          ? entity.updateUrlEndpoint.template!.skuRegex
+          : null,
+      (entity, value) => entity.updateUrlEndpoint.template != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                template: entity.updateUrlEndpoint.template!.copyWith(
+                  skuRegex: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'slugRegex',
+      (entity) => entity.updateUrlEndpoint.template != null
+          ? entity.updateUrlEndpoint.template!.slugRegex
+          : null,
+      (entity, value) => entity.updateUrlEndpoint.template != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                template: entity.updateUrlEndpoint.template!.copyWith(
+                  slugRegex: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'productIdRegex',
+      (entity) => entity.updateUrlEndpoint.template != null
+          ? entity.updateUrlEndpoint.template!.productIdRegex
+          : null,
+      (entity, value) => entity.updateUrlEndpoint.template != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                template: entity.updateUrlEndpoint.template!.copyWith(
+                  productIdRegex: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'identifierRegex',
+      (entity) => entity.updateUrlEndpoint.template != null
+          ? entity.updateUrlEndpoint.template!.identifierRegex
+          : null,
+      (entity, value) => entity.updateUrlEndpoint.template != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                template: entity.updateUrlEndpoint.template!.copyWith(
+                  identifierRegex: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'categorySlugRegex',
+      (entity) => entity.updateUrlEndpoint.template != null
+          ? entity.updateUrlEndpoint.template!.categorySlugRegex
+          : null,
+      (entity, value) => entity.updateUrlEndpoint.template != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                template: entity.updateUrlEndpoint.template!.copyWith(
+                  categorySlugRegex: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'id',
+      (entity) =>
+          entity.updateUrlEndpoint.template != null &&
+              entity.updateUrlEndpoint.template!.channelConfig != null
+          ? entity.updateUrlEndpoint.template!.channelConfig!.id
+          : null,
+      (entity, value) =>
+          entity.updateUrlEndpoint.template != null &&
+              entity.updateUrlEndpoint.template!.channelConfig != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                template: entity.updateUrlEndpoint.template!.copyWith(
+                  channelConfig: entity
+                      .updateUrlEndpoint
+                      .template!
+                      .channelConfig!
+                      .copyWith(id: value as String),
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'website',
+      (entity) =>
+          entity.updateUrlEndpoint.template != null &&
+              entity.updateUrlEndpoint.template!.channelConfig != null
+          ? entity.updateUrlEndpoint.template!.channelConfig!.website
+          : null,
+      (entity, value) =>
+          entity.updateUrlEndpoint.template != null &&
+              entity.updateUrlEndpoint.template!.channelConfig != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                template: entity.updateUrlEndpoint.template!.copyWith(
+                  channelConfig: entity
+                      .updateUrlEndpoint
+                      .template!
+                      .channelConfig!
+                      .copyWith(website: value as String),
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'displayName',
+      (entity) =>
+          entity.updateUrlEndpoint.template != null &&
+              entity.updateUrlEndpoint.template!.channelConfig != null
+          ? entity.updateUrlEndpoint.template!.channelConfig!.displayName
+          : null,
+      (entity, value) =>
+          entity.updateUrlEndpoint.template != null &&
+              entity.updateUrlEndpoint.template!.channelConfig != null
+          ? entity.copyWith(
+              updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+                template: entity.updateUrlEndpoint.template!.copyWith(
+                  channelConfig: entity
+                      .updateUrlEndpoint
+                      .template!
+                      .channelConfig!
+                      .copyWith(displayName: value as String?),
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'createdAt',
+      (entity) => entity.updateUrlEndpoint.createdAt,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          createdAt: value as DateTime,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
+      'updatedAt',
+      (entity) => entity.updateUrlEndpoint.updatedAt,
+      (entity, value) => entity.copyWith(
+        updateUrlEndpoint: entity.updateUrlEndpoint.copyWith(
+          updatedAt: value as DateTime,
+        ),
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    '/updateUrlEndpoint/id',
+    '/updateUrlEndpoint/name',
+    '/updateUrlEndpoint/urlPattern',
+    '/updateUrlEndpoint/pathPatterns',
+    '/updateUrlEndpoint/version',
+    '/updateUrlEndpoint/channel',
+    '/updateUrlEndpoint/priority',
+    '/updateUrlEndpoint/patternType',
+    '/updateUrlEndpoint/spaceEncoding',
+    '/updateUrlEndpoint/parameterMappings',
+    '/updateUrlEndpoint/additionalParams',
+    '/updateUrlEndpoint/queryFormat',
+    '/updateUrlEndpoint/maxQueryLength',
+    '/updateUrlEndpoint/isParsedOnClient',
+    '/updateUrlEndpoint/requiresHtml',
+    '/updateUrlEndpoint/pageType',
+    '/updateUrlEndpoint/useSparkUrlForParsing',
+    '/updateUrlEndpoint/forceRefresh',
+    '/updateUrlEndpoint/clientType',
+    '/updateUrlEndpoint/userAgent',
+    '/updateUrlEndpoint/globalSlots',
+    '/updateUrlEndpoint/body',
+    '/updateUrlEndpoint/headers',
+    '/updateUrlEndpoint/cookies',
+    '/updateUrlEndpoint/requestType',
+    '/updateUrlEndpoint/responseType',
+    '/updateUrlEndpoint/timeout',
+    '/updateUrlEndpoint/payloadType',
+    '/updateUrlEndpoint/urlCleaner/cleanerName',
+    '/updateUrlEndpoint/urlCleaner/whitelistParams',
+    '/updateUrlEndpoint/urlCleaner/blacklistParams',
+    '/updateUrlEndpoint/urlCleaner/appendParams',
+    '/updateUrlEndpoint/countryCode',
+    '/updateUrlEndpoint/channelSlug',
+    '/updateUrlEndpoint/channels',
+    '/updateUrlEndpoint/parsers',
+    '/updateUrlEndpoint/template/id',
+    '/updateUrlEndpoint/template/type',
+    '/updateUrlEndpoint/template/skuRegex',
+    '/updateUrlEndpoint/template/slugRegex',
+    '/updateUrlEndpoint/template/productIdRegex',
+    '/updateUrlEndpoint/template/identifierRegex',
+    '/updateUrlEndpoint/template/categorySlugRegex',
+    '/updateUrlEndpoint/template/channelConfig/id',
+    '/updateUrlEndpoint/template/channelConfig/website',
+    '/updateUrlEndpoint/template/channelConfig/displayName',
+    '/updateUrlEndpoint/createdAt',
+    '/updateUrlEndpoint/updatedAt',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    '/updateUrlEndpoint/id',
+    '/updateUrlEndpoint/name',
+    '/updateUrlEndpoint/urlPattern',
+    '/updateUrlEndpoint/pathPatterns',
+    '/updateUrlEndpoint/version',
+    '/updateUrlEndpoint/channel',
+    '/updateUrlEndpoint/priority',
+    '/updateUrlEndpoint/patternType',
+    '/updateUrlEndpoint/spaceEncoding',
+    '/updateUrlEndpoint/parameterMappings',
+    '/updateUrlEndpoint/additionalParams',
+    '/updateUrlEndpoint/queryFormat',
+    '/updateUrlEndpoint/maxQueryLength',
+    '/updateUrlEndpoint/isParsedOnClient',
+    '/updateUrlEndpoint/requiresHtml',
+    '/updateUrlEndpoint/pageType',
+    '/updateUrlEndpoint/useSparkUrlForParsing',
+    '/updateUrlEndpoint/forceRefresh',
+    '/updateUrlEndpoint/clientType',
+    '/updateUrlEndpoint/userAgent',
+    '/updateUrlEndpoint/globalSlots',
+    '/updateUrlEndpoint/body',
+    '/updateUrlEndpoint/headers',
+    '/updateUrlEndpoint/cookies',
+    '/updateUrlEndpoint/requestType',
+    '/updateUrlEndpoint/responseType',
+    '/updateUrlEndpoint/timeout',
+    '/updateUrlEndpoint/payloadType',
+    '/updateUrlEndpoint/urlCleaner/cleanerName',
+    '/updateUrlEndpoint/urlCleaner/whitelistParams',
+    '/updateUrlEndpoint/urlCleaner/blacklistParams',
+    '/updateUrlEndpoint/urlCleaner/appendParams',
+    '/updateUrlEndpoint/countryCode',
+    '/updateUrlEndpoint/channelSlug',
+    '/updateUrlEndpoint/channels',
+    '/updateUrlEndpoint/parsers',
+    '/updateUrlEndpoint/template/id',
+    '/updateUrlEndpoint/template/type',
+    '/updateUrlEndpoint/template/skuRegex',
+    '/updateUrlEndpoint/template/slugRegex',
+    '/updateUrlEndpoint/template/productIdRegex',
+    '/updateUrlEndpoint/template/identifierRegex',
+    '/updateUrlEndpoint/template/categorySlugRegex',
+    '/updateUrlEndpoint/template/channelConfig/id',
+    '/updateUrlEndpoint/template/channelConfig/website',
+    '/updateUrlEndpoint/template/channelConfig/displayName',
+    '/updateUrlEndpoint/createdAt',
+    '/updateUrlEndpoint/updatedAt',
+  ];
+
   String get typeName {
     return 'UpdateUrlEndpointData';
   }
 
-  List<Field<UpdateUrlEndpointData, Object?>> get fields {
+  List<ZorphyDescriptorField<UpdateUrlEndpointData, Object?>> get fields {
     return [
-      Field<UpdateUrlEndpointData, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointData, Object?>(
         'updateUrlEndpoint',
         (entity) => entity.updateUrlEndpoint,
         (entity, value) => entity.copyWith(
@@ -9122,12 +10215,25 @@ final class _UpdateUrlEndpointDataDescriptor
     return UpdateUrlEndpointData.fromWire(raw, mode: mode);
   }
 
-  Field<UpdateUrlEndpointData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UpdateUrlEndpointData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UpdateUrlEndpointData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -9138,159 +10244,612 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointDescriptor
     implements ZorphyValueDescriptor<UpdateUrlEndpointDataUpdateUrlEndpoint> {
   const _UpdateUrlEndpointDataUpdateUrlEndpointDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'urlPattern',
+      (entity) => entity.urlPattern,
+      (entity, value) => entity.copyWith(urlPattern: value as String),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'pathPatterns',
+      (entity) => entity.pathPatterns,
+      (entity, value) => entity.copyWith(pathPatterns: value as List<String>?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'version',
+      (entity) => entity.version,
+      (entity, value) => entity.copyWith(version: value as int),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'channel',
+      (entity) => entity.channel,
+      (entity, value) => entity.copyWith(channel: value as UrlChannel?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'priority',
+      (entity) => entity.priority,
+      (entity, value) => entity.copyWith(priority: value as int),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'patternType',
+      (entity) => entity.patternType,
+      (entity, value) => entity.copyWith(patternType: value as UrlPatternType),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'spaceEncoding',
+      (entity) => entity.spaceEncoding,
+      (entity, value) => entity.copyWith(spaceEncoding: value as SpaceEncoding),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'parameterMappings',
+      (entity) => entity.parameterMappings,
+      (entity, value) => entity.copyWith(parameterMappings: value),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'additionalParams',
+      (entity) => entity.additionalParams,
+      (entity, value) => entity.copyWith(additionalParams: value),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'queryFormat',
+      (entity) => entity.queryFormat,
+      (entity, value) => entity.copyWith(queryFormat: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'maxQueryLength',
+      (entity) => entity.maxQueryLength,
+      (entity, value) => entity.copyWith(maxQueryLength: value as int?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'isParsedOnClient',
+      (entity) => entity.isParsedOnClient,
+      (entity, value) => entity.copyWith(isParsedOnClient: value as bool),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'requiresHtml',
+      (entity) => entity.requiresHtml,
+      (entity, value) => entity.copyWith(requiresHtml: value as bool),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'pageType',
+      (entity) => entity.pageType,
+      (entity, value) => entity.copyWith(pageType: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'useSparkUrlForParsing',
+      (entity) => entity.useSparkUrlForParsing,
+      (entity, value) => entity.copyWith(useSparkUrlForParsing: value as bool),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'forceRefresh',
+      (entity) => entity.forceRefresh,
+      (entity, value) => entity.copyWith(forceRefresh: value as bool),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'clientType',
+      (entity) => entity.clientType,
+      (entity, value) => entity.copyWith(clientType: value as HttpClientType?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'userAgent',
+      (entity) => entity.userAgent,
+      (entity, value) => entity.copyWith(userAgent: value as UserAgentType?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'globalSlots',
+      (entity) => entity.globalSlots,
+      (entity, value) => entity.copyWith(globalSlots: value),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'body',
+      (entity) => entity.body,
+      (entity, value) => entity.copyWith(body: value),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'headers',
+      (entity) => entity.headers,
+      (entity, value) => entity.copyWith(headers: value),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'cookies',
+      (entity) => entity.cookies,
+      (entity, value) => entity.copyWith(cookies: value),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'requestType',
+      (entity) => entity.requestType,
+      (entity, value) => entity.copyWith(requestType: value as RequestType?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'responseType',
+      (entity) => entity.responseType,
+      (entity, value) =>
+          entity.copyWith(responseType: value as HttpResponseType?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'timeout',
+      (entity) => entity.timeout,
+      (entity, value) => entity.copyWith(timeout: value as int?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'payloadType',
+      (entity) => entity.payloadType,
+      (entity, value) => entity.copyWith(payloadType: value as HttpPayload?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'cleanerName',
+      (entity) =>
+          entity.urlCleaner != null ? entity.urlCleaner!.cleanerName : null,
+      (entity, value) => entity.urlCleaner != null
+          ? entity.copyWith(
+              urlCleaner: entity.urlCleaner!.copyWith(
+                cleanerName: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'whitelistParams',
+      (entity) =>
+          entity.urlCleaner != null ? entity.urlCleaner!.whitelistParams : null,
+      (entity, value) => entity.urlCleaner != null
+          ? entity.copyWith(
+              urlCleaner: entity.urlCleaner!.copyWith(
+                whitelistParams: value as List<String>?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'blacklistParams',
+      (entity) =>
+          entity.urlCleaner != null ? entity.urlCleaner!.blacklistParams : null,
+      (entity, value) => entity.urlCleaner != null
+          ? entity.copyWith(
+              urlCleaner: entity.urlCleaner!.copyWith(
+                blacklistParams: value as List<String>?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'appendParams',
+      (entity) =>
+          entity.urlCleaner != null ? entity.urlCleaner!.appendParams : null,
+      (entity, value) => entity.urlCleaner != null
+          ? entity.copyWith(
+              urlCleaner: entity.urlCleaner!.copyWith(appendParams: value),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'countryCode',
+      (entity) => entity.countryCode,
+      (entity, value) => entity.copyWith(countryCode: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'channelSlug',
+      (entity) => entity.channelSlug,
+      (entity, value) => entity.copyWith(channelSlug: value as String?),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'channels',
+      (entity) => entity.channels,
+      (entity, value) => entity.copyWith(
+        channels: value as List<UpdateUrlEndpointDataUpdateUrlEndpointChannels>,
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'parsers',
+      (entity) => entity.parsers,
+      (entity, value) => entity.copyWith(
+        parsers: value as List<UpdateUrlEndpointDataUpdateUrlEndpointParsers>?,
+      ),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'id',
+      (entity) => entity.template != null ? entity.template!.id : null,
+      (entity, value) => entity.template != null
+          ? entity.copyWith(
+              template: entity.template!.copyWith(id: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'type',
+      (entity) => entity.template != null ? entity.template!.type : null,
+      (entity, value) => entity.template != null
+          ? entity.copyWith(
+              template: entity.template!.copyWith(type: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'skuRegex',
+      (entity) => entity.template != null ? entity.template!.skuRegex : null,
+      (entity, value) => entity.template != null
+          ? entity.copyWith(
+              template: entity.template!.copyWith(skuRegex: value as String?),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'slugRegex',
+      (entity) => entity.template != null ? entity.template!.slugRegex : null,
+      (entity, value) => entity.template != null
+          ? entity.copyWith(
+              template: entity.template!.copyWith(slugRegex: value as String?),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'productIdRegex',
+      (entity) =>
+          entity.template != null ? entity.template!.productIdRegex : null,
+      (entity, value) => entity.template != null
+          ? entity.copyWith(
+              template: entity.template!.copyWith(
+                productIdRegex: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'identifierRegex',
+      (entity) =>
+          entity.template != null ? entity.template!.identifierRegex : null,
+      (entity, value) => entity.template != null
+          ? entity.copyWith(
+              template: entity.template!.copyWith(
+                identifierRegex: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'categorySlugRegex',
+      (entity) =>
+          entity.template != null ? entity.template!.categorySlugRegex : null,
+      (entity, value) => entity.template != null
+          ? entity.copyWith(
+              template: entity.template!.copyWith(
+                categorySlugRegex: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'id',
+      (entity) =>
+          entity.template != null && entity.template!.channelConfig != null
+          ? entity.template!.channelConfig!.id
+          : null,
+      (entity, value) =>
+          entity.template != null && entity.template!.channelConfig != null
+          ? entity.copyWith(
+              template: entity.template!.copyWith(
+                channelConfig: entity.template!.channelConfig!.copyWith(
+                  id: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'website',
+      (entity) =>
+          entity.template != null && entity.template!.channelConfig != null
+          ? entity.template!.channelConfig!.website
+          : null,
+      (entity, value) =>
+          entity.template != null && entity.template!.channelConfig != null
+          ? entity.copyWith(
+              template: entity.template!.copyWith(
+                channelConfig: entity.template!.channelConfig!.copyWith(
+                  website: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'displayName',
+      (entity) =>
+          entity.template != null && entity.template!.channelConfig != null
+          ? entity.template!.channelConfig!.displayName
+          : null,
+      (entity, value) =>
+          entity.template != null && entity.template!.channelConfig != null
+          ? entity.copyWith(
+              template: entity.template!.copyWith(
+                channelConfig: entity.template!.channelConfig!.copyWith(
+                  displayName: value as String?,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpoint.idPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.namePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.urlPatternPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.pathPatternsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.versionPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.channelPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.priorityPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.patternTypePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.spaceEncodingPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.parameterMappingsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.additionalParamsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.queryFormatPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.maxQueryLengthPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.isParsedOnClientPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.requiresHtmlPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.pageTypePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.useSparkUrlForParsingPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.forceRefreshPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.clientTypePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.userAgentPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.globalSlotsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.bodyPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.headersPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.cookiesPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.requestTypePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.responseTypePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.timeoutPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.payloadTypePointer,
+    '/urlCleaner/cleanerName',
+    '/urlCleaner/whitelistParams',
+    '/urlCleaner/blacklistParams',
+    '/urlCleaner/appendParams',
+    UpdateUrlEndpointDataUpdateUrlEndpoint.countryCodePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.channelSlugPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.channelsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.parsersPointer,
+    '/template/id',
+    '/template/type',
+    '/template/skuRegex',
+    '/template/slugRegex',
+    '/template/productIdRegex',
+    '/template/identifierRegex',
+    '/template/categorySlugRegex',
+    '/template/channelConfig/id',
+    '/template/channelConfig/website',
+    '/template/channelConfig/displayName',
+    UpdateUrlEndpointDataUpdateUrlEndpoint.createdAtPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpoint.idPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.namePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.urlPatternPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.pathPatternsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.versionPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.channelPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.priorityPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.patternTypePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.spaceEncodingPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.parameterMappingsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.additionalParamsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.queryFormatPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.maxQueryLengthPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.isParsedOnClientPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.requiresHtmlPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.pageTypePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.useSparkUrlForParsingPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.forceRefreshPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.clientTypePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.userAgentPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.globalSlotsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.bodyPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.headersPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.cookiesPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.requestTypePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.responseTypePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.timeoutPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.payloadTypePointer,
+    '/urlCleaner/cleanerName',
+    '/urlCleaner/whitelistParams',
+    '/urlCleaner/blacklistParams',
+    '/urlCleaner/appendParams',
+    UpdateUrlEndpointDataUpdateUrlEndpoint.countryCodePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.channelSlugPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.channelsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.parsersPointer,
+    '/template/id',
+    '/template/type',
+    '/template/skuRegex',
+    '/template/slugRegex',
+    '/template/productIdRegex',
+    '/template/identifierRegex',
+    '/template/categorySlugRegex',
+    '/template/channelConfig/id',
+    '/template/channelConfig/website',
+    '/template/channelConfig/displayName',
+    UpdateUrlEndpointDataUpdateUrlEndpoint.createdAtPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpoint.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'UpdateUrlEndpointDataUpdateUrlEndpoint';
   }
 
-  List<Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>> get fields {
+  List<ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>>
+  get fields {
     return [
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'urlPattern',
         (entity) => entity.urlPattern,
         (entity, value) => entity.copyWith(urlPattern: value as String),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'pathPatterns',
         (entity) => entity.pathPatterns,
         (entity, value) =>
             entity.copyWith(pathPatterns: value as List<String>?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'version',
         (entity) => entity.version,
         (entity, value) => entity.copyWith(version: value as int),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'channel',
         (entity) => entity.channel,
         (entity, value) => entity.copyWith(channel: value as UrlChannel?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'priority',
         (entity) => entity.priority,
         (entity, value) => entity.copyWith(priority: value as int),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'patternType',
         (entity) => entity.patternType,
         (entity, value) =>
             entity.copyWith(patternType: value as UrlPatternType),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'spaceEncoding',
         (entity) => entity.spaceEncoding,
         (entity, value) =>
             entity.copyWith(spaceEncoding: value as SpaceEncoding),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'parameterMappings',
         (entity) => entity.parameterMappings,
         (entity, value) => entity.copyWith(parameterMappings: value),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'additionalParams',
         (entity) => entity.additionalParams,
         (entity, value) => entity.copyWith(additionalParams: value),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'queryFormat',
         (entity) => entity.queryFormat,
         (entity, value) => entity.copyWith(queryFormat: value as String?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'maxQueryLength',
         (entity) => entity.maxQueryLength,
         (entity, value) => entity.copyWith(maxQueryLength: value as int?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'isParsedOnClient',
         (entity) => entity.isParsedOnClient,
         (entity, value) => entity.copyWith(isParsedOnClient: value as bool),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'requiresHtml',
         (entity) => entity.requiresHtml,
         (entity, value) => entity.copyWith(requiresHtml: value as bool),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'pageType',
         (entity) => entity.pageType,
         (entity, value) => entity.copyWith(pageType: value as String?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'useSparkUrlForParsing',
         (entity) => entity.useSparkUrlForParsing,
         (entity, value) =>
             entity.copyWith(useSparkUrlForParsing: value as bool),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'forceRefresh',
         (entity) => entity.forceRefresh,
         (entity, value) => entity.copyWith(forceRefresh: value as bool),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'clientType',
         (entity) => entity.clientType,
         (entity, value) =>
             entity.copyWith(clientType: value as HttpClientType?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'userAgent',
         (entity) => entity.userAgent,
         (entity, value) => entity.copyWith(userAgent: value as UserAgentType?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'globalSlots',
         (entity) => entity.globalSlots,
         (entity, value) => entity.copyWith(globalSlots: value),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'body',
         (entity) => entity.body,
         (entity, value) => entity.copyWith(body: value),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'headers',
         (entity) => entity.headers,
         (entity, value) => entity.copyWith(headers: value),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'cookies',
         (entity) => entity.cookies,
         (entity, value) => entity.copyWith(cookies: value),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'requestType',
         (entity) => entity.requestType,
         (entity, value) => entity.copyWith(requestType: value as RequestType?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'responseType',
         (entity) => entity.responseType,
         (entity, value) =>
             entity.copyWith(responseType: value as HttpResponseType?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'timeout',
         (entity) => entity.timeout,
         (entity, value) => entity.copyWith(timeout: value as int?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'payloadType',
         (entity) => entity.payloadType,
         (entity, value) => entity.copyWith(payloadType: value as HttpPayload?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'urlCleaner',
         (entity) => entity.urlCleaner,
         (entity, value) => entity.copyWith(
@@ -9298,17 +10857,17 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointDescriptor
               value as UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner?,
         ),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'countryCode',
         (entity) => entity.countryCode,
         (entity, value) => entity.copyWith(countryCode: value as String?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'channelSlug',
         (entity) => entity.channelSlug,
         (entity, value) => entity.copyWith(channelSlug: value as String?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'channels',
         (entity) => entity.channels,
         (entity, value) => entity.copyWith(
@@ -9316,7 +10875,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointDescriptor
               value as List<UpdateUrlEndpointDataUpdateUrlEndpointChannels>,
         ),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'parsers',
         (entity) => entity.parsers,
         (entity, value) => entity.copyWith(
@@ -9324,19 +10883,19 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointDescriptor
               value as List<UpdateUrlEndpointDataUpdateUrlEndpointParsers>?,
         ),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'template',
         (entity) => entity.template,
         (entity, value) => entity.copyWith(
           template: value as UpdateUrlEndpointDataUpdateUrlEndpointTemplate?,
         ),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
+      ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -9355,14 +10914,24 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointDescriptor
     return UpdateUrlEndpointDataUpdateUrlEndpoint.fromWire(raw, mode: mode);
   }
 
-  Field<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpoint, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -9376,31 +10945,105 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointUrlCleanerDescriptor
         > {
   const _UpdateUrlEndpointDataUpdateUrlEndpointUrlCleanerDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner,
+      Object?
+    >(
+      'cleanerName',
+      (entity) => entity.cleanerName,
+      (entity, value) => entity.copyWith(cleanerName: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner,
+      Object?
+    >(
+      'whitelistParams',
+      (entity) => entity.whitelistParams,
+      (entity, value) =>
+          entity.copyWith(whitelistParams: value as List<String>?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner,
+      Object?
+    >(
+      'blacklistParams',
+      (entity) => entity.blacklistParams,
+      (entity, value) =>
+          entity.copyWith(blacklistParams: value as List<String>?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner,
+      Object?
+    >(
+      'appendParams',
+      (entity) => entity.appendParams,
+      (entity, value) => entity.copyWith(appendParams: value),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner.cleanerNamePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner.whitelistParamsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner.blacklistParamsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner.appendParamsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner.cleanerNamePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner.whitelistParamsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner.blacklistParamsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner.appendParamsPointer,
+  ];
+
   String get typeName {
     return 'UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner';
   }
 
-  List<Field<UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner, Object?>>
+  List<
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner,
+        Object?
+      >(
         'cleanerName',
         (entity) => entity.cleanerName,
         (entity, value) => entity.copyWith(cleanerName: value as String?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner,
+        Object?
+      >(
         'whitelistParams',
         (entity) => entity.whitelistParams,
         (entity, value) =>
             entity.copyWith(whitelistParams: value as List<String>?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner,
+        Object?
+      >(
         'blacklistParams',
         (entity) => entity.blacklistParams,
         (entity, value) =>
             entity.copyWith(blacklistParams: value as List<String>?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner,
+        Object?
+      >(
         'appendParams',
         (entity) => entity.appendParams,
         (entity, value) => entity.copyWith(appendParams: value),
@@ -9425,14 +11068,30 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointUrlCleanerDescriptor
     );
   }
 
-  Field<UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateUrlEndpointDataUpdateUrlEndpointUrlCleaner,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -9444,19 +11103,65 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointChannelsDescriptor
         ZorphyValueDescriptor<UpdateUrlEndpointDataUpdateUrlEndpointChannels> {
   const _UpdateUrlEndpointDataUpdateUrlEndpointChannelsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointChannels,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointChannels,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointChannels,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointChannels.idPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointChannels.codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointChannels.idPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointChannels.codePointer,
+  ];
+
   String get typeName {
     return 'UpdateUrlEndpointDataUpdateUrlEndpointChannels';
   }
 
-  List<Field<UpdateUrlEndpointDataUpdateUrlEndpointChannels, Object?>>
+  List<
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointChannels,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointChannels, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointChannels,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointChannels, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointChannels,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
@@ -9480,14 +11185,30 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointChannelsDescriptor
     );
   }
 
-  Field<UpdateUrlEndpointDataUpdateUrlEndpointChannels, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    UpdateUrlEndpointDataUpdateUrlEndpointChannels,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateUrlEndpointDataUpdateUrlEndpointChannels,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -9499,86 +11220,567 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersDescriptor
         ZorphyValueDescriptor<UpdateUrlEndpointDataUpdateUrlEndpointParsers> {
   const _UpdateUrlEndpointDataUpdateUrlEndpointParsersDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as ParserType),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'parents',
+      (entity) => entity.parents,
+      (entity, value) => entity.copyWith(parents: value as List<String>),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'selectors',
+      (entity) => entity.selectors,
+      (entity, value) => entity.copyWith(selectors: value as List<String>?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'cleanerName',
+      (entity) => entity.cleanerName,
+      (entity, value) => entity.copyWith(cleanerName: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'multiple',
+      (entity) => entity.multiple,
+      (entity, value) => entity.copyWith(multiple: value as bool?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'isPrivate',
+      (entity) => entity.isPrivate,
+      (entity, value) => entity.copyWith(isPrivate: value as bool?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'unwrapOutput',
+      (entity) => entity.unwrapOutput,
+      (entity, value) => entity.copyWith(unwrapOutput: value as bool?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'hideFields',
+      (entity) => entity.hideFields,
+      (entity, value) => entity.copyWith(hideFields: value as bool?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'parserOptions',
+      (entity) => entity.parserOptions,
+      (entity, value) => entity.copyWith(parserOptions: value),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'transformationOptions',
+      (entity) => entity.transformationOptions,
+      (entity, value) => entity.copyWith(transformationOptions: value),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'filteringOptions',
+      (entity) => entity.filteringOptions,
+      (entity, value) => entity.copyWith(filteringOptions: value),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'isRequired',
+      (entity) => entity.isRequired,
+      (entity, value) => entity.copyWith(isRequired: value as bool?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'start',
+      (entity) => entity.range != null ? entity.range!.start : null,
+      (entity, value) => entity.range != null
+          ? entity.copyWith(range: entity.range!.copyWith(start: value as int))
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'end',
+      (entity) => entity.range != null ? entity.range!.end : null,
+      (entity, value) => entity.range != null
+          ? entity.copyWith(range: entity.range!.copyWith(end: value as int?))
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'limit',
+      (entity) => entity.range != null ? entity.range!.limit : null,
+      (entity, value) => entity.range != null
+          ? entity.copyWith(range: entity.range!.copyWith(limit: value as int?))
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'type',
+      (entity) =>
+          entity.cleaningOptions != null ? entity.cleaningOptions!.type : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                type: value as CleanerType?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'divideBy',
+      (entity) => entity.cleaningOptions != null
+          ? entity.cleaningOptions!.divideBy
+          : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                divideBy: value as double?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'multiplyBy',
+      (entity) => entity.cleaningOptions != null
+          ? entity.cleaningOptions!.multiplyBy
+          : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                multiplyBy: value as double?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'rejectZero',
+      (entity) => entity.cleaningOptions != null
+          ? entity.cleaningOptions!.rejectZero
+          : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                rejectZero: value as bool?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'rejectPrefix',
+      (entity) => entity.cleaningOptions != null
+          ? entity.cleaningOptions!.rejectPrefix
+          : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                rejectPrefix: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'rejectContains',
+      (entity) => entity.cleaningOptions != null
+          ? entity.cleaningOptions!.rejectContains
+          : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                rejectContains: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'mapKeyValue',
+      (entity) => entity.cleaningOptions != null
+          ? entity.cleaningOptions!.mapKeyValue
+          : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                mapKeyValue: value as bool?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'extractFields',
+      (entity) => entity.cleaningOptions != null
+          ? entity.cleaningOptions!.extractFields
+          : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                extractFields: value as List<String>?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'mapKeyField',
+      (entity) => entity.cleaningOptions != null
+          ? entity.cleaningOptions!.mapKeyField
+          : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                mapKeyField: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'mapValueField',
+      (entity) => entity.cleaningOptions != null
+          ? entity.cleaningOptions!.mapValueField
+          : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                mapValueField: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'matchUrlParam',
+      (entity) => entity.cleaningOptions != null
+          ? entity.cleaningOptions!.matchUrlParam
+          : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                matchUrlParam: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'multiple',
+      (entity) => entity.cleaningOptions != null
+          ? entity.cleaningOptions!.multiple
+          : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                multiple: value as bool?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'nth',
+      (entity) =>
+          entity.cleaningOptions != null ? entity.cleaningOptions!.nth : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                nth: value as int?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >(
+      'cleanerName',
+      (entity) => entity.cleaningOptions != null
+          ? entity.cleaningOptions!.cleanerName
+          : null,
+      (entity, value) => entity.cleaningOptions != null
+          ? entity.copyWith(
+              cleaningOptions: entity.cleaningOptions!.copyWith(
+                cleanerName: value as String?,
+              ),
+            )
+          : entity,
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.idPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.typePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.parentsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.selectorsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.cleanerNamePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.multiplePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.isPrivatePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.unwrapOutputPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.hideFieldsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.parserOptionsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.transformationOptionsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.filteringOptionsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.isRequiredPointer,
+    '/range/start',
+    '/range/end',
+    '/range/limit',
+    '/cleaningOptions/type',
+    '/cleaningOptions/divideBy',
+    '/cleaningOptions/multiplyBy',
+    '/cleaningOptions/rejectZero',
+    '/cleaningOptions/rejectPrefix',
+    '/cleaningOptions/rejectContains',
+    '/cleaningOptions/mapKeyValue',
+    '/cleaningOptions/extractFields',
+    '/cleaningOptions/mapKeyField',
+    '/cleaningOptions/mapValueField',
+    '/cleaningOptions/matchUrlParam',
+    '/cleaningOptions/multiple',
+    '/cleaningOptions/nth',
+    '/cleaningOptions/cleanerName',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.idPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.typePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.parentsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.selectorsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.cleanerNamePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.multiplePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.isPrivatePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.unwrapOutputPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.hideFieldsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.parserOptionsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.transformationOptionsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.filteringOptionsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers.isRequiredPointer,
+    '/range/start',
+    '/range/end',
+    '/range/limit',
+    '/cleaningOptions/type',
+    '/cleaningOptions/divideBy',
+    '/cleaningOptions/multiplyBy',
+    '/cleaningOptions/rejectZero',
+    '/cleaningOptions/rejectPrefix',
+    '/cleaningOptions/rejectContains',
+    '/cleaningOptions/mapKeyValue',
+    '/cleaningOptions/extractFields',
+    '/cleaningOptions/mapKeyField',
+    '/cleaningOptions/mapValueField',
+    '/cleaningOptions/matchUrlParam',
+    '/cleaningOptions/multiple',
+    '/cleaningOptions/nth',
+    '/cleaningOptions/cleanerName',
+  ];
+
   String get typeName {
     return 'UpdateUrlEndpointDataUpdateUrlEndpointParsers';
   }
 
-  List<Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>>
+  List<
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as ParserType),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'parents',
         (entity) => entity.parents,
         (entity, value) => entity.copyWith(parents: value as List<String>),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'selectors',
         (entity) => entity.selectors,
         (entity, value) => entity.copyWith(selectors: value as List<String>?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'cleanerName',
         (entity) => entity.cleanerName,
         (entity, value) => entity.copyWith(cleanerName: value as String?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'multiple',
         (entity) => entity.multiple,
         (entity, value) => entity.copyWith(multiple: value as bool?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'isPrivate',
         (entity) => entity.isPrivate,
         (entity, value) => entity.copyWith(isPrivate: value as bool?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'unwrapOutput',
         (entity) => entity.unwrapOutput,
         (entity, value) => entity.copyWith(unwrapOutput: value as bool?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'hideFields',
         (entity) => entity.hideFields,
         (entity, value) => entity.copyWith(hideFields: value as bool?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'parserOptions',
         (entity) => entity.parserOptions,
         (entity, value) => entity.copyWith(parserOptions: value),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'transformationOptions',
         (entity) => entity.transformationOptions,
         (entity, value) => entity.copyWith(transformationOptions: value),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'filteringOptions',
         (entity) => entity.filteringOptions,
         (entity, value) => entity.copyWith(filteringOptions: value),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'isRequired',
         (entity) => entity.isRequired,
         (entity, value) => entity.copyWith(isRequired: value as bool?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'range',
         (entity) => entity.range,
         (entity, value) => entity.copyWith(
           range: value as UpdateUrlEndpointDataUpdateUrlEndpointParsersRange?,
         ),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+        Object?
+      >(
         'cleaningOptions',
         (entity) => entity.cleaningOptions,
         (entity, value) => entity.copyWith(
@@ -9606,14 +11808,27 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersDescriptor
     );
   }
 
-  Field<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UpdateUrlEndpointDataUpdateUrlEndpointParsers, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateUrlEndpointDataUpdateUrlEndpointParsers,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -9627,24 +11842,83 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersRangeDescriptor
         > {
   const _UpdateUrlEndpointDataUpdateUrlEndpointParsersRangeDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersRange,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersRange,
+      Object?
+    >(
+      'start',
+      (entity) => entity.start,
+      (entity, value) => entity.copyWith(start: value as int),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersRange,
+      Object?
+    >(
+      'end',
+      (entity) => entity.end,
+      (entity, value) => entity.copyWith(end: value as int?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersRange,
+      Object?
+    >(
+      'limit',
+      (entity) => entity.limit,
+      (entity, value) => entity.copyWith(limit: value as int?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersRange.startPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersRange.endPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersRange.limitPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersRange.startPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersRange.endPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersRange.limitPointer,
+  ];
+
   String get typeName {
     return 'UpdateUrlEndpointDataUpdateUrlEndpointParsersRange';
   }
 
-  List<Field<UpdateUrlEndpointDataUpdateUrlEndpointParsersRange, Object?>>
+  List<
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersRange,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsersRange, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsersRange,
+        Object?
+      >(
         'start',
         (entity) => entity.start,
         (entity, value) => entity.copyWith(start: value as int),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsersRange, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsersRange,
+        Object?
+      >(
         'end',
         (entity) => entity.end,
         (entity, value) => entity.copyWith(end: value as int?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointParsersRange, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointParsersRange,
+        Object?
+      >(
         'limit',
         (entity) => entity.limit,
         (entity, value) => entity.copyWith(limit: value as int?),
@@ -9669,13 +11943,30 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersRangeDescriptor
     );
   }
 
-  Field<UpdateUrlEndpointDataUpdateUrlEndpointParsersRange, Object?>?
+  ZorphyDescriptorField<
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersRange,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersRange,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -9689,16 +11980,198 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         > {
   const _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as CleanerType?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'divideBy',
+      (entity) => entity.divideBy,
+      (entity, value) => entity.copyWith(divideBy: value as double?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'multiplyBy',
+      (entity) => entity.multiplyBy,
+      (entity, value) => entity.copyWith(multiplyBy: value as double?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'rejectZero',
+      (entity) => entity.rejectZero,
+      (entity, value) => entity.copyWith(rejectZero: value as bool?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'rejectPrefix',
+      (entity) => entity.rejectPrefix,
+      (entity, value) => entity.copyWith(rejectPrefix: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'rejectContains',
+      (entity) => entity.rejectContains,
+      (entity, value) => entity.copyWith(rejectContains: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'mapKeyValue',
+      (entity) => entity.mapKeyValue,
+      (entity, value) => entity.copyWith(mapKeyValue: value as bool?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'extractFields',
+      (entity) => entity.extractFields,
+      (entity, value) => entity.copyWith(extractFields: value as List<String>?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'mapKeyField',
+      (entity) => entity.mapKeyField,
+      (entity, value) => entity.copyWith(mapKeyField: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'mapValueField',
+      (entity) => entity.mapValueField,
+      (entity, value) => entity.copyWith(mapValueField: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'matchUrlParam',
+      (entity) => entity.matchUrlParam,
+      (entity, value) => entity.copyWith(matchUrlParam: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'multiple',
+      (entity) => entity.multiple,
+      (entity, value) => entity.copyWith(multiple: value as bool?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'nth',
+      (entity) => entity.nth,
+      (entity, value) => entity.copyWith(nth: value as int?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >(
+      'cleanerName',
+      (entity) => entity.cleanerName,
+      (entity, value) => entity.copyWith(cleanerName: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions.typePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .divideByPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .multiplyByPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .rejectZeroPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .rejectPrefixPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .rejectContainsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .mapKeyValuePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .extractFieldsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .mapKeyFieldPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .mapValueFieldPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .matchUrlParamPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .multiplePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions.nthPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .cleanerNamePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions.typePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .divideByPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .multiplyByPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .rejectZeroPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .rejectPrefixPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .rejectContainsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .mapKeyValuePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .extractFieldsPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .mapKeyFieldPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .mapValueFieldPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .matchUrlParamPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .multiplePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions.nthPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions
+        .cleanerNamePointer,
+  ];
+
   String get typeName {
     return 'UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions';
   }
 
   List<
-    Field<UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions, Object?>
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9706,7 +12179,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as CleanerType?),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9714,7 +12187,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         (entity) => entity.divideBy,
         (entity, value) => entity.copyWith(divideBy: value as double?),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9722,7 +12195,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         (entity) => entity.multiplyBy,
         (entity, value) => entity.copyWith(multiplyBy: value as double?),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9730,7 +12203,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         (entity) => entity.rejectZero,
         (entity, value) => entity.copyWith(rejectZero: value as bool?),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9738,7 +12211,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         (entity) => entity.rejectPrefix,
         (entity, value) => entity.copyWith(rejectPrefix: value as String?),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9746,7 +12219,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         (entity) => entity.rejectContains,
         (entity, value) => entity.copyWith(rejectContains: value as String?),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9754,7 +12227,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         (entity) => entity.mapKeyValue,
         (entity, value) => entity.copyWith(mapKeyValue: value as bool?),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9763,7 +12236,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         (entity, value) =>
             entity.copyWith(extractFields: value as List<String>?),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9771,7 +12244,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         (entity) => entity.mapKeyField,
         (entity, value) => entity.copyWith(mapKeyField: value as String?),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9779,7 +12252,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         (entity) => entity.mapValueField,
         (entity, value) => entity.copyWith(mapValueField: value as String?),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9787,7 +12260,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         (entity) => entity.matchUrlParam,
         (entity, value) => entity.copyWith(matchUrlParam: value as String?),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9795,7 +12268,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         (entity) => entity.multiple,
         (entity, value) => entity.copyWith(multiple: value as bool?),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9803,7 +12276,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
         (entity) => entity.nth,
         (entity, value) => entity.copyWith(nth: value as int?),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
         Object?
       >(
@@ -9833,13 +12306,30 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptionsDescrip
     );
   }
 
-  Field<UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions, Object?>?
+  ZorphyDescriptorField<
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateUrlEndpointDataUpdateUrlEndpointParsersCleaningOptions,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -9851,49 +12341,215 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointTemplateDescriptor
         ZorphyValueDescriptor<UpdateUrlEndpointDataUpdateUrlEndpointTemplate> {
   const _UpdateUrlEndpointDataUpdateUrlEndpointTemplateDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as String),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+      Object?
+    >(
+      'skuRegex',
+      (entity) => entity.skuRegex,
+      (entity, value) => entity.copyWith(skuRegex: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+      Object?
+    >(
+      'slugRegex',
+      (entity) => entity.slugRegex,
+      (entity, value) => entity.copyWith(slugRegex: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+      Object?
+    >(
+      'productIdRegex',
+      (entity) => entity.productIdRegex,
+      (entity, value) => entity.copyWith(productIdRegex: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+      Object?
+    >(
+      'identifierRegex',
+      (entity) => entity.identifierRegex,
+      (entity, value) => entity.copyWith(identifierRegex: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+      Object?
+    >(
+      'categorySlugRegex',
+      (entity) => entity.categorySlugRegex,
+      (entity, value) => entity.copyWith(categorySlugRegex: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+      Object?
+    >(
+      'id',
+      (entity) =>
+          entity.channelConfig != null ? entity.channelConfig!.id : null,
+      (entity, value) => entity.channelConfig != null
+          ? entity.copyWith(
+              channelConfig: entity.channelConfig!.copyWith(
+                id: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+      Object?
+    >(
+      'website',
+      (entity) =>
+          entity.channelConfig != null ? entity.channelConfig!.website : null,
+      (entity, value) => entity.channelConfig != null
+          ? entity.copyWith(
+              channelConfig: entity.channelConfig!.copyWith(
+                website: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+      Object?
+    >(
+      'displayName',
+      (entity) => entity.channelConfig != null
+          ? entity.channelConfig!.displayName
+          : null,
+      (entity, value) => entity.channelConfig != null
+          ? entity.copyWith(
+              channelConfig: entity.channelConfig!.copyWith(
+                displayName: value as String?,
+              ),
+            )
+          : entity,
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.idPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.typePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.skuRegexPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.slugRegexPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.productIdRegexPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.identifierRegexPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.categorySlugRegexPointer,
+    '/channelConfig/id',
+    '/channelConfig/website',
+    '/channelConfig/displayName',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.idPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.typePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.skuRegexPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.slugRegexPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.productIdRegexPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.identifierRegexPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate.categorySlugRegexPointer,
+    '/channelConfig/id',
+    '/channelConfig/website',
+    '/channelConfig/displayName',
+  ];
+
   String get typeName {
     return 'UpdateUrlEndpointDataUpdateUrlEndpointTemplate';
   }
 
-  List<Field<UpdateUrlEndpointDataUpdateUrlEndpointTemplate, Object?>>
+  List<
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointTemplate, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointTemplate, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+        Object?
+      >(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as String),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointTemplate, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+        Object?
+      >(
         'skuRegex',
         (entity) => entity.skuRegex,
         (entity, value) => entity.copyWith(skuRegex: value as String?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointTemplate, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+        Object?
+      >(
         'slugRegex',
         (entity) => entity.slugRegex,
         (entity, value) => entity.copyWith(slugRegex: value as String?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointTemplate, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+        Object?
+      >(
         'productIdRegex',
         (entity) => entity.productIdRegex,
         (entity, value) => entity.copyWith(productIdRegex: value as String?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointTemplate, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+        Object?
+      >(
         'identifierRegex',
         (entity) => entity.identifierRegex,
         (entity, value) => entity.copyWith(identifierRegex: value as String?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointTemplate, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+        Object?
+      >(
         'categorySlugRegex',
         (entity) => entity.categorySlugRegex,
         (entity, value) => entity.copyWith(categorySlugRegex: value as String?),
       ),
-      Field<UpdateUrlEndpointDataUpdateUrlEndpointTemplate, Object?>(
+      ZorphyDescriptorField<
+        UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+        Object?
+      >(
         'channelConfig',
         (entity) => entity.channelConfig,
         (entity, value) => entity.copyWith(
@@ -9921,14 +12577,30 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointTemplateDescriptor
     );
   }
 
-  Field<UpdateUrlEndpointDataUpdateUrlEndpointTemplate, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplate,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -9942,16 +12614,66 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfigDescript
         > {
   const _UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfigDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig,
+      Object?
+    >(
+      'website',
+      (entity) => entity.website,
+      (entity, value) => entity.copyWith(website: value as String),
+    )),
+    (ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig,
+      Object?
+    >(
+      'displayName',
+      (entity) => entity.displayName,
+      (entity, value) => entity.copyWith(displayName: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig.idPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig.websitePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig
+        .displayNamePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig.idPointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig.websitePointer,
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig
+        .displayNamePointer,
+  ];
+
   String get typeName {
     return 'UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig';
   }
 
   List<
-    Field<UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig, Object?>
+    ZorphyDescriptorField<
+      UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig,
         Object?
       >(
@@ -9959,7 +12681,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfigDescript
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig,
         Object?
       >(
@@ -9967,7 +12689,7 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfigDescript
         (entity) => entity.website,
         (entity, value) => entity.copyWith(website: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig,
         Object?
       >(
@@ -9997,13 +12719,30 @@ final class _UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfigDescript
     );
   }
 
-  Field<UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig, Object?>?
+  ZorphyDescriptorField<
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateUrlEndpointDataUpdateUrlEndpointTemplateChannelConfig,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
