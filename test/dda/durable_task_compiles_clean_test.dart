@@ -432,7 +432,7 @@ void main() {
     // dropped retry policy would analyze clean while testing nothing.
     expect(
       useCase,
-      contains('retryPolicy: ZfaTaskRetryPolicy('),
+      contains('ZfaTaskRetryPolicy('),
       reason: 'the fixture must exercise the retry-policy emission',
     );
     // The fixture's `fetch` REQUIRES the runtime (it renews its lease in the
@@ -1960,6 +1960,188 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 5)),
   );
+
+  test('a literal retry policy is re-emitted const and shares identity with an '
+      'equal const (issue #2710)', () async {
+    const source = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+/// The backoff strategy the declaration references. A function tear-off is a
+/// constant expression, so a policy using it is const-able (issue #2710).
+Duration backoffFor(int attempt) => Duration(milliseconds: attempt * 1000);
+
+final class LitInput implements ZorphyIntentBase, ZorphyIntentDigestible, ZorphyBoundedWireEncodable {
+  const LitInput(this.id);
+  final String id;
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+
+  @override
+  String intentDigest() => ZorphyIntentDigest.compute('LitInput', toWire());
+
+  static ZorphyBoundaryResult<LitInput> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final id = wire['id'];
+    if (id is! String) {
+      return BoundaryErr<LitInput>(
+        targetType: 'LitInput',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<LitInput>(LitInput(id));
+  }
+}
+
+final class LitOutput implements ZorphyIntentBase, ZorphyIntentDigestible, ZorphyBoundedWireEncodable {
+  const LitOutput(this.v);
+  final String v;
+
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'v': v};
+
+  @override
+  String intentDigest() => ZorphyIntentDigest.compute('LitOutput', toWire());
+
+  static ZorphyBoundaryResult<LitOutput> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final v = wire['v'];
+    if (v is! String) {
+      return BoundaryErr<LitOutput>(
+        targetType: 'LitOutput',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<LitOutput>(LitOutput(v));
+  }
+}
+
+@ZfaDurableTask(
+  name: 'LiteralPolicy',
+  version: 1,
+  identity: [#id],
+  retryPolicy: ZfaTaskRetryPolicy(
+    maxAttempts: 3,
+    backoff: backoffFor,
+    maxDelay: Duration(seconds: 5),
+    jitter: 0.25,
+  ),
+)
+class LiteralPolicy {
+  const LiteralPolicy();
+
+  @ZfaPhase(name: 'go')
+  Future<Result<LitOutput, AppFailure>> go(
+    LitInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => Result<LitOutput, AppFailure>.ok(LitOutput(input.id));
+}
+''';
+
+    const origin = 'lib/literal_policy.dart';
+    final useCase = emitDurableSource(source, origin: origin);
+    // The emitter must re-emit a fully literal policy as a const invocation
+    // so Dart const canonicalization shares it with an equal const; before
+    // the fix this is the non-const emission from issue #2710.
+    expect(
+      useCase,
+      contains('const ZfaTaskRetryPolicy('),
+      reason: 'a literal retry policy must be re-emitted const, got:\n$useCase',
+    );
+
+    // Runtime proof: the generated task's policy IS the shared const object
+    // (identity), not a fresh equal instance — the exact assertion the
+    // issue reports failing.
+    const identityTest = r'''
+import 'package:test/test.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import 'package:zcg_dda_durable_fixture/literal_policy.dart';
+import 'package:zcg_dda_durable_fixture/literal_policy_usecase.dart';
+
+void main() {
+  test('a literal retry policy shares identity with an equal const', () {
+    final runner = ZfaTaskRunner(
+      storage: InMemoryTaskStorage(),
+      ownerId: 'literal-policy',
+    );
+    final useCase = LiteralPolicyUseCase(runner, const LiteralPolicy());
+    final task = useCase.buildTask(const LitInput('x'));
+    const shared = ZfaTaskRetryPolicy(
+      maxAttempts: 3,
+      backoff: backoffFor,
+      maxDelay: Duration(seconds: 5),
+      jitter: 0.25,
+    );
+    expect(task.retryPolicy, shared);
+  });
+}
+''';
+
+    final temp = await Directory.systemTemp.createTemp('zcg_dda_literal_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+      'name: zcg_dda_durable_fixture\n'
+      'publish_to: none\n'
+      'environment:\n  sdk: ^3.9.0\n'
+      'dependencies:\n'
+      '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n'
+      'dev_dependencies:\n'
+      '  test: ^1.34.0\n',
+    );
+    for (final entry in <String, String>{
+      'lib/literal_policy.dart': source,
+      'lib/literal_policy_usecase.dart': useCase,
+      'test/literal_identity_test.dart': identityTest,
+    }.entries) {
+      final file = File(p.join(temp.path, entry.key));
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(entry.value);
+    }
+    final get = await Process.run(Platform.resolvedExecutable, <String>[
+      'pub',
+      'get',
+    ], workingDirectory: temp.path);
+    expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+    final analyze = await Process.run(Platform.resolvedExecutable, <String>[
+      'analyze',
+      '--fatal-infos',
+    ], workingDirectory: temp.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'the emitted literal-policy use case does not analyze clean:\n'
+          '${analyze.stdout}\n'
+          '${analyze.stderr}\n'
+          '--- emitted use case ---\n$useCase',
+    );
+    final run = await Process.run(Platform.resolvedExecutable, <String>[
+      'test',
+      '-j',
+      '2',
+      'test/literal_identity_test.dart',
+    ], workingDirectory: temp.path);
+    expect(
+      run.exitCode,
+      0,
+      reason:
+          'the literal retry policy does not share identity with the const:\n'
+          '${run.stdout}\n${run.stderr}',
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved

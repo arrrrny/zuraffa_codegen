@@ -1231,7 +1231,7 @@ void main() {
         ),
       );
 
-      expect(out, contains('retryPolicy: ZfaTaskRetryPolicy('));
+      expect(out, contains('const ZfaTaskRetryPolicy('));
       expect(out, contains('maxAttempts: 3'));
       expect(out, contains('jitter: 0.5'));
       expect(out, contains("code: 'transient'"));

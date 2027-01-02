@@ -81,6 +81,7 @@ lib/src/graphql/config/graphql_generate_config.dart	widening backlog: new in #21
 lib/src/graphql/document/graphql_document_reader_helpers.dart	widening backlog: part of lib/src/graphql/document/graphql_document.dart, unswept until they are killed (#184)
 lib/src/make/chain_file.dart	widening backlog: 30 measured mutants, unswept until they are killed (#184)
 lib/src/make/check_sandbox.dart	widening backlog: 20 measured mutants, unswept until they are killed (#184)
+lib/src/make/check_sandbox_workspace.dart	part of lib/src/make/check_sandbox.dart (20 measured mutants), unswept until they are killed (#184)
 lib/src/make/make_builder.dart	widening backlog: 30 measured mutants, unswept until they are killed (#184)
 lib/src/make/make_runner.dart	widening backlog: 38 measured mutants, unswept until they are killed (#184)
 lib/src/make/make_runner_report.dart	widening backlog: part of lib/src/make/make_runner.dart, unswept until they are killed (#184)

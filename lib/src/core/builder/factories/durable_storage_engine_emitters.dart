@@ -48,6 +48,7 @@ extension _DurableStorageEngineEmitters on DurableStorageFactory {
           ]
         : [
             _acquireOwnerMethod(className(backend)),
+            _ownerClaimRetryAfterMethod(),
             _ownerAnswersMethod(),
             _releaseOwnerMethod(),
           ]),
