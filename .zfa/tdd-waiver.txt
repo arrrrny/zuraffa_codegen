@@ -146,3 +146,12 @@ lib/src/version.dart accepted test-after: #2680 kernel-floor mirror landed in 3c
 # generate equivalence); the auditor cannot prove test-first inside a pushed commit
 # (force-push forbidden, see the #2019 note), so this is a scoped test-after waiver.
 lib/src/graphql/codegen/graphql_entity_emitter.dart accepted test-after: #2680 dropped the redundant zorphy_annotation import from fieldless contracts and regenerated the vendure goldens in 16a8cda7 (paired test untouched, EXISTING_TEST; suites green per the commit: vendure_compiles_clean, vendure_golden, graphql entity/slice/schema, CLI generate equivalence); commit=16a8cda7
+# #2718 (this PR branch): commit 226a3f88 bumped the emitted zuraffa_core
+# kernel floor in lib/src/version.dart from .72 to .75 to track the published
+# kernel (pubspec.yaml resolves ^8.0.0-dev.75 via #2659); packageVersion and
+# layerLine stay .72 (the facade/annotation stack is the coherent .72 per the
+# .76 revert). The paired test test/version_test.dart asserts the dev.N line
+# and pubspec.yaml coherence, not the value, and is green. The behaviour landed
+# before any test commit and the branch is pushed (force-push forbidden), so
+# this is a scoped test-after waiver.
+lib/src/version.dart accepted test-after: #2718 commit 226a3f88 bumped the emitted zuraffa_core kernel floor .72 -> .75 to track the published kernel (pubspec.yaml resolves ^8.0.0-dev.75 via #2659); packageVersion/layerLine stay .72; paired test test/version_test.dart green (asserts the dev.N line and pubspec coherence, not the value); behaviour commit 226a3f88 landed before the test, branch pushed (force-push forbidden) commit=226a3f88
