@@ -10,7 +10,7 @@ import '../../../support/zuraffa_core_gate.dart';
 ///
 /// The emitters are pinned by shape elsewhere; this gate emits the REAL
 /// `SqliteDurableStorage` / `JsonlDurableStorage` output into a throwaway
-/// package, resolves the kernel, and RUNS the four hardening scenarios against
+/// package, resolves the kernel, and RUNS the six hardening scenarios against
 /// the emitted code:
 ///
 ///  1. `open` refuses an injected connection that is in a host transaction
@@ -18,13 +18,20 @@ import '../../../support/zuraffa_core_gate.dart';
 ///     PRAGMAs untouched (it must refuse before it reconfigures the host DB).
 ///  2. a non-integer `durable_meta.schema_version` is refused with
 ///     `storage.corrupt_record` (not a raw `FormatException`).
-///  3. `compactExpired` evicts a committed idempotency row whose
-///     `completedAtMillis` is null (on both backends).
+///  3. `compactExpired` PRESERVES a committed idempotency row whose
+///     `completedAtMillis` is null (the committed facade contract — #2699/#2610)
+///     while still evicting a committed row with an old `completedAtMillis`
+///     (on both backends).
 ///  4. both facades implement `ZfaJournalStorageDurability` and answer
 ///     `fsync`/`close`.
 ///  5. the sqlite facade converts a failing owner-DB open (unwritable store
 ///     directory) into typed `AppFailure.storage('storage.lock_held')` and
 ///     does not leak a raw `SqliteException(14)` (#2619).
+///  6. the emitted task `tryAcquire` gate: a non-due waiting task with an
+///     EXPIRED lease is reclaimable (stolen before `nextAttemptAtMillis`),
+///     while a non-due waiting task with an ACTIVE lease is still refused —
+///     the reclaim-instead-of-stall change of e029fc13 on both backends
+///     (issue #680).
 ///
 /// Each scenario fails on the unfixed emitter for the reported reason and
 /// passes once the emitter hardens. The driver exits non-zero naming the
@@ -100,29 +107,33 @@ void main() {
       ..writeAsStringSync(_driverSource);
   });
 
-  test('emitted durable storage implements the #2226 hardening', () async {
-    final proc = await Process.run(Platform.resolvedExecutable, <String>[
-      'run',
-      p.join('bin', 'main.dart'),
-    ], workingDirectory: temp.path);
-    stdout.writeln(proc.stdout);
-    expect(
-      proc.exitCode,
-      0,
-      reason:
-          'hardening scenarios failed (unfixed emitter red, fixed green):\n'
-          'stdout:\n${proc.stdout}\nstderr:\n${proc.stderr}',
-    );
-    for (final scenario in const [
-      'SCENARIO 1 PASS',
-      'SCENARIO 2 PASS',
-      'SCENARIO 3 PASS',
-      'SCENARIO 4 PASS',
-      'SCENARIO 5 PASS',
-    ]) {
-      expect(proc.stdout, contains(scenario), reason: 'missing: $scenario');
-    }
-  });
+  test(
+    'emitted durable storage implements the #2226/#680 hardening gates',
+    () async {
+      final proc = await Process.run(Platform.resolvedExecutable, <String>[
+        'run',
+        p.join('bin', 'main.dart'),
+      ], workingDirectory: temp.path);
+      stdout.writeln(proc.stdout);
+      expect(
+        proc.exitCode,
+        0,
+        reason:
+            'hardening scenarios failed (unfixed emitter red, fixed green):\n'
+            'stdout:\n${proc.stdout}\nstderr:\n${proc.stderr}',
+      );
+      for (final scenario in const [
+        'SCENARIO 1 PASS',
+        'SCENARIO 2 PASS',
+        'SCENARIO 3 PASS',
+        'SCENARIO 4 PASS',
+        'SCENARIO 5 PASS',
+        'SCENARIO 6 PASS',
+      ]) {
+        expect(proc.stdout, contains(scenario), reason: 'missing: $scenario');
+      }
+    },
+  );
 }
 
 /// The driver an application's composition root would write. It runs the five
@@ -269,33 +280,46 @@ Future<void> main() async {
   }
 
   // -------------------------------------------------------------------------
-  // Scenario 3 — #2226 fix 3: compactExpired evicts a committed idempotency
-  // row with completedAtMillis == null, on both backends.
+  // Scenario 3 — #2699/#2610 (was #2226 fix 3): compactExpired PRESERVES a
+  // committed idempotency row with completedAtMillis == null (the committed
+  // facade keeps it) while still evicting a committed row with an old
+  // completedAtMillis, on both backends.
   // -------------------------------------------------------------------------
   Future<void> compactSqlite() async {
     final file = File('${dir.path}/compact_sqlite');
     final storage = await SqliteDurableStorage.open(file);
     try {
-      final committed = ZfaIdempotencyRecord.fromTrusted(
+      final nullRow = ZfaIdempotencyRecord.fromTrusted(
         requestId: 'req-null-sqlite',
         ownerId: 'owner-1',
         leaseExpiresAtMillis: 0,
         status: ZfaIdempotencyStatus.committed,
         replayPolicy: ZfaReplayPolicy.safe,
-        // The leaked row: committed but with no completion timestamp.
+        // The leaked row: committed but with no completion timestamp — it must
+        // SURVIVE compactExpired (the over-eject this PR fixes).
         completedAtMillis: null,
       );
-      await storage.commit(committed);
+      final oldRow = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'req-old-sqlite',
+        ownerId: 'owner-1',
+        leaseExpiresAtMillis: 0,
+        status: ZfaIdempotencyStatus.committed,
+        replayPolicy: ZfaReplayPolicy.safe,
+        completedAtMillis: DateTime.now().millisecondsSinceEpoch - 100000,
+      );
+      await storage.commit(nullRow);
+      await storage.commit(oldRow);
       final evicted = await storage.compactExpired(
         beforeMillis: DateTime.now().millisecondsSinceEpoch + 100000,
       );
-      final loaded = await storage.load('req-null-sqlite');
-      if (evicted >= 1 && loaded == null) {
-        _ok('3', 'sqlite evicted the committed null-completedAtMillis row '
-            '($evicted evicted, load=null)');
+      final nullLoaded = await storage.load('req-null-sqlite');
+      final oldLoaded = await storage.load('req-old-sqlite');
+      if (oldLoaded == null && nullLoaded != null && evicted >= 1) {
+        _ok('3', 'sqlite kept the committed null-completedAtMillis row and '
+            'evicted the old one ($evicted evicted, null retained)');
       } else {
-        _bad('3', 'sqlite retained the null-completedAtMillis committed row '
-            '(evicted=$evicted, load=${loaded != null})');
+        _bad('3', 'sqlite preserve-null contract violated (evicted=$evicted, '
+            'nullLoaded=${nullLoaded != null}, oldLoaded=${oldLoaded != null})');
       }
     } finally {
       await storage.close();
@@ -306,26 +330,37 @@ Future<void> main() async {
     final file = File('${dir.path}/compact_jsonl');
     final storage = await JsonlDurableStorage.open(file);
     try {
-      final committed = ZfaIdempotencyRecord.fromTrusted(
+      final nullRow = ZfaIdempotencyRecord.fromTrusted(
         requestId: 'req-null-jsonl',
         ownerId: 'owner-1',
         leaseExpiresAtMillis: 0,
         status: ZfaIdempotencyStatus.committed,
         replayPolicy: ZfaReplayPolicy.safe,
-        // The leaked row: committed but with no completion timestamp.
+        // The leaked row: committed but with no completion timestamp — it must
+        // SURVIVE compactExpired (the over-eject this PR fixes).
         completedAtMillis: null,
       );
-      await storage.commit(committed);
+      final oldRow = ZfaIdempotencyRecord.fromTrusted(
+        requestId: 'req-old-jsonl',
+        ownerId: 'owner-1',
+        leaseExpiresAtMillis: 0,
+        status: ZfaIdempotencyStatus.committed,
+        replayPolicy: ZfaReplayPolicy.safe,
+        completedAtMillis: DateTime.now().millisecondsSinceEpoch - 100000,
+      );
+      await storage.commit(nullRow);
+      await storage.commit(oldRow);
       final evicted = await storage.compactExpired(
         beforeMillis: DateTime.now().millisecondsSinceEpoch + 100000,
       );
-      final loaded = await storage.load('req-null-jsonl');
-      if (evicted >= 1 && loaded == null) {
-        _ok('3', 'jsonl evicted the committed null-completedAtMillis row '
-            '($evicted evicted, load=null)');
+      final nullLoaded = await storage.load('req-null-jsonl');
+      final oldLoaded = await storage.load('req-old-jsonl');
+      if (oldLoaded == null && nullLoaded != null && evicted >= 1) {
+        _ok('3', 'jsonl kept the committed null-completedAtMillis row and '
+            'evicted the old one ($evicted evicted, null retained)');
       } else {
-        _bad('3', 'jsonl retained the null-completedAtMillis committed row '
-            '(evicted=$evicted, load=${loaded != null})');
+        _bad('3', 'jsonl preserve-null contract violated (evicted=$evicted, '
+            'nullLoaded=${nullLoaded != null}, oldLoaded=${oldLoaded != null})');
       }
     } finally {
       await storage.close();
@@ -424,6 +459,80 @@ Future<void> main() async {
     }
   } catch (e) {
     _bad('5', 'unexpected error: $e');
+  }
+
+  // -------------------------------------------------------------------------
+  // Scenario 6 — #680 lease gate on the emitted task tryAcquire (e029fc13):
+  // a non-due waiting task with an EXPIRED lease is reclaimable (stolen
+  // before nextAttemptAt), while a non-due waiting task with an ACTIVE lease
+  // is still refused. Both backends.
+  // -------------------------------------------------------------------------
+  Future<void> leaseGate(String backend, dynamic store, String idPrefix) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    // B1 — the strict #680 refusal kept: non-due waiting + ACTIVE lease is
+    // refused even by the same owner, so only the non-due gate can refuse it.
+    await store.tryAcquire(ZfaTaskRecord(
+      taskId: '$idPrefix-busy',
+      taskName: '$idPrefix-busy',
+      taskVersion: 1,
+      status: ZfaTaskStatus.waiting,
+      initialWireInput: const {},
+      ownerId: 'o1',
+      leaseExpiresAtMillis: now + 60000,
+      nextAttemptAtMillis: now + 60000,
+    ), nowMillis: now);
+    final busyRefused = await store.tryAcquire(ZfaTaskRecord(
+      taskId: '$idPrefix-busy',
+      taskName: '$idPrefix-busy',
+      taskVersion: 1,
+      status: ZfaTaskStatus.running,
+      initialWireInput: const {},
+      ownerId: 'o1',
+      leaseExpiresAtMillis: now + 60000,
+    ), nowMillis: now);
+    // B2 — the reclaim: non-due waiting + EXPIRED lease is acquirable.
+    await store.tryAcquire(ZfaTaskRecord(
+      taskId: '$idPrefix-stuck',
+      taskName: '$idPrefix-stuck',
+      taskVersion: 1,
+      status: ZfaTaskStatus.waiting,
+      initialWireInput: const {},
+      ownerId: 'o1',
+      leaseExpiresAtMillis: now - 1000,
+      nextAttemptAtMillis: now + 60000,
+    ), nowMillis: now);
+    final stuckReclaimed = await store.tryAcquire(ZfaTaskRecord(
+      taskId: '$idPrefix-stuck',
+      taskName: '$idPrefix-stuck',
+      taskVersion: 1,
+      status: ZfaTaskStatus.running,
+      initialWireInput: const {},
+      ownerId: 'o2',
+      leaseExpiresAtMillis: now + 60000,
+    ), nowMillis: now);
+    if (busyRefused == false && stuckReclaimed == true) {
+      _ok('6', '$backend: non-due+expired-lease reclaimed, '
+          'non-due+active-lease refused');
+    } else {
+      _bad('6', '$backend lease gate wrong (busyRefused=$busyRefused, '
+          'stuckReclaimed=$stuckReclaimed)');
+    }
+    await store.close();
+  }
+
+  try {
+    final sqliteLease =
+        await SqliteDurableStorage.open(File('${dir.path}/lease_sqlite'));
+    await leaseGate('sqlite', sqliteLease, 'sl');
+  } catch (e) {
+    _bad('6', 'sqlite lease-gate unexpected error: $e');
+  }
+  try {
+    final jsonlLease =
+        await JsonlDurableStorage.open(File('${dir.path}/lease_jsonl'));
+    await leaseGate('jsonl', jsonlLease, 'jl');
+  } catch (e) {
+    _bad('6', 'jsonl lease-gate unexpected error: $e');
   }
 
   if (_failures > 0) {
