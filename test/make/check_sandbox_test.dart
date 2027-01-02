@@ -625,69 +625,65 @@ void main() {
     },
   );
 
-  test(
-    'stages a pub workspace and its members into the sandbox '
-    '(zuraffa_codegen#2708)',
-    () async {
-      // A workspace root whose pubspec names a member (`dws_cli`) and
-      // configures build_runner: the manifest-copy path stages the root
-      // pubspec but must stage the member too, or the staged workspace is
-      // incomplete and `dart run build_runner build` in the sandbox answers
-      // `No workspace packages matching dws_cli` before the slice compiles
-      // (zuraffa_codegen#2708).
-      final ws = Directory.systemTemp.createTempSync('zfa_workspace_');
-      addTearDown(() => ws.deleteSync(recursive: true));
-      Directory('${ws.path}/lib').createSync();
-      Directory('${ws.path}/dws_cli/lib').createSync(recursive: true);
-      File('${ws.path}/pubspec.yaml').writeAsStringSync(
-        'name: repro_root\n'
-        'environment:\n'
-        '  sdk: ^3.14.0\n'
-        'workspace:\n'
-        '  - dws_cli\n'
-        'dev_dependencies:\n'
-        '  build_runner: ^2.16.1\n',
-      );
-      File('${ws.path}/dws_cli/pubspec.yaml').writeAsStringSync(
-        'name: dws_cli\n'
-        'resolution: workspace\n'
-        'environment:\n'
-        '  sdk: ^3.14.0\n',
-      );
-      File('${ws.path}/dws_cli/lib/b.dart').writeAsStringSync('void b() {}\n');
-      File('${ws.path}/lib/a.dart').writeAsStringSync('void a() {}\n');
-      File('${ws.path}/build.yaml').writeAsStringSync('targets:\n');
-      final fetched = Process.runSync(
-        Platform.resolvedExecutable,
-        ['pub', 'get'],
-        workingDirectory: ws.path,
-      );
-      expect(
-        fetched.exitCode,
-        0,
-        reason: 'the fixture workspace must resolve: ${fetched.stderr}',
-      );
+  test('stages a pub workspace and its members into the sandbox '
+      '(zuraffa_codegen#2708)', () async {
+    // A workspace root whose pubspec names a member (`dws_cli`) and
+    // configures build_runner: the manifest-copy path stages the root
+    // pubspec but must stage the member too, or the staged workspace is
+    // incomplete and `dart run build_runner build` in the sandbox answers
+    // `No workspace packages matching dws_cli` before the slice compiles
+    // (zuraffa_codegen#2708).
+    final ws = Directory.systemTemp.createTempSync('zfa_workspace_');
+    addTearDown(() => ws.deleteSync(recursive: true));
+    Directory('${ws.path}/lib').createSync();
+    Directory('${ws.path}/dws_cli/lib').createSync(recursive: true);
+    File('${ws.path}/pubspec.yaml').writeAsStringSync(
+      'name: repro_root\n'
+      'environment:\n'
+      '  sdk: ^3.14.0\n'
+      'workspace:\n'
+      '  - dws_cli\n'
+      'dev_dependencies:\n'
+      '  build_runner: ^2.16.1\n',
+    );
+    File('${ws.path}/dws_cli/pubspec.yaml').writeAsStringSync(
+      'name: dws_cli\n'
+      'resolution: workspace\n'
+      'environment:\n'
+      '  sdk: ^3.14.0\n',
+    );
+    File('${ws.path}/dws_cli/lib/b.dart').writeAsStringSync('void b() {}\n');
+    File('${ws.path}/lib/a.dart').writeAsStringSync('void a() {}\n');
+    File('${ws.path}/build.yaml').writeAsStringSync('targets:\n');
+    final fetched = Process.runSync(Platform.resolvedExecutable, [
+      'pub',
+      'get',
+    ], workingDirectory: ws.path);
+    expect(
+      fetched.exitCode,
+      0,
+      reason: 'the fixture workspace must resolve: ${fetched.stderr}',
+    );
 
-      final outcome = await runCheckSandbox(
-        root: ws.path,
-        operations: [
-          FileOperation.create(path: 'lib/a.dart', content: 'void a() {}'),
-        ],
-        keepSandbox: true,
-      );
+    final outcome = await runCheckSandbox(
+      root: ws.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void a() {}'),
+      ],
+      keepSandbox: true,
+    );
 
-      expect(outcome.ok, isTrue, reason: outcome.report);
-      // The staged workspace still names the member, and the sandbox carries
-      // it — the staged workspace must be as complete as the project's.
-      expect(
-        File('${outcome.sandboxPath}/pubspec.yaml').readAsStringSync(),
-        contains('dws_cli'),
-      );
-      expect(
-        File('${outcome.sandboxPath}/dws_cli/pubspec.yaml'),
-        isFile,
-        reason: 'the staged workspace must include its member directory',
-      );
-    },
-  );
+    expect(outcome.ok, isTrue, reason: outcome.report);
+    // The staged workspace still names the member, and the sandbox carries
+    // it — the staged workspace must be as complete as the project's.
+    expect(
+      File('${outcome.sandboxPath}/pubspec.yaml').readAsStringSync(),
+      contains('dws_cli'),
+    );
+    expect(
+      File('${outcome.sandboxPath}/dws_cli/pubspec.yaml'),
+      isFile,
+      reason: 'the staged workspace must include its member directory',
+    );
+  });
 }
