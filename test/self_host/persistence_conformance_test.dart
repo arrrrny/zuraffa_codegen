@@ -202,6 +202,124 @@ void main() {
       expect(run.stdout, contains('BUDGET PASS'));
     },
   );
+
+  test(
+    'emitted sqlite retention orders by terminal transition, not updatedAtMillis (#2712)',
+    timeout: const Timeout(Duration(minutes: 10)),
+    () async {
+      final coreRoot = resolvedPackageRoot('zuraffa_core');
+      final annotationRoot = resolvedPackageRoot('zorphy_annotation');
+      if (coreRoot == null || annotationRoot == null) {
+        fail('zuraffa_core / zorphy_annotation not resolvable from package_config.json');
+      }
+      final temp = await Directory.systemTemp.createTemp('zcg_retention_2712_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+      final files = const DurableStorageFactory().emitSqliteDurableStorageFiles();
+      for (final entry in files.entries) {
+        final f = File(p.join(temp.path, 'lib', entry.key));
+        f.parent.createSync(recursive: true);
+        f.writeAsStringSync(entry.value);
+      }
+      await File(p.join(temp.path, 'pubspec.yaml')).writeAsString(
+        'name: zcg_retention_2712\n'
+        'publish_to: none\n'
+        'environment:\n'
+        "  sdk: '>=3.9.0 <4.0.0'\n"
+        'dependencies:\n'
+        '  sqlite3: ^3.0.0\n'
+        '  zorphy_annotation: any\n'
+        '  zuraffa_core: any\n'
+        'dependency_overrides:\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n'
+        '  zorphy_annotation:\n'
+        '    path: ${annotationRoot.path}\n',
+      );
+      final get = await Process.run(
+        Platform.resolvedExecutable,
+        <String>['pub', 'get'],
+        workingDirectory: temp.path,
+      );
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      File(p.join(temp.path, 'bin', 'main.dart'))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(r'''
+import 'dart:io';
+
+import 'package:zcg_retention_2712/sqlite_durable_storage.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+ZfaTaskRecord _rec(String id, int updatedAt, ZfaTaskStatus status) =>
+    ZfaTaskRecord.fromTrusted(
+      taskId: id,
+      taskName: id,
+      taskVersion: 1,
+      status: status,
+      initialWireInput: const {},
+      ownerId: 'owner',
+      leaseExpiresAtMillis: 0,
+      nextAttemptAtMillis: null,
+      createdAtMillis: updatedAt,
+      updatedAtMillis: updatedAt,
+    );
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('zcg_retention_run_');
+  final file = File('${dir.path}/store.db');
+  // B became terminal earlier (updatedAtMillis 200); A was in-flight with a
+  // stale updatedAtMillis (100) and transitioned to terminal LATER via
+  // updateTaskStatus, which leaves updatedAtMillis un-bumped. Correct
+  // terminal-transition order retains A (newest terminal write) and evicts B.
+  // The old updatedAtMillis query evicts A instead (100 < 200).
+  final store = await SqliteDurableStorage.open(file);
+  await store.upsertTask(_rec('B', 200, ZfaTaskStatus.completed));
+  await store.upsertTask(_rec('A', 100, ZfaTaskStatus.waiting));
+  final ok = await store.updateTaskStatus('A', ZfaTaskStatus.completed, ownerId: 'owner');
+  if (!ok) {
+    stderr.writeln('UPDATE_TASK_STATUS_FAILED');
+    exit(1);
+  }
+  await store.close();
+
+  // Reopen: terminalSeq must persist so the order survives a reopen.
+  final reopened = await SqliteDurableStorage.open(file);
+  await reopened.compactCompletedBefore(1);
+  final aLive = await reopened.loadTask('A') != null;
+  final bLive = await reopened.loadTask('B') != null;
+  stdout.writeln('A_LIVE=$aLive');
+  stdout.writeln('B_LIVE=$bLive');
+  await reopened.close();
+  dir.deleteSync(recursive: true);
+}
+''');
+      final run = await Process.run(
+        Platform.resolvedExecutable,
+        <String>['run', 'bin/main.dart'],
+        workingDirectory: temp.path,
+      );
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'retention driver failed:\nSTDOUT:\n${run.stdout}\n'
+            'STDERR:\n${run.stderr}',
+      );
+      expect(
+        run.stdout,
+        contains('A_LIVE=true'),
+        reason: 'the task transitioned terminal last must be retained (terminalSeq order), '
+            'not evicted for its stale updatedAtMillis',
+      );
+      expect(
+        run.stdout,
+        contains('B_LIVE=false'),
+        reason: 'the older terminal write must be evicted first',
+      );
+    },
+  );
 }
 
 /// The fixture entity, its descriptor and the rows drivers the sandbox test
