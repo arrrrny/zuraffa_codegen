@@ -104,7 +104,8 @@ void main() {
     expect(
       _importsPackage(entity, 'package:zuraffa_core'),
       isTrue,
-      reason: 'the entity must import the zuraffa_core umbrella, which '
+      reason:
+          'the entity must import the zuraffa_core umbrella, which '
           're-exports zorphy_annotation on dev.75 (#121)',
     );
     expect(
