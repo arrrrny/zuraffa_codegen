@@ -581,8 +581,11 @@ final class TaxCategoryPatch implements ZorphyPatch<TaxCategory> {
   }
 
   static ZorphyBoundaryResult<TaxCategoryPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1013,6 +1016,58 @@ final class _TaxCategoryDescriptor
         ZorphySingleKeyDigestible<TaxCategory> {
   const _TaxCategoryDescriptor._();
 
+  static final List<ZorphyDescriptorField<TaxCategory, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<TaxCategory, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<TaxCategory, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<TaxCategory, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<TaxCategory, Object?>(
+      'isDefault',
+      (entity) => entity.isDefault,
+      (entity, value) => entity.copyWith(isDefault: value as bool),
+    )),
+    (ZorphyDescriptorField<TaxCategory, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<TaxCategory, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    TaxCategory.createdAtPointer,
+    TaxCategory.customFieldsPointer,
+    TaxCategory.idPointer,
+    TaxCategory.isDefaultPointer,
+    TaxCategory.namePointer,
+    TaxCategory.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    TaxCategory.createdAtPointer,
+    TaxCategory.customFieldsPointer,
+    TaxCategory.idPointer,
+    TaxCategory.isDefaultPointer,
+    TaxCategory.namePointer,
+    TaxCategory.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'TaxCategory';
   }
@@ -1026,9 +1081,9 @@ final class _TaxCategoryDescriptor
     return null;
   }
 
-  List<Field<TaxCategory, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<TaxCategory, Object?>> get principalKeyFields {
     return [
-      Field<TaxCategory, Object?>(
+      ZorphyDescriptorField<TaxCategory, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1036,7 +1091,7 @@ final class _TaxCategoryDescriptor
     ];
   }
 
-  Field<TaxCategory, Object?> get principalKeyField {
+  ZorphyDescriptorField<TaxCategory, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1100,34 +1155,34 @@ final class _TaxCategoryDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<TaxCategory, Object?>> get fields {
+  List<ZorphyDescriptorField<TaxCategory, Object?>> get fields {
     return [
-      Field<TaxCategory, Object?>(
+      ZorphyDescriptorField<TaxCategory, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<TaxCategory, Object?>(
+      ZorphyDescriptorField<TaxCategory, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<TaxCategory, Object?>(
+      ZorphyDescriptorField<TaxCategory, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<TaxCategory, Object?>(
+      ZorphyDescriptorField<TaxCategory, Object?>(
         'isDefault',
         (entity) => entity.isDefault,
         (entity, value) => entity.copyWith(isDefault: value as bool),
       ),
-      Field<TaxCategory, Object?>(
+      ZorphyDescriptorField<TaxCategory, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<TaxCategory, Object?>(
+      ZorphyDescriptorField<TaxCategory, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -1186,23 +1241,15 @@ final class _TaxCategoryDescriptor
     return entity.id;
   }
 
-  Field<TaxCategory, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<TaxCategory, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<TaxCategory> a,
     ZorphyPatch<TaxCategory> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<TaxCategory> composePatches(
@@ -1210,5 +1257,23 @@ final class _TaxCategoryDescriptor
     ZorphyPatch<TaxCategory> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<TaxCategory, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

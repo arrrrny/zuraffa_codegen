@@ -322,8 +322,6 @@ final class CurrentUserPatch implements ZorphyPatch<CurrentUser> {
     return target.copyWith(
       channels: this.channels.isUnchanged
           ? target.channels
-          : this.channels.isDelta
-          ? this.channels.deltaOrNull!.apply(target.channels)
           : this.channels.valueOrNull,
       id: this.id.isUnchanged ? target.id : this.id.valueOrNull,
       identifier: this.identifier.isUnchanged
@@ -344,19 +342,7 @@ final class CurrentUserPatch implements ZorphyPatch<CurrentUser> {
     }
     if (isEmpty) return next;
     return CurrentUserPatch(
-      channels: next.channels.isUnchanged
-          ? this.channels
-          : next.channels.isSet
-          ? next.channels
-          : this.channels.isUnchanged
-          ? next.channels
-          : this.channels.isDelta
-          ? PatchValue.delta(
-              this.channels.deltaOrNull!.compose(next.channels.deltaOrNull!),
-            )
-          : PatchValue.set(
-              next.channels.deltaOrNull!.apply(this.channels.valueOrNull!),
-            ),
+      channels: next.channels.isUnchanged ? this.channels : next.channels,
       id: next.id.isUnchanged ? this.id : next.id,
       identifier: next.identifier.isUnchanged
           ? this.identifier
@@ -369,8 +355,6 @@ final class CurrentUserPatch implements ZorphyPatch<CurrentUser> {
     return CurrentUserPatch(
       channels: this.channels.isUnchanged
           ? const PatchValue.unchanged()
-          : this.channels.isDelta
-          ? PatchValue.delta(this.channels.deltaOrNull!.invert(before.channels))
           : PatchValue.set(before.channels),
       id: this.id.isUnchanged
           ? const PatchValue.unchanged()
@@ -388,11 +372,6 @@ final class CurrentUserPatch implements ZorphyPatch<CurrentUser> {
       wire['channels'] = this.channels.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.channels.isDelta)
-      wire['channels'] =
-          (this.channels.deltaOrNull! as ListPatchDelta<CurrentUserChannel>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.id.isSet) wire['id'] = this.id.valueOrNull;
     if (this.identifier.isSet) wire['identifier'] = this.identifier.valueOrNull;
     return wire;
@@ -411,13 +390,7 @@ final class CurrentUserPatch implements ZorphyPatch<CurrentUser> {
     if (identical(previous, next)) return CurrentUserPatch();
     final patch_channels =
         !zorphyCollectionEquals(previous.channels, next.channels)
-        ? PatchValue<List<CurrentUserChannel>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.channels,
-              next.channels,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<CurrentUserChannel>>.set(next.channels)
         : const PatchValue<List<CurrentUserChannel>>.unchanged();
     final patch_id = previous.id != next.id
         ? PatchValue<String>.set(next.id)
@@ -433,8 +406,11 @@ final class CurrentUserPatch implements ZorphyPatch<CurrentUser> {
   }
 
   static ZorphyBoundaryResult<CurrentUserPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -446,70 +422,34 @@ final class CurrentUserPatch implements ZorphyPatch<CurrentUser> {
         violations,
       );
       channelsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<CurrentUserChannel>(
-            rawValue,
-            '$prefix/channels',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : CurrentUserChannel.fromWire(map).fold<CurrentUserChannel?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
+        final channelsDecoded = ZorphyPatchWire.listValue<CurrentUserChannel>(
+          rawValue,
+          '$prefix/channels',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : CurrentUserChannel.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<CurrentUserChannel?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
                     );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<CurrentUserChannel>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<CurrentUserChannel>(
-            rawValue,
-            '$prefix/channels',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : CurrentUserChannel.fromWire(map).fold<CurrentUserChannel?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<CurrentUserChannel>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/channels',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return channelsDecoded == null
+            ? null
+            : PatchValue<List<CurrentUserChannel>>.set(channelsDecoded);
       })();
     }
     PatchValue<String>? idValue;
@@ -816,6 +756,38 @@ final class _CurrentUserDescriptor
         ZorphySingleKeyDigestible<CurrentUser> {
   const _CurrentUserDescriptor._();
 
+  static final List<ZorphyDescriptorField<CurrentUser, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CurrentUser, Object?>(
+      'channels',
+      (entity) => entity.channels,
+      (entity, value) =>
+          entity.copyWith(channels: value as List<CurrentUserChannel>),
+    )),
+    (ZorphyDescriptorField<CurrentUser, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<CurrentUser, Object?>(
+      'identifier',
+      (entity) => entity.identifier,
+      (entity, value) => entity.copyWith(identifier: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CurrentUser.channelsPointer,
+    CurrentUser.idPointer,
+    CurrentUser.identifierPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CurrentUser.channelsPointer,
+    CurrentUser.idPointer,
+    CurrentUser.identifierPointer,
+  ];
+
   String get typeName {
     return 'CurrentUser';
   }
@@ -829,9 +801,9 @@ final class _CurrentUserDescriptor
     return null;
   }
 
-  List<Field<CurrentUser, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<CurrentUser, Object?>> get principalKeyFields {
     return [
-      Field<CurrentUser, Object?>(
+      ZorphyDescriptorField<CurrentUser, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -839,7 +811,7 @@ final class _CurrentUserDescriptor
     ];
   }
 
-  Field<CurrentUser, Object?> get principalKeyField {
+  ZorphyDescriptorField<CurrentUser, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -903,20 +875,20 @@ final class _CurrentUserDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<CurrentUser, Object?>> get fields {
+  List<ZorphyDescriptorField<CurrentUser, Object?>> get fields {
     return [
-      Field<CurrentUser, Object?>(
+      ZorphyDescriptorField<CurrentUser, Object?>(
         'channels',
         (entity) => entity.channels,
         (entity, value) =>
             entity.copyWith(channels: value as List<CurrentUserChannel>),
       ),
-      Field<CurrentUser, Object?>(
+      ZorphyDescriptorField<CurrentUser, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<CurrentUser, Object?>(
+      ZorphyDescriptorField<CurrentUser, Object?>(
         'identifier',
         (entity) => entity.identifier,
         (entity, value) => entity.copyWith(identifier: value as String),
@@ -975,23 +947,15 @@ final class _CurrentUserDescriptor
     return entity.id;
   }
 
-  Field<CurrentUser, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<CurrentUser, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<CurrentUser> a,
     ZorphyPatch<CurrentUser> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<CurrentUser> composePatches(
@@ -999,5 +963,23 @@ final class _CurrentUserDescriptor
     ZorphyPatch<CurrentUser> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<CurrentUser, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

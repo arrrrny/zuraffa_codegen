@@ -141,6 +141,54 @@ void main() {
     });
   });
   group('ZfaEntitySymbol generated contract', () {
+    test('round-trips, compares structurally, and renders every field', () {
+      final baseline = ZfaEntitySymbol.fromTrusted(
+        name: 'name-alpha-0',
+        principalKey: 'principalKey-alpha-1',
+        fields: <ZfaFieldSymbol>[
+          ZfaFieldSymbol.fromTrusted(
+            name: 'name-alpha-4',
+            valueType: 'valueType-alpha-5',
+          ),
+        ],
+      );
+      final clone = ZfaEntitySymbol.fromTrusted(
+        name: 'name-alpha-0',
+        principalKey: 'principalKey-alpha-1',
+        fields: <ZfaFieldSymbol>[
+          ZfaFieldSymbol.fromTrusted(
+            name: 'name-alpha-4',
+            valueType: 'valueType-alpha-5',
+          ),
+        ],
+      );
+      expect(baseline, equals(clone));
+      expect(clone, equals(baseline));
+      expect(baseline.hashCode, equals(clone.hashCode));
+      expect(baseline, isNot(equals(Object())));
+      expect(baseline.copyWith(), equals(baseline));
+      final wire = baseline.toWire();
+      final decoded = ZfaEntitySymbol.fromWire(Map<String, Object?>.of(wire));
+      expect(decoded.isOk, isTrue);
+      expect(decoded.valueOrNull, equals(baseline));
+      expect(decoded.getOrThrow().hashCode, equals(baseline.hashCode));
+      final trusted = ZfaEntitySymbol.fromTrusted(
+        name: 'name-alpha-0',
+        principalKey: 'principalKey-alpha-0',
+        fields: <ZfaFieldSymbol>[
+          ZfaFieldSymbol.fromTrusted(
+            name: 'name-alpha-2',
+            valueType: 'valueType-alpha-3',
+          ),
+        ],
+      );
+      expect(trusted, isA<ZfaEntitySymbol>());
+      final rendered = baseline.toString();
+      expect(rendered, contains('ZfaEntitySymbol'));
+      expect(rendered, contains('name'));
+      expect(rendered, contains('principalKey'));
+      expect(rendered, contains('fields'));
+    });
     test('resolves every declared JSON pointer', () {
       final lensName = ZfaEntitySymbol.resolvePath('/name');
       expect(lensName, isNotNull);
@@ -152,20 +200,166 @@ void main() {
       expect(lensFields, isNotNull);
       expect(lensFields!.path, equals('/fields'));
     });
-    test('rejects a wire missing a required field', () {
-      final emptyWire = <String, Object?>{};
-      final emptyResultWire = Map<String, Object?>.of(emptyWire);
-      final emptyResult = ZfaEntitySymbol.fromWire(emptyResultWire);
-      expect(emptyResult.isOk, isFalse);
-      expect(emptyResult, isA<BoundaryErr<ZfaEntitySymbol>>());
+    test('isolates every field in ==, hashCode and copyWith', () {
+      final baseline = ZfaEntitySymbol.fromTrusted(
+        name: 'name-alpha-0',
+        principalKey: 'principalKey-alpha-1',
+        fields: <ZfaFieldSymbol>[
+          ZfaFieldSymbol.fromTrusted(
+            name: 'name-alpha-4',
+            valueType: 'valueType-alpha-5',
+          ),
+        ],
+      );
+      final updated0 = baseline.copyWith(name: 'name-beta-1');
+      expect(updated0.name, equals('name-beta-1'));
+      expect(updated0, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated0)));
+      expect(updated0 != baseline, isTrue);
+      expect(baseline != updated0, isTrue);
+      expect(updated0.hashCode, isNot(equals(baseline.hashCode)));
+      final updated1 = baseline.copyWith(principalKey: 'principalKey-beta-2');
+      expect(updated1.principalKey, equals('principalKey-beta-2'));
+      expect(updated1, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated1)));
+      expect(updated1 != baseline, isTrue);
+      expect(baseline != updated1, isTrue);
+      expect(updated1.hashCode, isNot(equals(baseline.hashCode)));
+      final updated2 = baseline.copyWith(
+        fields: <ZfaFieldSymbol>[
+          ZfaFieldSymbol.fromTrusted(
+            name: 'name-alpha-4',
+            valueType: 'valueType-alpha-5',
+          ),
+          ZfaFieldSymbol.fromTrusted(
+            name: 'name-beta-7',
+            valueType: 'valueType-beta-8',
+          ),
+        ],
+      );
       expect(
-        (emptyResult as BoundaryErr<ZfaEntitySymbol>).violations.any(
+        updated2.fields,
+        equals(<ZfaFieldSymbol>[
+          ZfaFieldSymbol.fromTrusted(
+            name: 'name-alpha-4',
+            valueType: 'valueType-alpha-5',
+          ),
+          ZfaFieldSymbol.fromTrusted(
+            name: 'name-beta-7',
+            valueType: 'valueType-beta-8',
+          ),
+        ]),
+      );
+      expect(updated2, isNot(equals(baseline)));
+      expect(baseline, isNot(equals(updated2)));
+      expect(updated2 != baseline, isTrue);
+      expect(baseline != updated2, isTrue);
+      expect(updated2.hashCode, isNot(equals(baseline.hashCode)));
+    });
+    test('names the offending pointer on a bad wire field', () {
+      final baseline = ZfaEntitySymbol.fromTrusted(
+        name: 'name-alpha-0',
+        principalKey: 'principalKey-alpha-1',
+        fields: <ZfaFieldSymbol>[
+          ZfaFieldSymbol.fromTrusted(
+            name: 'name-alpha-4',
+            valueType: 'valueType-alpha-5',
+          ),
+        ],
+      );
+      final validWire = baseline.toWire();
+      final bad0Wire = Map<String, Object?>.of(validWire);
+      bad0Wire['name'] = Object();
+      final bad0 = ZfaEntitySymbol.fromWire(bad0Wire);
+      expect(bad0.isOk, isFalse);
+      expect(bad0, isA<BoundaryErr<ZfaEntitySymbol>>());
+      expect(
+        (bad0 as BoundaryErr<ZfaEntitySymbol>).violations.any(
           (FieldViolation v) =>
               v.path == '/name' && v.expected.isNotEmpty && v.actual.isNotEmpty,
         ),
         isTrue,
       );
-      expect(() => emptyResult.getOrThrow(), throwsStateError);
+      expect(() => bad0.getOrThrow(), throwsStateError);
+      final bad1Wire = Map<String, Object?>.of(validWire);
+      bad1Wire['principalKey'] = Object();
+      final bad1 = ZfaEntitySymbol.fromWire(bad1Wire);
+      expect(bad1.isOk, isFalse);
+      expect(bad1, isA<BoundaryErr<ZfaEntitySymbol>>());
+      expect(
+        (bad1 as BoundaryErr<ZfaEntitySymbol>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/principalKey' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad1.getOrThrow(), throwsStateError);
+      final bad2Wire = Map<String, Object?>.of(validWire);
+      bad2Wire['fields'] = Object();
+      final bad2 = ZfaEntitySymbol.fromWire(bad2Wire);
+      expect(bad2.isOk, isFalse);
+      expect(bad2, isA<BoundaryErr<ZfaEntitySymbol>>());
+      expect(
+        (bad2 as BoundaryErr<ZfaEntitySymbol>).violations.any(
+          (FieldViolation v) =>
+              v.path == '/fields' &&
+              v.expected.isNotEmpty &&
+              v.actual.isNotEmpty,
+        ),
+        isTrue,
+      );
+      expect(() => bad2.getOrThrow(), throwsStateError);
+    });
+    test('describes every field with its own wire key and pointer', () {
+      expect(ZfaEntitySymbolFields.name.name, equals('name'));
+      expect(ZfaEntitySymbolFields.name.jsonKey, equals('name'));
+      expect(ZfaEntitySymbolFields.name.pointer, equals('/name'));
+      expect(ZfaEntitySymbolFields.principalKey.name, equals('principalKey'));
+      expect(
+        ZfaEntitySymbolFields.principalKey.jsonKey,
+        equals('principalKey'),
+      );
+      expect(
+        ZfaEntitySymbolFields.principalKey.pointer,
+        equals('/principalKey'),
+      );
+      expect(ZfaEntitySymbolFields.fields.name, equals('fields'));
+      expect(ZfaEntitySymbolFields.fields.jsonKey, equals('fields'));
+      expect(ZfaEntitySymbolFields.fields.pointer, equals('/fields'));
+      expect(ZfaEntitySymbolFields.all.length, 3);
+      expect(ZfaEntitySymbolFields.all.first.name, equals('name'));
+      expect(
+        ZfaEntitySymbolFields.all.map((f) => f.name).toSet(),
+        equals(<String>{'name', 'principalKey', 'fields'}),
+      );
+    });
+    test('seeds deterministic, list-agreeing mock fixtures', () {
+      final seededOnce = ZfaEntitySymbolMockData.single(seed: 3);
+      expect(seededOnce, equals(ZfaEntitySymbolMockData.single(seed: 3)));
+      final seededList = ZfaEntitySymbolMockData.list(count: 4);
+      expect(seededList.length, 4);
+      expect(
+        seededList.elementAt(0),
+        equals(ZfaEntitySymbolMockData.single(seed: 0)),
+      );
+      expect(
+        seededList.elementAt(1),
+        equals(ZfaEntitySymbolMockData.single(seed: 1)),
+      );
+      expect(
+        seededList.elementAt(2),
+        equals(ZfaEntitySymbolMockData.single(seed: 2)),
+      );
+      expect(
+        seededList.elementAt(3),
+        equals(ZfaEntitySymbolMockData.single(seed: 3)),
+      );
+      expect(
+        ZfaEntitySymbolMockData.single(seed: 3),
+        isNot(equals(ZfaEntitySymbolMockData.single(seed: 9))),
+      );
     });
   });
   group('ZfaServiceSymbol generated contract', () {

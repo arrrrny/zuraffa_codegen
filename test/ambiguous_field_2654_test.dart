@@ -1,7 +1,7 @@
 // Regression test for #2654.
 //
-// zuraffa_codegen 8.0.0-dev.74 does not compile: zuraffa_core
-// 8.0.0-dev.74 re-exports zorphy_annotation's query/Field, which collides
+// zuraffa_codegen 8.0.0-dev.80 does not compile: zuraffa_core
+// 8.0.0-dev.80 re-exports zorphy_annotation's query/Field, which collides
 // with code_builder's Field in the self-host/DI factories and their parts
 //   lib/src/core/builder/factories/di_bootstrap_factory.dart        (+ parts)
 //   lib/src/self_host/testing_factory.dart                          (+ parts)
@@ -11,7 +11,7 @@
 // to .72 — did not catch it.
 //
 // This test builds a throwaway consumer that imports the three root libraries
-// under the supported core .74 + zorphy_annotation ^3.11.8 resolution and
+// under the supported core .74 + zorphy_annotation ^5.0.0 resolution and
 // asserts they compile with no ambiguous `Field`. It fails on the unfixed tree
 // for exactly that reason and passes once the roots hide zuraffa_core's Field.
 import 'dart:io';
@@ -39,7 +39,7 @@ String _packageRoot() {
 
 void main() {
   test('the three ambiguous-Field root libraries compile under zuraffa_core '
-      '8.0.0-dev.74 + zorphy_annotation ^3.11.8 (#2654)', () {
+      '8.0.0-dev.80 + zorphy_annotation ^5.0.0 (#2654)', () {
     final root = _packageRoot();
     final work = Directory.systemTemp.createTempSync('issue2654_');
 
@@ -52,11 +52,11 @@ environment:
 dependencies:
   zuraffa_codegen:
     path: $root
-  zuraffa_core: 8.0.0-dev.74
-  zorphy_annotation: ^3.11.8
+  zuraffa_core: 8.0.0-dev.80
+  zorphy_annotation: ^5.0.0
   code_builder: ^4.12.0
 dependency_overrides:
-  zuraffa_core: 8.0.0-dev.74
+  zuraffa_core: 8.0.0-dev.80
 ''');
       Directory('${pkg.path}/bin').createSync();
       File('${pkg.path}/bin/bin.dart').writeAsStringSync('''
@@ -88,7 +88,7 @@ void main() {
       }
 
       // `dart compile exe` refuses a graph with build hooks (`sqlite3`, pulled
-      // by zuraffa_core dev.74); `dart run` resolves the closure with hooks and
+      // by zuraffa_core dev.80); `dart run` resolves the closure with hooks and
       // compiles the three root libraries, so an ambiguous import fails the run.
       final run = Process.runSync('dart', [
         'run',
@@ -99,7 +99,7 @@ void main() {
         0,
         reason:
             'the three root libraries must compile under '
-            'zuraffa_core 8.0.0-dev.74 + zorphy_annotation ^3.11.8 (#2654); '
+            'zuraffa_core 8.0.0-dev.80 + zorphy_annotation ^5.0.0 (#2654); '
             'ambiguous `Field` fails with:\n${run.stdout}\n${run.stderr}',
       );
     } finally {

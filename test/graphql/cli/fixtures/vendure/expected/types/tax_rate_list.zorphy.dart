@@ -234,6 +234,24 @@ class TaxRateListMockData {
   }
 }
 
+class TaxRateListWireFixtures {
+  TaxRateListWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return TaxRateListMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('items'));
+    maps.add(Map<String, Object?>.of(base)..['items'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('totalItems'));
+    maps.add(Map<String, Object?>.of(base)..['totalItems'] = 'not-an-int');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -391,18 +409,42 @@ final class _TaxRateListDescriptor
     implements ZorphyValueDescriptor<TaxRateList> {
   const _TaxRateListDescriptor._();
 
+  static final List<ZorphyDescriptorField<TaxRateList, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<TaxRateList, Object?>(
+      'items',
+      (entity) => entity.items,
+      (entity, value) => entity.copyWith(items: value as List<TaxRate>),
+    )),
+    (ZorphyDescriptorField<TaxRateList, Object?>(
+      'totalItems',
+      (entity) => entity.totalItems,
+      (entity, value) => entity.copyWith(totalItems: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    TaxRateList.itemsPointer,
+    TaxRateList.totalItemsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    TaxRateList.itemsPointer,
+    TaxRateList.totalItemsPointer,
+  ];
+
   String get typeName {
     return 'TaxRateList';
   }
 
-  List<Field<TaxRateList, Object?>> get fields {
+  List<ZorphyDescriptorField<TaxRateList, Object?>> get fields {
     return [
-      Field<TaxRateList, Object?>(
+      ZorphyDescriptorField<TaxRateList, Object?>(
         'items',
         (entity) => entity.items,
         (entity, value) => entity.copyWith(items: value as List<TaxRate>),
       ),
-      Field<TaxRateList, Object?>(
+      ZorphyDescriptorField<TaxRateList, Object?>(
         'totalItems',
         (entity) => entity.totalItems,
         (entity, value) => entity.copyWith(totalItems: value as int),
@@ -421,12 +463,24 @@ final class _TaxRateListDescriptor
     return TaxRateList.fromWire(raw, mode: mode);
   }
 
-  Field<TaxRateList, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<TaxRateList, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<TaxRateList, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

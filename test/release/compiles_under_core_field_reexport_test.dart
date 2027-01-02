@@ -6,24 +6,24 @@ import 'package:test/test.dart';
 /// The release must compile when `zuraffa_core` re-exports
 /// `zorphy_annotation`'s `Field` unqualified — the resolution
 /// `dart pub global activate zuraffa_codegen` picks: the newest core that
-/// resolves with the enforced `zorphy_annotation ^3.11.8` (#881, #1746, #2691).
+/// resolves with the enforced `zorphy_annotation ^5.0.0` (#881, #1746, #2691).
 ///
 /// Under that core the umbrella stops hiding `Field` (dev.72 hides it, #2618),
 /// so every library importing both `package:code_builder` and
 /// `package:zuraffa_core` and using the code_builder builder `Field(` becomes
 /// an ambiguous import and the package does not compile. The repo's committed
 /// lock pins zuraffa_core dev.72, whose umbrella hides `Field`, so the repo's
-/// own `dart analyze` stays green while a release activated against dev.75
+/// own `dart analyze` stays green while a release activated against dev.80
 /// does not — the bug the issue reproduced via `dart pub global activate`.
 ///
 /// The fixture is a throwaway copy of this package with the lock kept and only
-/// `zuraffa_core` overridden to 8.0.0-dev.75, so no other dependency drifts
+/// `zuraffa_core` overridden to 8.0.0-dev.80, so no other dependency drifts
 /// and the only difference from the repo's green tree is the core a release
 /// actually resolves on activation.
 void main() {
   test(
-    'the package compiles under zuraffa_core 8.0.0-dev.75, '
-    'which re-exports zorphy_annotation Field unqualified',
+    'the package compiles under zuraffa_core 8.0.0-dev.80 (the 5.0.0 line), '
+    'where the 3.x Field-reexport ambiguity is superseded by ZorphyDescriptorField',
     timeout: const Timeout(Duration(minutes: 5)),
     () async {
       final repo = Directory.current;
@@ -35,7 +35,7 @@ void main() {
       });
 
       // Copy the build inputs (no .git/.dart_tool/build/coverage) and pin only
-      // zuraffa_core to dev.75 through an override; the lock keeps every other
+      // zuraffa_core to dev.80 through an override; the lock keeps every other
       // dependency at the repo's resolved versions.
       for (final entry in [
         'pubspec.yaml',
@@ -59,7 +59,7 @@ void main() {
 
       await File(p.join(work.path, 'pubspec_overrides.yaml')).writeAsString(
         'dependency_overrides:\n'
-        '  zuraffa_core: 8.0.0-dev.75\n',
+        '  zuraffa_core: 8.0.0-dev.80\n',
       );
 
       final pubGet = await _run(work, ['pub', 'get']);
@@ -67,7 +67,7 @@ void main() {
         pubGet.exitCode,
         0,
         reason:
-            'dart pub get failed in the dev.75 fixture:\n'
+            'dart pub get failed in the dev.80 fixture:\n'
             '${pubGet.stdout}\n${pubGet.stderr}',
       );
 
@@ -77,7 +77,7 @@ void main() {
         0,
         reason:
             'the package does not compile under zuraffa_core '
-            '8.0.0-dev.75, which re-exports zorphy_annotation\'s Field '
+            '8.0.0-dev.80, which re-exports zorphy_annotation\'s Field '
             'unqualified and collides with code_builder.Field '
             '(#2691):\n${_firstDiagnostics(analyze)}',
       );

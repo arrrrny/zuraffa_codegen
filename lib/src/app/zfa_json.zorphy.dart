@@ -272,6 +272,25 @@ class PackageManifestMockData {
   }
 }
 
+class PackageManifestWireFixtures {
+  PackageManifestWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return PackageManifestMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('mode'));
+    maps.add(Map<String, Object?>.of(base)..['mode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['plugins'] = 'not-a-list');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -423,23 +442,54 @@ final class _PackageManifestDescriptor
     implements ZorphyValueDescriptor<PackageManifest> {
   const _PackageManifestDescriptor._();
 
+  static final List<ZorphyDescriptorField<PackageManifest, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<PackageManifest, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<PackageManifest, Object?>(
+      'mode',
+      (entity) => entity.mode,
+      (entity, value) => entity.copyWith(mode: value as String),
+    )),
+    (ZorphyDescriptorField<PackageManifest, Object?>(
+      'plugins',
+      (entity) => entity.plugins,
+      (entity, value) => entity.copyWith(plugins: value as List<String>),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    PackageManifest.namePointer,
+    PackageManifest.modePointer,
+    PackageManifest.pluginsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    PackageManifest.namePointer,
+    PackageManifest.modePointer,
+    PackageManifest.pluginsPointer,
+  ];
+
   String get typeName {
     return 'PackageManifest';
   }
 
-  List<Field<PackageManifest, Object?>> get fields {
+  List<ZorphyDescriptorField<PackageManifest, Object?>> get fields {
     return [
-      Field<PackageManifest, Object?>(
+      ZorphyDescriptorField<PackageManifest, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<PackageManifest, Object?>(
+      ZorphyDescriptorField<PackageManifest, Object?>(
         'mode',
         (entity) => entity.mode,
         (entity, value) => entity.copyWith(mode: value as String),
       ),
-      Field<PackageManifest, Object?>(
+      ZorphyDescriptorField<PackageManifest, Object?>(
         'plugins',
         (entity) => entity.plugins,
         (entity, value) => entity.copyWith(plugins: value as List<String>),
@@ -458,12 +508,26 @@ final class _PackageManifestDescriptor
     return PackageManifest.fromWire(raw, mode: mode);
   }
 
-  Field<PackageManifest, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<PackageManifest, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<PackageManifest, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

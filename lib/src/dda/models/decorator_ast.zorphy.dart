@@ -212,6 +212,24 @@ class DecoratorFieldMockData {
   }
 }
 
+class DecoratorFieldWireFixtures {
+  DecoratorFieldWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return DecoratorFieldMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..['type'] = 12345);
+    return maps;
+  }
+}
+
 final class DecoratorParameter
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -534,6 +552,28 @@ class DecoratorParameterMockData {
   }
 }
 
+class DecoratorParameterWireFixtures {
+  DecoratorParameterWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return DecoratorParameterMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..['type'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('position'));
+    maps.add(Map<String, Object?>.of(base)..['position'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['isNamed'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..['isOptional'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -794,18 +834,42 @@ final class _DecoratorFieldDescriptor
     implements ZorphyValueDescriptor<DecoratorField> {
   const _DecoratorFieldDescriptor._();
 
+  static final List<ZorphyDescriptorField<DecoratorField, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<DecoratorField, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<DecoratorField, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    DecoratorField.namePointer,
+    DecoratorField.typePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    DecoratorField.namePointer,
+    DecoratorField.typePointer,
+  ];
+
   String get typeName {
     return 'DecoratorField';
   }
 
-  List<Field<DecoratorField, Object?>> get fields {
+  List<ZorphyDescriptorField<DecoratorField, Object?>> get fields {
     return [
-      Field<DecoratorField, Object?>(
+      ZorphyDescriptorField<DecoratorField, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<DecoratorField, Object?>(
+      ZorphyDescriptorField<DecoratorField, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as String),
@@ -824,12 +888,26 @@ final class _DecoratorFieldDescriptor
     return DecoratorField.fromWire(raw, mode: mode);
   }
 
-  Field<DecoratorField, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<DecoratorField, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<DecoratorField, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -840,33 +918,78 @@ final class _DecoratorParameterDescriptor
     implements ZorphyValueDescriptor<DecoratorParameter> {
   const _DecoratorParameterDescriptor._();
 
+  static final List<ZorphyDescriptorField<DecoratorParameter, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<DecoratorParameter, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<DecoratorParameter, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as String),
+    )),
+    (ZorphyDescriptorField<DecoratorParameter, Object?>(
+      'position',
+      (entity) => entity.position,
+      (entity, value) => entity.copyWith(position: value as int),
+    )),
+    (ZorphyDescriptorField<DecoratorParameter, Object?>(
+      'isNamed',
+      (entity) => entity.isNamed,
+      (entity, value) => entity.copyWith(isNamed: value as bool),
+    )),
+    (ZorphyDescriptorField<DecoratorParameter, Object?>(
+      'isOptional',
+      (entity) => entity.isOptional,
+      (entity, value) => entity.copyWith(isOptional: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    DecoratorParameter.namePointer,
+    DecoratorParameter.typePointer,
+    DecoratorParameter.positionPointer,
+    DecoratorParameter.isNamedPointer,
+    DecoratorParameter.isOptionalPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    DecoratorParameter.namePointer,
+    DecoratorParameter.typePointer,
+    DecoratorParameter.positionPointer,
+    DecoratorParameter.isNamedPointer,
+    DecoratorParameter.isOptionalPointer,
+  ];
+
   String get typeName {
     return 'DecoratorParameter';
   }
 
-  List<Field<DecoratorParameter, Object?>> get fields {
+  List<ZorphyDescriptorField<DecoratorParameter, Object?>> get fields {
     return [
-      Field<DecoratorParameter, Object?>(
+      ZorphyDescriptorField<DecoratorParameter, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<DecoratorParameter, Object?>(
+      ZorphyDescriptorField<DecoratorParameter, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as String),
       ),
-      Field<DecoratorParameter, Object?>(
+      ZorphyDescriptorField<DecoratorParameter, Object?>(
         'position',
         (entity) => entity.position,
         (entity, value) => entity.copyWith(position: value as int),
       ),
-      Field<DecoratorParameter, Object?>(
+      ZorphyDescriptorField<DecoratorParameter, Object?>(
         'isNamed',
         (entity) => entity.isNamed,
         (entity, value) => entity.copyWith(isNamed: value as bool),
       ),
-      Field<DecoratorParameter, Object?>(
+      ZorphyDescriptorField<DecoratorParameter, Object?>(
         'isOptional',
         (entity) => entity.isOptional,
         (entity, value) => entity.copyWith(isOptional: value as bool),
@@ -885,12 +1008,25 @@ final class _DecoratorParameterDescriptor
     return DecoratorParameter.fromWire(raw, mode: mode);
   }
 
-  Field<DecoratorParameter, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<DecoratorParameter, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<DecoratorParameter, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

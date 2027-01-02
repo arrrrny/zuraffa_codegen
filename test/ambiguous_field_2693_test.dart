@@ -1,10 +1,10 @@
 // Regression test for the ambiguous-`Field`-under-core-.74 compile prerequisite
 // of #2693 (the #2706 self-host gate needs a zuraffa_codegen ref that compiles
-// against zuraffa_core 8.0.0-dev.74).
+// against zuraffa_core 8.0.0-dev.80).
 //
 // Current master disambiguates `Field` in the three self-host/DI factory roots
 // by aliasing the zuraffa_core import (`as zc`), which resolves the collision
-// with code_builder's `Field` that zuraffa_core 8.0.0-dev.74 re-exports from
+// with code_builder's `Field` that zuraffa_core 8.0.0-dev.80 re-exports from
 // zorphy_annotation. This test builds a throwaway consumer against core .74 and
 // asserts the three roots compile with no ambiguous `Field`; it locks that the
 // gate's compile prerequisite holds and catches a regression that drops the
@@ -34,7 +34,7 @@ String _packageRoot() {
 
 void main() {
   test('the three ambiguous-Field root libraries compile under zuraffa_core '
-      '8.0.0-dev.74 + zorphy_annotation ^3.11.8 (#2693/#2654)', () {
+      '8.0.0-dev.80 + zorphy_annotation ^5.0.0 (#2693/#2654)', () {
     final root = _packageRoot();
     final work = Directory.systemTemp.createTempSync('issue2693_');
 
@@ -47,11 +47,11 @@ environment:
 dependencies:
   zuraffa_codegen:
     path: $root
-  zuraffa_core: 8.0.0-dev.74
-  zorphy_annotation: ^3.11.8
+  zuraffa_core: 8.0.0-dev.80
+  zorphy_annotation: ^5.0.0
   code_builder: ^4.12.0
 dependency_overrides:
-  zuraffa_core: 8.0.0-dev.74
+  zuraffa_core: 8.0.0-dev.80
 ''');
       Directory('${pkg.path}/bin').createSync();
       File('${pkg.path}/bin/bin.dart').writeAsStringSync('''
@@ -83,7 +83,7 @@ void main() {
       }
 
       // `dart compile exe` refuses a graph with build hooks (`sqlite3`, pulled
-      // by zuraffa_core dev.74); `dart run` resolves the closure with hooks and
+      // by zuraffa_core dev.80); `dart run` resolves the closure with hooks and
       // compiles the three root libraries, so an ambiguous import fails the run.
       final run = Process.runSync('dart', [
         'run',
@@ -94,7 +94,7 @@ void main() {
         0,
         reason:
             'the three root libraries must compile under '
-            'zuraffa_core 8.0.0-dev.74 + zorphy_annotation ^3.11.8 (#2693); '
+            'zuraffa_core 8.0.0-dev.80 + zorphy_annotation ^5.0.0 (#2693); '
             'ambiguous `Field` fails with:\n${run.stdout}\n${run.stderr}',
       );
     } finally {

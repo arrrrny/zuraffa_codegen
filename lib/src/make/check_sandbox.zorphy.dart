@@ -265,6 +265,25 @@ class CheckOutcomeMockData {
   }
 }
 
+class CheckOutcomeWireFixtures {
+  CheckOutcomeWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CheckOutcomeMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('ok'));
+    maps.add(Map<String, Object?>.of(base)..['ok'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('report'));
+    maps.add(Map<String, Object?>.of(base)..['report'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['sandboxPath'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -391,23 +410,54 @@ final class _CheckOutcomeDescriptor
     implements ZorphyValueDescriptor<CheckOutcome> {
   const _CheckOutcomeDescriptor._();
 
+  static final List<ZorphyDescriptorField<CheckOutcome, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CheckOutcome, Object?>(
+      'ok',
+      (entity) => entity.ok,
+      (entity, value) => entity.copyWith(ok: value as bool),
+    )),
+    (ZorphyDescriptorField<CheckOutcome, Object?>(
+      'report',
+      (entity) => entity.report,
+      (entity, value) => entity.copyWith(report: value as String),
+    )),
+    (ZorphyDescriptorField<CheckOutcome, Object?>(
+      'sandboxPath',
+      (entity) => entity.sandboxPath,
+      (entity, value) => entity.copyWith(sandboxPath: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CheckOutcome.okPointer,
+    CheckOutcome.reportPointer,
+    CheckOutcome.sandboxPathPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CheckOutcome.okPointer,
+    CheckOutcome.reportPointer,
+    CheckOutcome.sandboxPathPointer,
+  ];
+
   String get typeName {
     return 'CheckOutcome';
   }
 
-  List<Field<CheckOutcome, Object?>> get fields {
+  List<ZorphyDescriptorField<CheckOutcome, Object?>> get fields {
     return [
-      Field<CheckOutcome, Object?>(
+      ZorphyDescriptorField<CheckOutcome, Object?>(
         'ok',
         (entity) => entity.ok,
         (entity, value) => entity.copyWith(ok: value as bool),
       ),
-      Field<CheckOutcome, Object?>(
+      ZorphyDescriptorField<CheckOutcome, Object?>(
         'report',
         (entity) => entity.report,
         (entity, value) => entity.copyWith(report: value as String),
       ),
-      Field<CheckOutcome, Object?>(
+      ZorphyDescriptorField<CheckOutcome, Object?>(
         'sandboxPath',
         (entity) => entity.sandboxPath,
         (entity, value) => entity.copyWith(sandboxPath: value as String?),
@@ -426,12 +476,26 @@ final class _CheckOutcomeDescriptor
     return CheckOutcome.fromWire(raw, mode: mode);
   }
 
-  Field<CheckOutcome, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CheckOutcome, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CheckOutcome, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

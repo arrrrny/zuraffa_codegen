@@ -189,6 +189,22 @@ class GetFacetVariablesMockData {
   }
 }
 
+class GetFacetVariablesWireFixtures {
+  GetFacetVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetFacetVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    return maps;
+  }
+}
+
 final class GetFacetData
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetFacetData.fromTrusted({this.facet});
@@ -334,6 +350,27 @@ final class GetFacetData
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<GetFacetData, Object?>? resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/facet/')) {
+        final nested = GetFacetDataFacet.resolvePath(remainder);
+        if (nested == null) return null;
+        return ZorphyLens<GetFacetData, Object?>(
+          path: facetPointer + nested.path,
+          get: (root) {
+            final facet = root.facet;
+            return facet == null ? null : nested.get(facet);
+          },
+          set: (root, value) {
+            final facet = root.facet;
+            if (facet == null) return root;
+            if (value == null) return root;
+            return root.copyWith(facet: nested.set(facet, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       facetPointer => ZorphyLens<GetFacetData, Object?>(
         path: facetPointer,
@@ -392,6 +429,19 @@ class GetFacetDataMockData {
 
   static List<GetFacetData> list({int count = 10}) {
     return List<GetFacetData>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class GetFacetDataWireFixtures {
+  GetFacetDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetFacetDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
   }
 }
 
@@ -570,13 +620,14 @@ final class GetFacetDataFacet
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -704,7 +755,7 @@ final class GetFacetDataFacet
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     map['values'] = this.values
@@ -740,6 +791,27 @@ final class GetFacetDataFacet
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<GetFacetDataFacet, Object?>? resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/valueList/')) {
+        final nested = GetFacetDataFacetValueList.resolvePath(remainder);
+        if (nested == null) return null;
+        return ZorphyLens<GetFacetDataFacet, Object?>(
+          path: valueListPointer + nested.path,
+          get: (root) {
+            final valueList = root.valueList;
+            return valueList == null ? null : nested.get(valueList);
+          },
+          set: (root, value) {
+            final valueList = root.valueList;
+            if (valueList == null) return root;
+            if (value == null) return root;
+            return root.copyWith(valueList: nested.set(valueList, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       idPointer => ZorphyLens<GetFacetDataFacet, Object?>(
         path: idPointer,
@@ -898,6 +970,35 @@ class GetFacetDataFacetMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetFacetDataFacetWireFixtures {
+  GetFacetDataFacetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetFacetDataFacetMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('values'));
+    maps.add(Map<String, Object?>.of(base)..['values'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -1077,13 +1178,14 @@ final class GetFacetDataFacetValues
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_facet = rawMap['facet'];
     GetFacetDataFacetValuesFacet? _facet;
     final map_facet = _boundaryObject(raw_facet, facetPointer, violations);
@@ -1182,7 +1284,7 @@ final class GetFacetDataFacetValues
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['facet'] = this.facet.toWire(depth: depth + 1, maxDepth: maxDepth);
     map['facetId'] = this.facetId;
     map['name'] = this.name;
@@ -1383,6 +1485,36 @@ class GetFacetDataFacetValuesMockData {
   }
 }
 
+class GetFacetDataFacetValuesWireFixtures {
+  GetFacetDataFacetValuesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetFacetDataFacetValuesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('facet'));
+    maps.add(Map<String, Object?>.of(base)..remove('facetId'));
+    maps.add(Map<String, Object?>.of(base)..['facetId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetFacetDataFacetValuesFacet
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetFacetDataFacetValuesFacet.fromTrusted({
@@ -1527,13 +1659,14 @@ final class GetFacetDataFacetValuesFacet
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -1574,7 +1707,7 @@ final class GetFacetDataFacetValuesFacet
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     return map;
@@ -1709,6 +1842,31 @@ class GetFacetDataFacetValuesFacetMockData {
   }
 }
 
+class GetFacetDataFacetValuesFacetWireFixtures {
+  GetFacetDataFacetValuesFacetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetFacetDataFacetValuesFacetMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    return maps;
+  }
+}
+
 final class GetFacetDataFacetValuesTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetFacetDataFacetValuesTranslations.fromTrusted({
@@ -1834,13 +1992,14 @@ final class GetFacetDataFacetValuesTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -1884,7 +2043,7 @@ final class GetFacetDataFacetValuesTranslations
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -2014,6 +2173,30 @@ class GetFacetDataFacetValuesTranslationsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class GetFacetDataFacetValuesTranslationsWireFixtures {
+  GetFacetDataFacetValuesTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetFacetDataFacetValuesTranslationsMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -2278,6 +2461,24 @@ class GetFacetDataFacetValueListMockData {
   }
 }
 
+class GetFacetDataFacetValueListWireFixtures {
+  GetFacetDataFacetValueListWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetFacetDataFacetValueListMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('items'));
+    maps.add(Map<String, Object?>.of(base)..['items'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('totalItems'));
+    maps.add(Map<String, Object?>.of(base)..['totalItems'] = 'not-an-int');
+    return maps;
+  }
+}
+
 final class GetFacetDataFacetValueListItems
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   GetFacetDataFacetValueListItems.fromTrusted({
@@ -2455,13 +2656,14 @@ final class GetFacetDataFacetValueListItems
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_facet = rawMap['facet'];
     GetFacetDataFacetValueListItemsFacet? _facet;
     final map_facet = _boundaryObject(raw_facet, facetPointer, violations);
@@ -2561,7 +2763,7 @@ final class GetFacetDataFacetValueListItems
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['facet'] = this.facet.toWire(depth: depth + 1, maxDepth: maxDepth);
     map['facetId'] = this.facetId;
     map['name'] = this.name;
@@ -2770,6 +2972,36 @@ class GetFacetDataFacetValueListItemsMockData {
   }
 }
 
+class GetFacetDataFacetValueListItemsWireFixtures {
+  GetFacetDataFacetValueListItemsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetFacetDataFacetValueListItemsMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('facet'));
+    maps.add(Map<String, Object?>.of(base)..remove('facetId'));
+    maps.add(Map<String, Object?>.of(base)..['facetId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class GetFacetDataFacetValueListItemsFacet
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetFacetDataFacetValueListItemsFacet.fromTrusted({
@@ -2914,13 +3146,14 @@ final class GetFacetDataFacetValueListItemsFacet
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -2961,7 +3194,7 @@ final class GetFacetDataFacetValueListItemsFacet
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     return map;
@@ -3102,6 +3335,32 @@ class GetFacetDataFacetValueListItemsFacetMockData {
   }
 }
 
+class GetFacetDataFacetValueListItemsFacetWireFixtures {
+  GetFacetDataFacetValueListItemsFacetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetFacetDataFacetValueListItemsFacetMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    return maps;
+  }
+}
+
 final class GetFacetDataFacetValueListItemsTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetFacetDataFacetValueListItemsTranslations.fromTrusted({
@@ -3230,13 +3489,14 @@ final class GetFacetDataFacetValueListItemsTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -3280,7 +3540,7 @@ final class GetFacetDataFacetValueListItemsTranslations
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -3415,6 +3675,31 @@ class GetFacetDataFacetValueListItemsTranslationsMockData {
   }
 }
 
+class GetFacetDataFacetValueListItemsTranslationsWireFixtures {
+  GetFacetDataFacetValueListItemsTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetFacetDataFacetValueListItemsTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class GetFacetDataFacetTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const GetFacetDataFacetTranslations.fromTrusted({
@@ -3540,13 +3825,14 @@ final class GetFacetDataFacetTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -3590,7 +3876,7 @@ final class GetFacetDataFacetTranslations
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -3717,6 +4003,29 @@ class GetFacetDataFacetTranslationsMockData {
   }
 }
 
+class GetFacetDataFacetTranslationsWireFixtures {
+  GetFacetDataFacetTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return GetFacetDataFacetTranslationsMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -3817,6 +4126,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [GetFacetVariables] — one per writable field.
@@ -5995,13 +6340,28 @@ final class _GetFacetVariablesDescriptor
     implements ZorphyValueDescriptor<GetFacetVariables> {
   const _GetFacetVariablesDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetFacetVariables, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetFacetVariables, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [GetFacetVariables.idPointer];
+
+  static final List<String> _descriptorWirePointers = [
+    GetFacetVariables.idPointer,
+  ];
+
   String get typeName {
     return 'GetFacetVariables';
   }
 
-  List<Field<GetFacetVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<GetFacetVariables, Object?>> get fields {
     return [
-      Field<GetFacetVariables, Object?>(
+      ZorphyDescriptorField<GetFacetVariables, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -6020,12 +6380,25 @@ final class _GetFacetVariablesDescriptor
     return GetFacetVariables.fromWire(raw, mode: mode);
   }
 
-  Field<GetFacetVariables, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetFacetVariables, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetFacetVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -6036,13 +6409,149 @@ final class _GetFacetDataDescriptor
     implements ZorphyValueDescriptor<GetFacetData> {
   const _GetFacetDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetFacetData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetFacetData, Object?>(
+      'id',
+      (entity) => entity.facet != null ? entity.facet!.id : null,
+      (entity, value) => entity.facet != null
+          ? entity.copyWith(facet: entity.facet!.copyWith(id: value as String))
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetFacetData, Object?>(
+      'createdAt',
+      (entity) => entity.facet != null ? entity.facet!.createdAt : null,
+      (entity, value) => entity.facet != null
+          ? entity.copyWith(
+              facet: entity.facet!.copyWith(createdAt: value as DateTime),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetFacetData, Object?>(
+      'updatedAt',
+      (entity) => entity.facet != null ? entity.facet!.updatedAt : null,
+      (entity, value) => entity.facet != null
+          ? entity.copyWith(
+              facet: entity.facet!.copyWith(updatedAt: value as DateTime),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetFacetData, Object?>(
+      'languageCode',
+      (entity) => entity.facet != null ? entity.facet!.languageCode : null,
+      (entity, value) => entity.facet != null
+          ? entity.copyWith(
+              facet: entity.facet!.copyWith(
+                languageCode: value as LanguageCode,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetFacetData, Object?>(
+      'code',
+      (entity) => entity.facet != null ? entity.facet!.code : null,
+      (entity, value) => entity.facet != null
+          ? entity.copyWith(
+              facet: entity.facet!.copyWith(code: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetFacetData, Object?>(
+      'name',
+      (entity) => entity.facet != null ? entity.facet!.name : null,
+      (entity, value) => entity.facet != null
+          ? entity.copyWith(
+              facet: entity.facet!.copyWith(name: value as String),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetFacetData, Object?>(
+      'values',
+      (entity) => entity.facet != null ? entity.facet!.values : null,
+      (entity, value) => entity.facet != null
+          ? entity.copyWith(
+              facet: entity.facet!.copyWith(
+                values: value as List<GetFacetDataFacetValues>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetFacetData, Object?>(
+      'items',
+      (entity) => entity.facet != null && entity.facet!.valueList != null
+          ? entity.facet!.valueList!.items
+          : null,
+      (entity, value) => entity.facet != null && entity.facet!.valueList != null
+          ? entity.copyWith(
+              facet: entity.facet!.copyWith(
+                valueList: entity.facet!.valueList!.copyWith(
+                  items: value as List<GetFacetDataFacetValueListItems>,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetFacetData, Object?>(
+      'totalItems',
+      (entity) => entity.facet != null && entity.facet!.valueList != null
+          ? entity.facet!.valueList!.totalItems
+          : null,
+      (entity, value) => entity.facet != null && entity.facet!.valueList != null
+          ? entity.copyWith(
+              facet: entity.facet!.copyWith(
+                valueList: entity.facet!.valueList!.copyWith(
+                  totalItems: value as int,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetFacetData, Object?>(
+      'translations',
+      (entity) => entity.facet != null ? entity.facet!.translations : null,
+      (entity, value) => entity.facet != null
+          ? entity.copyWith(
+              facet: entity.facet!.copyWith(
+                translations: value as List<GetFacetDataFacetTranslations>,
+              ),
+            )
+          : entity,
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    '/facet/values',
+    '/facet/valueList/items',
+    '/facet/valueList/totalItems',
+    '/facet/translations',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    '/facet/values',
+    '/facet/valueList/items',
+    '/facet/valueList/totalItems',
+    '/facet/translations',
+  ];
+
   String get typeName {
     return 'GetFacetData';
   }
 
-  List<Field<GetFacetData, Object?>> get fields {
+  List<ZorphyDescriptorField<GetFacetData, Object?>> get fields {
     return [
-      Field<GetFacetData, Object?>(
+      ZorphyDescriptorField<GetFacetData, Object?>(
         'facet',
         (entity) => entity.facet,
         (entity, value) => entity.copyWith(facet: value as GetFacetDataFacet?),
@@ -6061,12 +6570,26 @@ final class _GetFacetDataDescriptor
     return GetFacetData.fromWire(raw, mode: mode);
   }
 
-  Field<GetFacetData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetFacetData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetFacetData, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -6077,55 +6600,149 @@ final class _GetFacetDataFacetDescriptor
     implements ZorphyValueDescriptor<GetFacetDataFacet> {
   const _GetFacetDataFacetDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetFacetDataFacet, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetFacetDataFacet, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacet, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacet, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacet, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacet, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacet, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacet, Object?>(
+      'values',
+      (entity) => entity.values,
+      (entity, value) =>
+          entity.copyWith(values: value as List<GetFacetDataFacetValues>),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacet, Object?>(
+      'items',
+      (entity) => entity.valueList != null ? entity.valueList!.items : null,
+      (entity, value) => entity.valueList != null
+          ? entity.copyWith(
+              valueList: entity.valueList!.copyWith(
+                items: value as List<GetFacetDataFacetValueListItems>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacet, Object?>(
+      'totalItems',
+      (entity) =>
+          entity.valueList != null ? entity.valueList!.totalItems : null,
+      (entity, value) => entity.valueList != null
+          ? entity.copyWith(
+              valueList: entity.valueList!.copyWith(totalItems: value as int),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacet, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations: value as List<GetFacetDataFacetTranslations>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetFacetDataFacet.idPointer,
+    GetFacetDataFacet.createdAtPointer,
+    GetFacetDataFacet.updatedAtPointer,
+    GetFacetDataFacet.languageCodePointer,
+    GetFacetDataFacet.codePointer,
+    GetFacetDataFacet.namePointer,
+    GetFacetDataFacet.valuesPointer,
+    '/valueList/items',
+    '/valueList/totalItems',
+    GetFacetDataFacet.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetFacetDataFacet.idPointer,
+    GetFacetDataFacet.createdAtPointer,
+    GetFacetDataFacet.updatedAtPointer,
+    GetFacetDataFacet.languageCodePointer,
+    GetFacetDataFacet.codePointer,
+    GetFacetDataFacet.namePointer,
+    GetFacetDataFacet.valuesPointer,
+    '/valueList/items',
+    '/valueList/totalItems',
+    GetFacetDataFacet.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetFacetDataFacet';
   }
 
-  List<Field<GetFacetDataFacet, Object?>> get fields {
+  List<ZorphyDescriptorField<GetFacetDataFacet, Object?>> get fields {
     return [
-      Field<GetFacetDataFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacet, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetFacetDataFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacet, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetFacetDataFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacet, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetFacetDataFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacet, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetFacetDataFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacet, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetFacetDataFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacet, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetFacetDataFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacet, Object?>(
         'values',
         (entity) => entity.values,
         (entity, value) =>
             entity.copyWith(values: value as List<GetFacetDataFacetValues>),
       ),
-      Field<GetFacetDataFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacet, Object?>(
         'valueList',
         (entity) => entity.valueList,
         (entity, value) =>
             entity.copyWith(valueList: value as GetFacetDataFacetValueList?),
       ),
-      Field<GetFacetDataFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacet, Object?>(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -6146,12 +6763,25 @@ final class _GetFacetDataFacetDescriptor
     return GetFacetDataFacet.fromWire(raw, mode: mode);
   }
 
-  Field<GetFacetDataFacet, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetFacetDataFacet, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetFacetDataFacet, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -6162,54 +6792,173 @@ final class _GetFacetDataFacetValuesDescriptor
     implements ZorphyValueDescriptor<GetFacetDataFacetValues> {
   const _GetFacetDataFacetValuesDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetFacetDataFacetValues, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'id',
+      (entity) => entity.facet.id,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'createdAt',
+      (entity) => entity.facet.createdAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(createdAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'updatedAt',
+      (entity) => entity.facet.updatedAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(updatedAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'languageCode',
+      (entity) => entity.facet.languageCode,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(languageCode: value as LanguageCode),
+      ),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'code',
+      (entity) => entity.facet.code,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(code: value as String)),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'name',
+      (entity) => entity.facet.name,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'facetId',
+      (entity) => entity.facetId,
+      (entity, value) => entity.copyWith(facetId: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations: value as List<GetFacetDataFacetValuesTranslations>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetFacetDataFacetValues.idPointer,
+    GetFacetDataFacetValues.createdAtPointer,
+    GetFacetDataFacetValues.updatedAtPointer,
+    GetFacetDataFacetValues.languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    GetFacetDataFacetValues.facetIdPointer,
+    GetFacetDataFacetValues.namePointer,
+    GetFacetDataFacetValues.codePointer,
+    GetFacetDataFacetValues.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetFacetDataFacetValues.idPointer,
+    GetFacetDataFacetValues.createdAtPointer,
+    GetFacetDataFacetValues.updatedAtPointer,
+    GetFacetDataFacetValues.languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    GetFacetDataFacetValues.facetIdPointer,
+    GetFacetDataFacetValues.namePointer,
+    GetFacetDataFacetValues.codePointer,
+    GetFacetDataFacetValues.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetFacetDataFacetValues';
   }
 
-  List<Field<GetFacetDataFacetValues, Object?>> get fields {
+  List<ZorphyDescriptorField<GetFacetDataFacetValues, Object?>> get fields {
     return [
-      Field<GetFacetDataFacetValues, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetFacetDataFacetValues, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetFacetDataFacetValues, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetFacetDataFacetValues, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetFacetDataFacetValues, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
         'facet',
         (entity) => entity.facet,
         (entity, value) =>
             entity.copyWith(facet: value as GetFacetDataFacetValuesFacet),
       ),
-      Field<GetFacetDataFacetValues, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
         'facetId',
         (entity) => entity.facetId,
         (entity, value) => entity.copyWith(facetId: value as String),
       ),
-      Field<GetFacetDataFacetValues, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetFacetDataFacetValues, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetFacetDataFacetValues, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValues, Object?>(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -6230,12 +6979,25 @@ final class _GetFacetDataFacetValuesDescriptor
     return GetFacetDataFacetValues.fromWire(raw, mode: mode);
   }
 
-  Field<GetFacetDataFacetValues, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetFacetDataFacetValues, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetFacetDataFacetValues, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -6246,38 +7008,93 @@ final class _GetFacetDataFacetValuesFacetDescriptor
     implements ZorphyValueDescriptor<GetFacetDataFacetValuesFacet> {
   const _GetFacetDataFacetValuesFacetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetFacetDataFacetValuesFacet.idPointer,
+    GetFacetDataFacetValuesFacet.createdAtPointer,
+    GetFacetDataFacetValuesFacet.updatedAtPointer,
+    GetFacetDataFacetValuesFacet.languageCodePointer,
+    GetFacetDataFacetValuesFacet.codePointer,
+    GetFacetDataFacetValuesFacet.namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetFacetDataFacetValuesFacet.idPointer,
+    GetFacetDataFacetValuesFacet.createdAtPointer,
+    GetFacetDataFacetValuesFacet.updatedAtPointer,
+    GetFacetDataFacetValuesFacet.languageCodePointer,
+    GetFacetDataFacetValuesFacet.codePointer,
+    GetFacetDataFacetValuesFacet.namePointer,
+  ];
+
   String get typeName {
     return 'GetFacetDataFacetValuesFacet';
   }
 
-  List<Field<GetFacetDataFacetValuesFacet, Object?>> get fields {
+  List<ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>>
+  get fields {
     return [
-      Field<GetFacetDataFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetFacetDataFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetFacetDataFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetFacetDataFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetFacetDataFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetFacetDataFacetValuesFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
@@ -6296,14 +7113,25 @@ final class _GetFacetDataFacetValuesFacetDescriptor
     return GetFacetDataFacetValuesFacet.fromWire(raw, mode: mode);
   }
 
-  Field<GetFacetDataFacetValuesFacet, Object?>? fieldByPath(
+  ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetFacetDataFacetValuesFacet, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -6314,33 +7142,81 @@ final class _GetFacetDataFacetValuesTranslationsDescriptor
     implements ZorphyValueDescriptor<GetFacetDataFacetValuesTranslations> {
   const _GetFacetDataFacetValuesTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetFacetDataFacetValuesTranslations.idPointer,
+    GetFacetDataFacetValuesTranslations.languageCodePointer,
+    GetFacetDataFacetValuesTranslations.namePointer,
+    GetFacetDataFacetValuesTranslations.createdAtPointer,
+    GetFacetDataFacetValuesTranslations.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetFacetDataFacetValuesTranslations.idPointer,
+    GetFacetDataFacetValuesTranslations.languageCodePointer,
+    GetFacetDataFacetValuesTranslations.namePointer,
+    GetFacetDataFacetValuesTranslations.createdAtPointer,
+    GetFacetDataFacetValuesTranslations.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetFacetDataFacetValuesTranslations';
   }
 
-  List<Field<GetFacetDataFacetValuesTranslations, Object?>> get fields {
+  List<ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>>
+  get fields {
     return [
-      Field<GetFacetDataFacetValuesTranslations, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetFacetDataFacetValuesTranslations, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetFacetDataFacetValuesTranslations, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetFacetDataFacetValuesTranslations, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetFacetDataFacetValuesTranslations, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -6359,14 +7235,24 @@ final class _GetFacetDataFacetValuesTranslationsDescriptor
     return GetFacetDataFacetValuesTranslations.fromWire(raw, mode: mode);
   }
 
-  Field<GetFacetDataFacetValuesTranslations, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetFacetDataFacetValuesTranslations, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -6377,20 +7263,46 @@ final class _GetFacetDataFacetValueListDescriptor
     implements ZorphyValueDescriptor<GetFacetDataFacetValueList> {
   const _GetFacetDataFacetValueListDescriptor._();
 
+  static final List<ZorphyDescriptorField<GetFacetDataFacetValueList, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetFacetDataFacetValueList, Object?>(
+      'items',
+      (entity) => entity.items,
+      (entity, value) => entity.copyWith(
+        items: value as List<GetFacetDataFacetValueListItems>,
+      ),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueList, Object?>(
+      'totalItems',
+      (entity) => entity.totalItems,
+      (entity, value) => entity.copyWith(totalItems: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetFacetDataFacetValueList.itemsPointer,
+    GetFacetDataFacetValueList.totalItemsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetFacetDataFacetValueList.itemsPointer,
+    GetFacetDataFacetValueList.totalItemsPointer,
+  ];
+
   String get typeName {
     return 'GetFacetDataFacetValueList';
   }
 
-  List<Field<GetFacetDataFacetValueList, Object?>> get fields {
+  List<ZorphyDescriptorField<GetFacetDataFacetValueList, Object?>> get fields {
     return [
-      Field<GetFacetDataFacetValueList, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueList, Object?>(
         'items',
         (entity) => entity.items,
         (entity, value) => entity.copyWith(
           items: value as List<GetFacetDataFacetValueListItems>,
         ),
       ),
-      Field<GetFacetDataFacetValueList, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueList, Object?>(
         'totalItems',
         (entity) => entity.totalItems,
         (entity, value) => entity.copyWith(totalItems: value as int),
@@ -6409,12 +7321,25 @@ final class _GetFacetDataFacetValueListDescriptor
     return GetFacetDataFacetValueList.fromWire(raw, mode: mode);
   }
 
-  Field<GetFacetDataFacetValueList, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetFacetDataFacetValueList, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetFacetDataFacetValueList, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -6425,55 +7350,178 @@ final class _GetFacetDataFacetValueListItemsDescriptor
     implements ZorphyValueDescriptor<GetFacetDataFacetValueListItems> {
   const _GetFacetDataFacetValueListItemsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'id',
+      (entity) => entity.facet.id,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'createdAt',
+      (entity) => entity.facet.createdAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(createdAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'updatedAt',
+      (entity) => entity.facet.updatedAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(updatedAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'languageCode',
+      (entity) => entity.facet.languageCode,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(languageCode: value as LanguageCode),
+      ),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'code',
+      (entity) => entity.facet.code,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(code: value as String)),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'name',
+      (entity) => entity.facet.name,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'facetId',
+      (entity) => entity.facetId,
+      (entity, value) => entity.copyWith(facetId: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value as List<GetFacetDataFacetValueListItemsTranslations>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetFacetDataFacetValueListItems.idPointer,
+    GetFacetDataFacetValueListItems.createdAtPointer,
+    GetFacetDataFacetValueListItems.updatedAtPointer,
+    GetFacetDataFacetValueListItems.languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    GetFacetDataFacetValueListItems.facetIdPointer,
+    GetFacetDataFacetValueListItems.namePointer,
+    GetFacetDataFacetValueListItems.codePointer,
+    GetFacetDataFacetValueListItems.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetFacetDataFacetValueListItems.idPointer,
+    GetFacetDataFacetValueListItems.createdAtPointer,
+    GetFacetDataFacetValueListItems.updatedAtPointer,
+    GetFacetDataFacetValueListItems.languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    GetFacetDataFacetValueListItems.facetIdPointer,
+    GetFacetDataFacetValueListItems.namePointer,
+    GetFacetDataFacetValueListItems.codePointer,
+    GetFacetDataFacetValueListItems.translationsPointer,
+  ];
+
   String get typeName {
     return 'GetFacetDataFacetValueListItems';
   }
 
-  List<Field<GetFacetDataFacetValueListItems, Object?>> get fields {
+  List<ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>>
+  get fields {
     return [
-      Field<GetFacetDataFacetValueListItems, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetFacetDataFacetValueListItems, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetFacetDataFacetValueListItems, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetFacetDataFacetValueListItems, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetFacetDataFacetValueListItems, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
         'facet',
         (entity) => entity.facet,
         (entity, value) => entity.copyWith(
           facet: value as GetFacetDataFacetValueListItemsFacet,
         ),
       ),
-      Field<GetFacetDataFacetValueListItems, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
         'facetId',
         (entity) => entity.facetId,
         (entity, value) => entity.copyWith(facetId: value as String),
       ),
-      Field<GetFacetDataFacetValueListItems, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetFacetDataFacetValueListItems, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetFacetDataFacetValueListItems, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -6495,14 +7543,25 @@ final class _GetFacetDataFacetValueListItemsDescriptor
     return GetFacetDataFacetValueListItems.fromWire(raw, mode: mode);
   }
 
-  Field<GetFacetDataFacetValueListItems, Object?>? fieldByPath(
+  ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetFacetDataFacetValueListItems, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -6513,38 +7572,93 @@ final class _GetFacetDataFacetValueListItemsFacetDescriptor
     implements ZorphyValueDescriptor<GetFacetDataFacetValueListItemsFacet> {
   const _GetFacetDataFacetValueListItemsFacetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetFacetDataFacetValueListItemsFacet.idPointer,
+    GetFacetDataFacetValueListItemsFacet.createdAtPointer,
+    GetFacetDataFacetValueListItemsFacet.updatedAtPointer,
+    GetFacetDataFacetValueListItemsFacet.languageCodePointer,
+    GetFacetDataFacetValueListItemsFacet.codePointer,
+    GetFacetDataFacetValueListItemsFacet.namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetFacetDataFacetValueListItemsFacet.idPointer,
+    GetFacetDataFacetValueListItemsFacet.createdAtPointer,
+    GetFacetDataFacetValueListItemsFacet.updatedAtPointer,
+    GetFacetDataFacetValueListItemsFacet.languageCodePointer,
+    GetFacetDataFacetValueListItemsFacet.codePointer,
+    GetFacetDataFacetValueListItemsFacet.namePointer,
+  ];
+
   String get typeName {
     return 'GetFacetDataFacetValueListItemsFacet';
   }
 
-  List<Field<GetFacetDataFacetValueListItemsFacet, Object?>> get fields {
+  List<ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>>
+  get fields {
     return [
-      Field<GetFacetDataFacetValueListItemsFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetFacetDataFacetValueListItemsFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetFacetDataFacetValueListItemsFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<GetFacetDataFacetValueListItemsFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetFacetDataFacetValueListItemsFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<GetFacetDataFacetValueListItemsFacet, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
@@ -6563,14 +7677,24 @@ final class _GetFacetDataFacetValueListItemsFacetDescriptor
     return GetFacetDataFacetValueListItemsFacet.fromWire(raw, mode: mode);
   }
 
-  Field<GetFacetDataFacetValueListItemsFacet, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetFacetDataFacetValueListItemsFacet, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -6582,33 +7706,113 @@ final class _GetFacetDataFacetValueListItemsTranslationsDescriptor
         ZorphyValueDescriptor<GetFacetDataFacetValueListItemsTranslations> {
   const _GetFacetDataFacetValueListItemsTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetFacetDataFacetValueListItemsTranslations, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      GetFacetDataFacetValueListItemsTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetFacetDataFacetValueListItemsTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      GetFacetDataFacetValueListItemsTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      GetFacetDataFacetValueListItemsTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      GetFacetDataFacetValueListItemsTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetFacetDataFacetValueListItemsTranslations.idPointer,
+    GetFacetDataFacetValueListItemsTranslations.languageCodePointer,
+    GetFacetDataFacetValueListItemsTranslations.namePointer,
+    GetFacetDataFacetValueListItemsTranslations.createdAtPointer,
+    GetFacetDataFacetValueListItemsTranslations.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetFacetDataFacetValueListItemsTranslations.idPointer,
+    GetFacetDataFacetValueListItemsTranslations.languageCodePointer,
+    GetFacetDataFacetValueListItemsTranslations.namePointer,
+    GetFacetDataFacetValueListItemsTranslations.createdAtPointer,
+    GetFacetDataFacetValueListItemsTranslations.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetFacetDataFacetValueListItemsTranslations';
   }
 
-  List<Field<GetFacetDataFacetValueListItemsTranslations, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<GetFacetDataFacetValueListItemsTranslations, Object?>
+  >
+  get fields {
     return [
-      Field<GetFacetDataFacetValueListItemsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetFacetDataFacetValueListItemsTranslations,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetFacetDataFacetValueListItemsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetFacetDataFacetValueListItemsTranslations,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetFacetDataFacetValueListItemsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetFacetDataFacetValueListItemsTranslations,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetFacetDataFacetValueListItemsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetFacetDataFacetValueListItemsTranslations,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetFacetDataFacetValueListItemsTranslations, Object?>(
+      ZorphyDescriptorField<
+        GetFacetDataFacetValueListItemsTranslations,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -6632,14 +7836,27 @@ final class _GetFacetDataFacetValueListItemsTranslationsDescriptor
     );
   }
 
-  Field<GetFacetDataFacetValueListItemsTranslations, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<GetFacetDataFacetValueListItemsTranslations, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    GetFacetDataFacetValueListItemsTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -6650,33 +7867,81 @@ final class _GetFacetDataFacetTranslationsDescriptor
     implements ZorphyValueDescriptor<GetFacetDataFacetTranslations> {
   const _GetFacetDataFacetTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    GetFacetDataFacetTranslations.idPointer,
+    GetFacetDataFacetTranslations.languageCodePointer,
+    GetFacetDataFacetTranslations.namePointer,
+    GetFacetDataFacetTranslations.createdAtPointer,
+    GetFacetDataFacetTranslations.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    GetFacetDataFacetTranslations.idPointer,
+    GetFacetDataFacetTranslations.languageCodePointer,
+    GetFacetDataFacetTranslations.namePointer,
+    GetFacetDataFacetTranslations.createdAtPointer,
+    GetFacetDataFacetTranslations.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'GetFacetDataFacetTranslations';
   }
 
-  List<Field<GetFacetDataFacetTranslations, Object?>> get fields {
+  List<ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>>
+  get fields {
     return [
-      Field<GetFacetDataFacetTranslations, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<GetFacetDataFacetTranslations, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<GetFacetDataFacetTranslations, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<GetFacetDataFacetTranslations, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<GetFacetDataFacetTranslations, Object?>(
+      ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -6695,14 +7960,25 @@ final class _GetFacetDataFacetTranslationsDescriptor
     return GetFacetDataFacetTranslations.fromWire(raw, mode: mode);
   }
 
-  Field<GetFacetDataFacetTranslations, Object?>? fieldByPath(
+  ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<GetFacetDataFacetTranslations, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

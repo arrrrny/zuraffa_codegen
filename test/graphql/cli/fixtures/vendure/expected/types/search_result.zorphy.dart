@@ -263,13 +263,14 @@ final class SearchResult
       _collectionIds = decoded_collectionIds;
     }
     final Object? raw_currencyCode = rawMap['currencyCode'];
-    final CurrencyCode? _currencyCode =
-        ZorphyPatchWire.enumByName<CurrencyCode>(
-          CurrencyCode.values,
-          raw_currencyCode,
-          currencyCodePointer,
-          violations,
-        );
+    final CurrencyCode? _currencyCode = _boundaryEnumFromWire<CurrencyCode>(
+      CurrencyCode.values,
+      raw_currencyCode,
+      (v) => CurrencyCode.fromWire(v),
+      currencyCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_description = rawMap['description'];
     final String? _description = _boundaryAs<String>(
       raw_description,
@@ -487,7 +488,7 @@ final class SearchResult
     final map = <String, Object?>{};
     map['inStock'] = this.inStock;
     map['collectionIds'] = this.collectionIds;
-    map['currencyCode'] = this.currencyCode.name;
+    map['currencyCode'] = this.currencyCode.toWire();
     map['description'] = this.description;
     map['facetIds'] = this.facetIds;
     map['facetValueIds'] = this.facetValueIds;
@@ -537,28 +538,6 @@ final class SearchResult
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<SearchResult, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/price/')) {
-        final nested = SearchResultPrice.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<SearchResult, SearchResultPrice>(
-          path: pricePointer,
-          get: (root) => root.price,
-          set: (root, value) => root.copyWith(price: value),
-        ).then(nested);
-      }
-      if (pointer.startsWith('/priceWithTax/')) {
-        final nested = SearchResultPrice.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<SearchResult, SearchResultPrice>(
-          path: priceWithTaxPointer,
-          get: (root) => root.priceWithTax,
-          set: (root, value) => root.copyWith(priceWithTax: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       inStockPointer => ZorphyLens<SearchResult, Object?>(
         path: inStockPointer,
@@ -757,33 +736,8 @@ class SearchResultMockData {
         'SearchResultMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
       );
     }
-    return SearchResult.fromTrusted(
-      inStock: (seed + 961) % 2 == 0,
-      collectionIds: ['collectionids-${seed}'],
-      currencyCode: CurrencyCode.values[seed % CurrencyCode.values.length],
-      description: 'description-${seed}',
-      facetIds: ['facetids-${seed}'],
-      facetValueIds: ['facetvalueids-${seed}'],
-      price: SearchResultPriceMockData.single(seed: seed, depth: depth + 1),
-      priceWithTax: SearchResultPriceMockData.single(
-        seed: seed,
-        depth: depth + 1,
-      ),
-      productAsset: SearchResultAssetMockData.maybeSingle(
-        seed: seed,
-        depth: depth + 1,
-      ),
-      productId: 'productid-${seed}',
-      productName: 'productname-${seed}',
-      productVariantAsset: SearchResultAssetMockData.maybeSingle(
-        seed: seed,
-        depth: depth + 1,
-      ),
-      productVariantId: 'productvariantid-${seed}',
-      productVariantName: 'productvariantname-${seed}',
-      score: (seed % 97 + 530).toDouble() + 0.5,
-      sku: 'sku-${seed}',
-      slug: 'slug-${seed}',
+    throw UnsupportedError(
+      'SearchResultMockData has no seedable value: price is SearchResultPrice, which this emitter cannot seed',
     );
   }
 
@@ -797,6 +751,47 @@ class SearchResultMockData {
 
   static List<SearchResult> list({int count = 10}) {
     return List<SearchResult>.generate(count, (index) => single(seed: index));
+  }
+}
+
+class SearchResultWireFixtures {
+  SearchResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return SearchResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('inStock'));
+    maps.add(Map<String, Object?>.of(base)..['inStock'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('collectionIds'));
+    maps.add(Map<String, Object?>.of(base)..['collectionIds'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('currencyCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('facetIds'));
+    maps.add(Map<String, Object?>.of(base)..['facetIds'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('facetValueIds'));
+    maps.add(Map<String, Object?>.of(base)..['facetValueIds'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('price'));
+    maps.add(Map<String, Object?>.of(base)..remove('priceWithTax'));
+    maps.add(Map<String, Object?>.of(base)..remove('productId'));
+    maps.add(Map<String, Object?>.of(base)..['productId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('productName'));
+    maps.add(Map<String, Object?>.of(base)..['productName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('productVariantId'));
+    maps.add(Map<String, Object?>.of(base)..['productVariantId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('productVariantName'));
+    maps.add(Map<String, Object?>.of(base)..['productVariantName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('score'));
+    maps.add(Map<String, Object?>.of(base)..['score'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('sku'));
+    maps.add(Map<String, Object?>.of(base)..['sku'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('slug'));
+    maps.add(Map<String, Object?>.of(base)..['slug'] = 12345);
+    return maps;
   }
 }
 
@@ -897,6 +892,42 @@ double? _boundaryDouble(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [SearchResult] — one per writable field.
@@ -1419,98 +1450,230 @@ final class _SearchResultDescriptor
     implements ZorphyValueDescriptor<SearchResult> {
   const _SearchResultDescriptor._();
 
+  static final List<ZorphyDescriptorField<SearchResult, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'inStock',
+      (entity) => entity.inStock,
+      (entity, value) => entity.copyWith(inStock: value as bool),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'collectionIds',
+      (entity) => entity.collectionIds,
+      (entity, value) => entity.copyWith(collectionIds: value as List<String>),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'currencyCode',
+      (entity) => entity.currencyCode,
+      (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'facetIds',
+      (entity) => entity.facetIds,
+      (entity, value) => entity.copyWith(facetIds: value as List<String>),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'facetValueIds',
+      (entity) => entity.facetValueIds,
+      (entity, value) => entity.copyWith(facetValueIds: value as List<String>),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as SearchResultPrice),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) =>
+          entity.copyWith(priceWithTax: value as SearchResultPrice),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'productAsset',
+      (entity) => entity.productAsset,
+      (entity, value) =>
+          entity.copyWith(productAsset: value as SearchResultAsset?),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'productId',
+      (entity) => entity.productId,
+      (entity, value) => entity.copyWith(productId: value as String),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'productName',
+      (entity) => entity.productName,
+      (entity, value) => entity.copyWith(productName: value as String),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'productVariantAsset',
+      (entity) => entity.productVariantAsset,
+      (entity, value) =>
+          entity.copyWith(productVariantAsset: value as SearchResultAsset?),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'productVariantId',
+      (entity) => entity.productVariantId,
+      (entity, value) => entity.copyWith(productVariantId: value as String),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'productVariantName',
+      (entity) => entity.productVariantName,
+      (entity, value) => entity.copyWith(productVariantName: value as String),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'score',
+      (entity) => entity.score,
+      (entity, value) => entity.copyWith(score: value as double),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'sku',
+      (entity) => entity.sku,
+      (entity, value) => entity.copyWith(sku: value as String),
+    )),
+    (ZorphyDescriptorField<SearchResult, Object?>(
+      'slug',
+      (entity) => entity.slug,
+      (entity, value) => entity.copyWith(slug: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    SearchResult.inStockPointer,
+    SearchResult.collectionIdsPointer,
+    SearchResult.currencyCodePointer,
+    SearchResult.descriptionPointer,
+    SearchResult.facetIdsPointer,
+    SearchResult.facetValueIdsPointer,
+    SearchResult.pricePointer,
+    SearchResult.priceWithTaxPointer,
+    SearchResult.productAssetPointer,
+    SearchResult.productIdPointer,
+    SearchResult.productNamePointer,
+    SearchResult.productVariantAssetPointer,
+    SearchResult.productVariantIdPointer,
+    SearchResult.productVariantNamePointer,
+    SearchResult.scorePointer,
+    SearchResult.skuPointer,
+    SearchResult.slugPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    SearchResult.inStockPointer,
+    SearchResult.collectionIdsPointer,
+    SearchResult.currencyCodePointer,
+    SearchResult.descriptionPointer,
+    SearchResult.facetIdsPointer,
+    SearchResult.facetValueIdsPointer,
+    SearchResult.pricePointer,
+    SearchResult.priceWithTaxPointer,
+    SearchResult.productAssetPointer,
+    SearchResult.productIdPointer,
+    SearchResult.productNamePointer,
+    SearchResult.productVariantAssetPointer,
+    SearchResult.productVariantIdPointer,
+    SearchResult.productVariantNamePointer,
+    SearchResult.scorePointer,
+    SearchResult.skuPointer,
+    SearchResult.slugPointer,
+  ];
+
   String get typeName {
     return 'SearchResult';
   }
 
-  List<Field<SearchResult, Object?>> get fields {
+  List<ZorphyDescriptorField<SearchResult, Object?>> get fields {
     return [
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'inStock',
         (entity) => entity.inStock,
         (entity, value) => entity.copyWith(inStock: value as bool),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'collectionIds',
         (entity) => entity.collectionIds,
         (entity, value) =>
             entity.copyWith(collectionIds: value as List<String>),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'currencyCode',
         (entity) => entity.currencyCode,
         (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'facetIds',
         (entity) => entity.facetIds,
         (entity, value) => entity.copyWith(facetIds: value as List<String>),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'facetValueIds',
         (entity) => entity.facetValueIds,
         (entity, value) =>
             entity.copyWith(facetValueIds: value as List<String>),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as SearchResultPrice),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) =>
             entity.copyWith(priceWithTax: value as SearchResultPrice),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'productAsset',
         (entity) => entity.productAsset,
         (entity, value) =>
             entity.copyWith(productAsset: value as SearchResultAsset?),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'productId',
         (entity) => entity.productId,
         (entity, value) => entity.copyWith(productId: value as String),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'productName',
         (entity) => entity.productName,
         (entity, value) => entity.copyWith(productName: value as String),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'productVariantAsset',
         (entity) => entity.productVariantAsset,
         (entity, value) =>
             entity.copyWith(productVariantAsset: value as SearchResultAsset?),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'productVariantId',
         (entity) => entity.productVariantId,
         (entity, value) => entity.copyWith(productVariantId: value as String),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'productVariantName',
         (entity) => entity.productVariantName,
         (entity, value) => entity.copyWith(productVariantName: value as String),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'score',
         (entity) => entity.score,
         (entity, value) => entity.copyWith(score: value as double),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'sku',
         (entity) => entity.sku,
         (entity, value) => entity.copyWith(sku: value as String),
       ),
-      Field<SearchResult, Object?>(
+      ZorphyDescriptorField<SearchResult, Object?>(
         'slug',
         (entity) => entity.slug,
         (entity, value) => entity.copyWith(slug: value as String),
@@ -1529,12 +1692,26 @@ final class _SearchResultDescriptor
     return SearchResult.fromWire(raw, mode: mode);
   }
 
-  Field<SearchResult, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<SearchResult, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<SearchResult, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

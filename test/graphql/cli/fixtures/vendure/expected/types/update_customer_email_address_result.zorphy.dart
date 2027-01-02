@@ -9,6 +9,9 @@ sealed class UpdateCustomerEmailAddressResult
         UpdateCustomerEmailAddressResultGraphqlWire {
   const UpdateCustomerEmailAddressResult();
 
+  static const ZorphyValueDescriptor<UpdateCustomerEmailAddressResult>
+  descriptor = _UpdateCustomerEmailAddressResultDescriptor._();
+
   static const String identifierChangeTokenExpiredErrorPointer =
       '/identifierChangeTokenExpiredError';
 
@@ -382,24 +385,6 @@ final class UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/identifierChangeTokenExpiredError/')) {
-        final nested = IdentifierChangeTokenExpiredError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredError,
-              IdentifierChangeTokenExpiredError
-            >(
-              path: identifierChangeTokenExpiredErrorPointer,
-              get: (root) => root.identifierChangeTokenExpiredError,
-              set: (root, value) =>
-                  root.copyWith(identifierChangeTokenExpiredError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       identifierChangeTokenExpiredErrorPointer =>
         ZorphyLens<
@@ -643,24 +628,6 @@ final class UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/identifierChangeTokenInvalidError/')) {
-        final nested = IdentifierChangeTokenInvalidError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError,
-              IdentifierChangeTokenInvalidError
-            >(
-              path: identifierChangeTokenInvalidErrorPointer,
-              get: (root) => root.identifierChangeTokenInvalidError,
-              set: (root, value) =>
-                  root.copyWith(identifierChangeTokenInvalidError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       identifierChangeTokenInvalidErrorPointer =>
         ZorphyLens<
@@ -890,24 +857,6 @@ final class UpdateCustomerEmailAddressResultNativeAuthStrategyError
     Object?
   >?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/nativeAuthStrategyError/')) {
-        final nested = NativeAuthStrategyError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              UpdateCustomerEmailAddressResultNativeAuthStrategyError,
-              NativeAuthStrategyError
-            >(
-              path: nativeAuthStrategyErrorPointer,
-              get: (root) => root.nativeAuthStrategyError,
-              set: (root, value) =>
-                  root.copyWith(nativeAuthStrategyError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       nativeAuthStrategyErrorPointer =>
         ZorphyLens<
@@ -1108,19 +1057,6 @@ final class UpdateCustomerEmailAddressResultSuccess
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<UpdateCustomerEmailAddressResultSuccess, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/success/')) {
-        final nested = Success.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<UpdateCustomerEmailAddressResultSuccess, Success>(
-          path: successPointer,
-          get: (root) => root.success,
-          set: (root, value) => root.copyWith(success: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       successPointer =>
         ZorphyLens<UpdateCustomerEmailAddressResultSuccess, Object?>(
@@ -1202,6 +1138,39 @@ class UpdateCustomerEmailAddressResultMockData {
   }
 }
 
+class UpdateCustomerEmailAddressResultWireFixtures {
+  UpdateCustomerEmailAddressResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateCustomerEmailAddressResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..remove('identifierChangeTokenExpiredError'),
+    );
+    final base1 = validMap(seed: 1);
+    maps.add(
+      Map<String, Object?>.of(base1)
+        ..remove('identifierChangeTokenInvalidError'),
+    );
+    final base2 = validMap(seed: 2);
+    maps.add(Map<String, Object?>.of(base2)..remove('nativeAuthStrategyError'));
+    final base3 = validMap(seed: 3);
+    maps.add(Map<String, Object?>.of(base3)..remove('success'));
+    return maps;
+  }
+}
+
 class UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredErrorMockData {
   UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredErrorMockData._();
 
@@ -1238,6 +1207,26 @@ class UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredErrorMockData 
   }
 }
 
+class UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredErrorWireFixtures {
+  UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..remove('identifierChangeTokenExpiredError'),
+    );
+    return maps;
+  }
+}
+
 class UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidErrorMockData {
   UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidErrorMockData._();
 
@@ -1271,6 +1260,26 @@ class UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidErrorMockData 
     return List<
       UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidErrorWireFixtures {
+  UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..remove('identifierChangeTokenInvalidError'),
+    );
+    return maps;
   }
 }
 
@@ -1314,6 +1323,23 @@ class UpdateCustomerEmailAddressResultNativeAuthStrategyErrorMockData {
   }
 }
 
+class UpdateCustomerEmailAddressResultNativeAuthStrategyErrorWireFixtures {
+  UpdateCustomerEmailAddressResultNativeAuthStrategyErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateCustomerEmailAddressResultNativeAuthStrategyErrorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('nativeAuthStrategyError'));
+    return maps;
+  }
+}
+
 class UpdateCustomerEmailAddressResultSuccessMockData {
   UpdateCustomerEmailAddressResultSuccessMockData._();
 
@@ -1347,6 +1373,22 @@ class UpdateCustomerEmailAddressResultSuccessMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class UpdateCustomerEmailAddressResultSuccessWireFixtures {
+  UpdateCustomerEmailAddressResultSuccessWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateCustomerEmailAddressResultSuccessMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('success'));
+    return maps;
   }
 }
 
@@ -1692,19 +1734,49 @@ final class _UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredErrorDe
         > {
   const _UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredError,
+      Object?
+    >(
+      'identifierChangeTokenExpiredError',
+      (entity) => entity.identifierChangeTokenExpiredError,
+      (entity, value) => entity.copyWith(
+        identifierChangeTokenExpiredError:
+            value as IdentifierChangeTokenExpiredError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredError
+        .identifierChangeTokenExpiredErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredError
+        .identifierChangeTokenExpiredErrorPointer,
+  ];
+
   String get typeName {
     return 'UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredError';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredError,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredError,
         Object?
       >(
@@ -1737,16 +1809,30 @@ final class _UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredErrorDe
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredError,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1760,19 +1846,49 @@ final class _UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidErrorDe
         > {
   const _UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError,
+      Object?
+    >(
+      'identifierChangeTokenInvalidError',
+      (entity) => entity.identifierChangeTokenInvalidError,
+      (entity, value) => entity.copyWith(
+        identifierChangeTokenInvalidError:
+            value as IdentifierChangeTokenInvalidError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError
+        .identifierChangeTokenInvalidErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError
+        .identifierChangeTokenInvalidErrorPointer,
+  ];
+
   String get typeName {
     return 'UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError,
         Object?
       >(
@@ -1805,16 +1921,30 @@ final class _UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidErrorDe
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1828,14 +1958,51 @@ final class _UpdateCustomerEmailAddressResultNativeAuthStrategyErrorDescriptor
         > {
   const _UpdateCustomerEmailAddressResultNativeAuthStrategyErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      UpdateCustomerEmailAddressResultNativeAuthStrategyError,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      UpdateCustomerEmailAddressResultNativeAuthStrategyError,
+      Object?
+    >(
+      'nativeAuthStrategyError',
+      (entity) => entity.nativeAuthStrategyError,
+      (entity, value) => entity.copyWith(
+        nativeAuthStrategyError: value as NativeAuthStrategyError,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateCustomerEmailAddressResultNativeAuthStrategyError
+        .nativeAuthStrategyErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateCustomerEmailAddressResultNativeAuthStrategyError
+        .nativeAuthStrategyErrorPointer,
+  ];
+
   String get typeName {
     return 'UpdateCustomerEmailAddressResultNativeAuthStrategyError';
   }
 
-  List<Field<UpdateCustomerEmailAddressResultNativeAuthStrategyError, Object?>>
+  List<
+    ZorphyDescriptorField<
+      UpdateCustomerEmailAddressResultNativeAuthStrategyError,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<UpdateCustomerEmailAddressResultNativeAuthStrategyError, Object?>(
+      ZorphyDescriptorField<
+        UpdateCustomerEmailAddressResultNativeAuthStrategyError,
+        Object?
+      >(
         'nativeAuthStrategyError',
         (entity) => entity.nativeAuthStrategyError,
         (entity, value) => entity.copyWith(
@@ -1862,13 +2029,30 @@ final class _UpdateCustomerEmailAddressResultNativeAuthStrategyErrorDescriptor
     );
   }
 
-  Field<UpdateCustomerEmailAddressResultNativeAuthStrategyError, Object?>?
+  ZorphyDescriptorField<
+    UpdateCustomerEmailAddressResultNativeAuthStrategyError,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateCustomerEmailAddressResultNativeAuthStrategyError,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -1879,13 +2063,33 @@ final class _UpdateCustomerEmailAddressResultSuccessDescriptor
     implements ZorphyValueDescriptor<UpdateCustomerEmailAddressResultSuccess> {
   const _UpdateCustomerEmailAddressResultSuccessDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<UpdateCustomerEmailAddressResultSuccess, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UpdateCustomerEmailAddressResultSuccess, Object?>(
+      'success',
+      (entity) => entity.success,
+      (entity, value) => entity.copyWith(success: value as Success),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateCustomerEmailAddressResultSuccess.successPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateCustomerEmailAddressResultSuccess.successPointer,
+  ];
+
   String get typeName {
     return 'UpdateCustomerEmailAddressResultSuccess';
   }
 
-  List<Field<UpdateCustomerEmailAddressResultSuccess, Object?>> get fields {
+  List<ZorphyDescriptorField<UpdateCustomerEmailAddressResultSuccess, Object?>>
+  get fields {
     return [
-      Field<UpdateCustomerEmailAddressResultSuccess, Object?>(
+      ZorphyDescriptorField<UpdateCustomerEmailAddressResultSuccess, Object?>(
         'success',
         (entity) => entity.success,
         (entity, value) => entity.copyWith(success: value as Success),
@@ -1904,14 +2108,85 @@ final class _UpdateCustomerEmailAddressResultSuccessDescriptor
     return UpdateCustomerEmailAddressResultSuccess.fromWire(raw, mode: mode);
   }
 
-  Field<UpdateCustomerEmailAddressResultSuccess, Object?>? fieldByPath(
+  ZorphyDescriptorField<UpdateCustomerEmailAddressResultSuccess, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    UpdateCustomerEmailAddressResultSuccess,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [UpdateCustomerEmailAddressResult] (arrrrny/zorphy#1167).
+final class _UpdateCustomerEmailAddressResultDescriptor
+    implements ZorphyValueDescriptor<UpdateCustomerEmailAddressResult> {
+  const _UpdateCustomerEmailAddressResultDescriptor._();
+
+  static final List<
+    ZorphyDescriptorField<UpdateCustomerEmailAddressResult, Object?>
+  >
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'UpdateCustomerEmailAddressResult';
+  }
+
+  List<ZorphyDescriptorField<UpdateCustomerEmailAddressResult, Object?>>
+  get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(UpdateCustomerEmailAddressResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<UpdateCustomerEmailAddressResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return UpdateCustomerEmailAddressResult.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<UpdateCustomerEmailAddressResult, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UpdateCustomerEmailAddressResult, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -2126,6 +2401,13 @@ final class UpdateCustomerEmailAddressResultWireCodecs {
           UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredError.fromWire(
             wire,
           ).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              UpdateCustomerEmailAddressResultIdentifierChangeTokenExpiredError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
     ),
     ZorphyWireCodecEntry<UpdateCustomerEmailAddressResult>(
       typeName: 'update_customer_email_address_result_identifier_change_token_invalid_error',
@@ -2137,6 +2419,13 @@ final class UpdateCustomerEmailAddressResultWireCodecs {
           UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError.fromWire(
             wire,
           ).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              UpdateCustomerEmailAddressResultIdentifierChangeTokenInvalidError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
     ),
     ZorphyWireCodecEntry<UpdateCustomerEmailAddressResult>(
       typeName:
@@ -2147,6 +2436,13 @@ final class UpdateCustomerEmailAddressResultWireCodecs {
       decode: (Map<String, Object?> wire) =>
           UpdateCustomerEmailAddressResultNativeAuthStrategyError.fromWire(wire)
               .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              UpdateCustomerEmailAddressResultNativeAuthStrategyError.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
     ),
     ZorphyWireCodecEntry<UpdateCustomerEmailAddressResult>(
       typeName: 'update_customer_email_address_result_success',
@@ -2155,6 +2451,13 @@ final class UpdateCustomerEmailAddressResultWireCodecs {
       encode: (UpdateCustomerEmailAddressResult value) => value.toWire(),
       decode: (Map<String, Object?> wire) =>
           UpdateCustomerEmailAddressResultSuccess.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              UpdateCustomerEmailAddressResultSuccess.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
     ),
   ]);
 }

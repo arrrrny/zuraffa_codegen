@@ -227,6 +227,22 @@ class FormSpecMockData {
   }
 }
 
+class FormSpecWireFixtures {
+  FormSpecWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return FormSpecMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('entity'));
+    maps.add(Map<String, Object?>.of(base)..['entity'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -327,18 +343,42 @@ abstract final class FormSpecFields {
 final class _FormSpecDescriptor implements ZorphyValueDescriptor<FormSpec> {
   const _FormSpecDescriptor._();
 
+  static final List<ZorphyDescriptorField<FormSpec, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<FormSpec, Object?>(
+      'entity',
+      (entity) => entity.entity,
+      (entity, value) => entity.copyWith(entity: value as String),
+    )),
+    (ZorphyDescriptorField<FormSpec, Object?>(
+      'debounce',
+      (entity) => entity.debounce,
+      (entity, value) => entity.copyWith(debounce: value as Duration),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    FormSpec.entityPointer,
+    FormSpec.debouncePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    FormSpec.entityPointer,
+    FormSpec.debouncePointer,
+  ];
+
   String get typeName {
     return 'FormSpec';
   }
 
-  List<Field<FormSpec, Object?>> get fields {
+  List<ZorphyDescriptorField<FormSpec, Object?>> get fields {
     return [
-      Field<FormSpec, Object?>(
+      ZorphyDescriptorField<FormSpec, Object?>(
         'entity',
         (entity) => entity.entity,
         (entity, value) => entity.copyWith(entity: value as String),
       ),
-      Field<FormSpec, Object?>(
+      ZorphyDescriptorField<FormSpec, Object?>(
         'debounce',
         (entity) => entity.debounce,
         (entity, value) => entity.copyWith(debounce: value as Duration),
@@ -357,12 +397,24 @@ final class _FormSpecDescriptor implements ZorphyValueDescriptor<FormSpec> {
     return FormSpec.fromWire(raw, mode: mode);
   }
 
-  Field<FormSpec, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<FormSpec, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<FormSpec, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

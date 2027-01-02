@@ -40,6 +40,13 @@ targets:
     builders:
       zorphy:zorphy:
         enabled: true
+        options:
+          # Disable grouped parts (`<= 0`): the repo commits single-part
+          # `*.zorphy.dart` and the vendure fixtures are large; grouping under
+          # 5.0.0 would demand grouped part directives in those sources. Keep
+          # single-part output so the committed parts + freshness gate stay
+          # byte-consistent (issue #2696 zorphy 5.0.0 migration).
+          grouped_part_threshold: 0
         generate_for:
           - lib/**
           - test/**

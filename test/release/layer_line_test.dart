@@ -57,25 +57,27 @@ void main() {
     return Version.parse(match.group(1)!);
   }
 
-  test('layerLine is the hosted line this package resolves', () {
+  test('layerLine is the generated facade line, on the kernel\'s dev.N line', () {
+    // The facade is GENERATED from the kernel (tool/regen_facade.dart /
+    // emitted-facade gate), not a dependency of this generator (#2696: the
+    // published facade is a separate-repo hold zuraffa_codegen no longer pins).
+    // So layerLine must equal the resolved kernel's line and `^layerLine` must
+    // admit it — a stale line emits a constraint the gate cannot resolve (#405).
     expect(
       layerLine,
-      resolved('zuraffa'),
+      resolved('zuraffa_core'),
       reason:
-          'layerLine must be the zuraffa version this package resolves: a '
-          'stale line emits a constraint the gate cannot resolve (#405).',
+          'layerLine is the generated facade line and must match the kernel '
+          'this generator resolves on the 8.0.0-dev.N line (the facade is '
+          'generated from the kernel, not a held dependency).',
     );
-    // The kernel can publish ahead of the facade: the facade lock then holds
-    // at the last hosted release (recorded and justified in
-    // facade_lock_line_test.dart). What the emitted app needs is that
-    // `^layerLine` still ADMITS the kernel this package resolves.
     expect(
       VersionConstraint.parse('^$layerLine')
           .allows(Version.parse(resolved('zuraffa_core'))),
       isTrue,
       reason:
-          'an emitted app pins zuraffa_core to ^$layerLine, which must admit '
-          'the kernel this package resolves (${resolved('zuraffa_core')}).',
+          'an emitted app pins zuraffa to ^$layerLine, which must admit the '
+          'kernel this package resolves (${resolved('zuraffa_core')}).',
     );
   });
 

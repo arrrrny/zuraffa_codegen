@@ -201,6 +201,19 @@ class UpdateOrderInputMockData {
   }
 }
 
+class UpdateOrderInputWireFixtures {
+  UpdateOrderInputWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return UpdateOrderInputMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -279,13 +292,30 @@ final class _UpdateOrderInputDescriptor
     implements ZorphyValueDescriptor<UpdateOrderInput> {
   const _UpdateOrderInputDescriptor._();
 
+  static final List<ZorphyDescriptorField<UpdateOrderInput, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<UpdateOrderInput, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    UpdateOrderInput.customFieldsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    UpdateOrderInput.customFieldsPointer,
+  ];
+
   String get typeName {
     return 'UpdateOrderInput';
   }
 
-  List<Field<UpdateOrderInput, Object?>> get fields {
+  List<ZorphyDescriptorField<UpdateOrderInput, Object?>> get fields {
     return [
-      Field<UpdateOrderInput, Object?>(
+      ZorphyDescriptorField<UpdateOrderInput, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
@@ -304,12 +334,26 @@ final class _UpdateOrderInputDescriptor
     return UpdateOrderInput.fromWire(raw, mode: mode);
   }
 
-  Field<UpdateOrderInput, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<UpdateOrderInput, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<UpdateOrderInput, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

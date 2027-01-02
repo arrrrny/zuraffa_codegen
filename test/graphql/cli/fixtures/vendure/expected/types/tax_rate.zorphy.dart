@@ -347,28 +347,6 @@ final class TaxRate
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<TaxRate, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/category/')) {
-        final nested = TaxCategory.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<TaxRate, TaxCategory>(
-          path: categoryPointer,
-          get: (root) => root.category,
-          set: (root, value) => root.copyWith(category: value),
-        ).then(nested);
-      }
-      if (pointer.startsWith('/zone/')) {
-        final nested = Zone.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<TaxRate, Zone>(
-          path: zonePointer,
-          get: (root) => root.zone,
-          set: (root, value) => root.copyWith(zone: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       categoryPointer => ZorphyLens<TaxRate, Object?>(
         path: categoryPointer,
@@ -935,7 +913,12 @@ final class TaxRatePatch implements ZorphyPatch<TaxRate> {
     );
   }
 
-  static ZorphyBoundaryResult<TaxRatePatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<TaxRatePatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -955,16 +938,20 @@ final class TaxRatePatch implements ZorphyPatch<TaxRate> {
           );
           return map == null
               ? null
-              : TaxCategory.fromWire(map)
-                    .fold<TaxCategory?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/category',
-                        ),
-                      );
-                      return null;
-                    });
+              : TaxCategory.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<TaxCategory?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/category',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return categoryDecoded == null
             ? null
@@ -1025,16 +1012,20 @@ final class TaxRatePatch implements ZorphyPatch<TaxRate> {
           );
           return map == null
               ? null
-              : CustomerGroup.fromWire(map)
-                    .fold<CustomerGroup?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/customerGroup',
-                        ),
-                      );
-                      return null;
-                    });
+              : CustomerGroup.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<CustomerGroup?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/customerGroup',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return customerGroupDecoded == null
             ? null
@@ -1143,7 +1134,12 @@ final class TaxRatePatch implements ZorphyPatch<TaxRate> {
           );
           return map == null
               ? null
-              : Zone.fromWire(map).fold<Zone?>((decoded) => decoded, (error) {
+              : Zone.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Zone?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(error.violations, '$prefix/zone'),
                   );
@@ -1649,6 +1645,87 @@ final class _TaxRateDescriptor
         ZorphySingleKeyDigestible<TaxRate> {
   const _TaxRateDescriptor._();
 
+  static final List<ZorphyDescriptorField<TaxRate, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<TaxRate, Object?>(
+      'category',
+      (entity) => entity.category,
+      (entity, value) => entity.copyWith(category: value as TaxCategory),
+    )),
+    (ZorphyDescriptorField<TaxRate, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<TaxRate, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<TaxRate, Object?>(
+      'customerGroup',
+      (entity) => entity.customerGroup,
+      (entity, value) =>
+          entity.copyWith(customerGroup: value as CustomerGroup?),
+    )),
+    (ZorphyDescriptorField<TaxRate, Object?>(
+      'enabled',
+      (entity) => entity.enabled,
+      (entity, value) => entity.copyWith(enabled: value as bool),
+    )),
+    (ZorphyDescriptorField<TaxRate, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<TaxRate, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<TaxRate, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<TaxRate, Object?>(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as double),
+    )),
+    (ZorphyDescriptorField<TaxRate, Object?>(
+      'zone',
+      (entity) => entity.zone,
+      (entity, value) => entity.copyWith(zone: value as Zone),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    TaxRate.categoryPointer,
+    TaxRate.createdAtPointer,
+    TaxRate.customFieldsPointer,
+    TaxRate.customerGroupPointer,
+    TaxRate.enabledPointer,
+    TaxRate.idPointer,
+    TaxRate.namePointer,
+    TaxRate.updatedAtPointer,
+    TaxRate.valuePointer,
+    TaxRate.zonePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    TaxRate.categoryPointer,
+    TaxRate.createdAtPointer,
+    TaxRate.customFieldsPointer,
+    TaxRate.customerGroupPointer,
+    TaxRate.enabledPointer,
+    TaxRate.idPointer,
+    TaxRate.namePointer,
+    TaxRate.updatedAtPointer,
+    TaxRate.valuePointer,
+    TaxRate.zonePointer,
+  ];
+
   String get typeName {
     return 'TaxRate';
   }
@@ -1662,9 +1739,9 @@ final class _TaxRateDescriptor
     return null;
   }
 
-  List<Field<TaxRate, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<TaxRate, Object?>> get principalKeyFields {
     return [
-      Field<TaxRate, Object?>(
+      ZorphyDescriptorField<TaxRate, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1672,7 +1749,7 @@ final class _TaxRateDescriptor
     ];
   }
 
-  Field<TaxRate, Object?> get principalKeyField {
+  ZorphyDescriptorField<TaxRate, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1736,55 +1813,55 @@ final class _TaxRateDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<TaxRate, Object?>> get fields {
+  List<ZorphyDescriptorField<TaxRate, Object?>> get fields {
     return [
-      Field<TaxRate, Object?>(
+      ZorphyDescriptorField<TaxRate, Object?>(
         'category',
         (entity) => entity.category,
         (entity, value) => entity.copyWith(category: value as TaxCategory),
       ),
-      Field<TaxRate, Object?>(
+      ZorphyDescriptorField<TaxRate, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<TaxRate, Object?>(
+      ZorphyDescriptorField<TaxRate, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<TaxRate, Object?>(
+      ZorphyDescriptorField<TaxRate, Object?>(
         'customerGroup',
         (entity) => entity.customerGroup,
         (entity, value) =>
             entity.copyWith(customerGroup: value as CustomerGroup?),
       ),
-      Field<TaxRate, Object?>(
+      ZorphyDescriptorField<TaxRate, Object?>(
         'enabled',
         (entity) => entity.enabled,
         (entity, value) => entity.copyWith(enabled: value as bool),
       ),
-      Field<TaxRate, Object?>(
+      ZorphyDescriptorField<TaxRate, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<TaxRate, Object?>(
+      ZorphyDescriptorField<TaxRate, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<TaxRate, Object?>(
+      ZorphyDescriptorField<TaxRate, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<TaxRate, Object?>(
+      ZorphyDescriptorField<TaxRate, Object?>(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as double),
       ),
-      Field<TaxRate, Object?>(
+      ZorphyDescriptorField<TaxRate, Object?>(
         'zone',
         (entity) => entity.zone,
         (entity, value) => entity.copyWith(zone: value as Zone),
@@ -1843,20 +1920,12 @@ final class _TaxRateDescriptor
     return entity.id;
   }
 
-  Field<TaxRate, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<TaxRate, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<TaxRate> a, ZorphyPatch<TaxRate> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<TaxRate> composePatches(
@@ -1864,5 +1933,23 @@ final class _TaxRateDescriptor
     ZorphyPatch<TaxRate> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<TaxRate, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

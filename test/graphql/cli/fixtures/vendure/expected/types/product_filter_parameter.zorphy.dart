@@ -541,6 +541,19 @@ class ProductFilterParameterMockData {
   }
 }
 
+class ProductFilterParameterWireFixtures {
+  ProductFilterParameterWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ProductFilterParameterMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -835,45 +848,106 @@ final class _ProductFilterParameterDescriptor
     implements ZorphyValueDescriptor<ProductFilterParameter> {
   const _ProductFilterParameterDescriptor._();
 
+  static final List<ZorphyDescriptorField<ProductFilterParameter, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ProductFilterParameter, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
+    )),
+    (ZorphyDescriptorField<ProductFilterParameter, Object?>(
+      'description',
+      (entity) => entity.description,
+      (entity, value) =>
+          entity.copyWith(description: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<ProductFilterParameter, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as IDOperators?),
+    )),
+    (ZorphyDescriptorField<ProductFilterParameter, Object?>(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) =>
+          entity.copyWith(languageCode: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<ProductFilterParameter, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<ProductFilterParameter, Object?>(
+      'slug',
+      (entity) => entity.slug,
+      (entity, value) => entity.copyWith(slug: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<ProductFilterParameter, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ProductFilterParameter.createdAtPointer,
+    ProductFilterParameter.descriptionPointer,
+    ProductFilterParameter.idPointer,
+    ProductFilterParameter.languageCodePointer,
+    ProductFilterParameter.namePointer,
+    ProductFilterParameter.slugPointer,
+    ProductFilterParameter.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ProductFilterParameter.createdAtPointer,
+    ProductFilterParameter.descriptionPointer,
+    ProductFilterParameter.idPointer,
+    ProductFilterParameter.languageCodePointer,
+    ProductFilterParameter.namePointer,
+    ProductFilterParameter.slugPointer,
+    ProductFilterParameter.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'ProductFilterParameter';
   }
 
-  List<Field<ProductFilterParameter, Object?>> get fields {
+  List<ZorphyDescriptorField<ProductFilterParameter, Object?>> get fields {
     return [
-      Field<ProductFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductFilterParameter, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
       ),
-      Field<ProductFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductFilterParameter, Object?>(
         'description',
         (entity) => entity.description,
         (entity, value) =>
             entity.copyWith(description: value as StringOperators?),
       ),
-      Field<ProductFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductFilterParameter, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as IDOperators?),
       ),
-      Field<ProductFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductFilterParameter, Object?>(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) =>
             entity.copyWith(languageCode: value as StringOperators?),
       ),
-      Field<ProductFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductFilterParameter, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as StringOperators?),
       ),
-      Field<ProductFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductFilterParameter, Object?>(
         'slug',
         (entity) => entity.slug,
         (entity, value) => entity.copyWith(slug: value as StringOperators?),
       ),
-      Field<ProductFilterParameter, Object?>(
+      ZorphyDescriptorField<ProductFilterParameter, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
@@ -892,12 +966,25 @@ final class _ProductFilterParameterDescriptor
     return ProductFilterParameter.fromWire(raw, mode: mode);
   }
 
-  Field<ProductFilterParameter, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ProductFilterParameter, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ProductFilterParameter, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

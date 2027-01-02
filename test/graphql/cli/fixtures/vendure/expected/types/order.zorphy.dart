@@ -415,13 +415,14 @@ final class Order
       violations,
     );
     final Object? raw_currencyCode = rawMap['currencyCode'];
-    final CurrencyCode? _currencyCode =
-        ZorphyPatchWire.enumByName<CurrencyCode>(
-          CurrencyCode.values,
-          raw_currencyCode,
-          currencyCodePointer,
-          violations,
-        );
+    final CurrencyCode? _currencyCode = _boundaryEnumFromWire<CurrencyCode>(
+      CurrencyCode.values,
+      raw_currencyCode,
+      (v) => CurrencyCode.fromWire(v),
+      currencyCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_customFields = rawMap['customFields'];
     Object? _customFields;
     if (raw_customFields != null) {
@@ -813,11 +814,13 @@ final class Order
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final OrderType? _type = ZorphyPatchWire.enumByName<OrderType>(
+    final OrderType? _type = _boundaryEnumFromWire<OrderType>(
       OrderType.values,
       raw_type,
+      (v) => OrderType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_updatedAt = rawMap['updatedAt'];
     final DateTime? _updatedAt = _boundaryDateTime(
@@ -882,7 +885,7 @@ final class Order
     map['code'] = this.code;
     map['couponCodes'] = this.couponCodes;
     map['createdAt'] = this.createdAt.toIso8601String();
-    map['currencyCode'] = this.currencyCode.name;
+    map['currencyCode'] = this.currencyCode.toWire();
     final _customFields = this.customFields;
     if (_customFields != null) {
       map['customFields'] = _customFields;
@@ -942,7 +945,7 @@ final class Order
     map['total'] = this.total;
     map['totalQuantity'] = this.totalQuantity;
     map['totalWithTax'] = this.totalWithTax;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['updatedAt'] = this.updatedAt.toIso8601String();
     return map;
   }
@@ -962,19 +965,6 @@ final class Order
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<Order, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/history/')) {
-        final nested = HistoryEntryList.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<Order, HistoryEntryList>(
-          path: historyPointer,
-          get: (root) => root.history,
-          set: (root, value) => root.copyWith(history: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       activePointer => ZorphyLens<Order, Object?>(
         path: activePointer,
@@ -2734,11 +2724,7 @@ final class OrderPatch implements ZorphyPatch<Order> {
           ? target.history
           : this.history.valueOrNull,
       id: this.id.isUnchanged ? target.id : this.id.valueOrNull,
-      lines: this.lines.isUnchanged
-          ? target.lines
-          : this.lines.isDelta
-          ? this.lines.deltaOrNull!.apply(target.lines)
-          : this.lines.valueOrNull,
+      lines: this.lines.isUnchanged ? target.lines : this.lines.valueOrNull,
       orderPlacedAt: this.orderPlacedAt.isUnchanged
           ? target.orderPlacedAt
           : this.orderPlacedAt.valueOrNull,
@@ -2747,8 +2733,6 @@ final class OrderPatch implements ZorphyPatch<Order> {
           : this.payments.valueOrNull,
       promotions: this.promotions.isUnchanged
           ? target.promotions
-          : this.promotions.isDelta
-          ? this.promotions.deltaOrNull!.apply(target.promotions)
           : this.promotions.valueOrNull,
       shipping: this.shipping.isUnchanged
           ? target.shipping
@@ -2758,8 +2742,6 @@ final class OrderPatch implements ZorphyPatch<Order> {
           : this.shippingAddress.valueOrNull,
       shippingLines: this.shippingLines.isUnchanged
           ? target.shippingLines
-          : this.shippingLines.isDelta
-          ? this.shippingLines.deltaOrNull!.apply(target.shippingLines)
           : this.shippingLines.valueOrNull,
       shippingWithTax: this.shippingWithTax.isUnchanged
           ? target.shippingWithTax
@@ -2773,8 +2755,6 @@ final class OrderPatch implements ZorphyPatch<Order> {
           : this.subTotalWithTax.valueOrNull,
       surcharges: this.surcharges.isUnchanged
           ? target.surcharges
-          : this.surcharges.isDelta
-          ? this.surcharges.deltaOrNull!.apply(target.surcharges)
           : this.surcharges.valueOrNull,
       taxSummary: this.taxSummary.isUnchanged
           ? target.taxSummary
@@ -2827,59 +2807,21 @@ final class OrderPatch implements ZorphyPatch<Order> {
           : next.fulfillments,
       history: next.history.isUnchanged ? this.history : next.history,
       id: next.id.isUnchanged ? this.id : next.id,
-      lines: next.lines.isUnchanged
-          ? this.lines
-          : next.lines.isSet
-          ? next.lines
-          : this.lines.isUnchanged
-          ? next.lines
-          : this.lines.isDelta
-          ? PatchValue.delta(
-              this.lines.deltaOrNull!.compose(next.lines.deltaOrNull!),
-            )
-          : PatchValue.set(
-              next.lines.deltaOrNull!.apply(this.lines.valueOrNull!),
-            ),
+      lines: next.lines.isUnchanged ? this.lines : next.lines,
       orderPlacedAt: next.orderPlacedAt.isUnchanged
           ? this.orderPlacedAt
           : next.orderPlacedAt,
       payments: next.payments.isUnchanged ? this.payments : next.payments,
       promotions: next.promotions.isUnchanged
           ? this.promotions
-          : next.promotions.isSet
-          ? next.promotions
-          : this.promotions.isUnchanged
-          ? next.promotions
-          : this.promotions.isDelta
-          ? PatchValue.delta(
-              this.promotions.deltaOrNull!.compose(
-                next.promotions.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.promotions.deltaOrNull!.apply(this.promotions.valueOrNull!),
-            ),
+          : next.promotions,
       shipping: next.shipping.isUnchanged ? this.shipping : next.shipping,
       shippingAddress: next.shippingAddress.isUnchanged
           ? this.shippingAddress
           : next.shippingAddress,
       shippingLines: next.shippingLines.isUnchanged
           ? this.shippingLines
-          : next.shippingLines.isSet
-          ? next.shippingLines
-          : this.shippingLines.isUnchanged
-          ? next.shippingLines
-          : this.shippingLines.isDelta
-          ? PatchValue.delta(
-              this.shippingLines.deltaOrNull!.compose(
-                next.shippingLines.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.shippingLines.deltaOrNull!.apply(
-                this.shippingLines.valueOrNull!,
-              ),
-            ),
+          : next.shippingLines,
       shippingWithTax: next.shippingWithTax.isUnchanged
           ? this.shippingWithTax
           : next.shippingWithTax,
@@ -2890,19 +2832,7 @@ final class OrderPatch implements ZorphyPatch<Order> {
           : next.subTotalWithTax,
       surcharges: next.surcharges.isUnchanged
           ? this.surcharges
-          : next.surcharges.isSet
-          ? next.surcharges
-          : this.surcharges.isUnchanged
-          ? next.surcharges
-          : this.surcharges.isDelta
-          ? PatchValue.delta(
-              this.surcharges.deltaOrNull!.compose(
-                next.surcharges.deltaOrNull!,
-              ),
-            )
-          : PatchValue.set(
-              next.surcharges.deltaOrNull!.apply(this.surcharges.valueOrNull!),
-            ),
+          : next.surcharges,
       taxSummary: next.taxSummary.isUnchanged
           ? this.taxSummary
           : next.taxSummary,
@@ -2959,8 +2889,6 @@ final class OrderPatch implements ZorphyPatch<Order> {
           : PatchValue.set(before.id),
       lines: this.lines.isUnchanged
           ? const PatchValue.unchanged()
-          : this.lines.isDelta
-          ? PatchValue.delta(this.lines.deltaOrNull!.invert(before.lines))
           : PatchValue.set(before.lines),
       orderPlacedAt: this.orderPlacedAt.isUnchanged
           ? const PatchValue.unchanged()
@@ -2970,10 +2898,6 @@ final class OrderPatch implements ZorphyPatch<Order> {
           : PatchValue.set(before.payments),
       promotions: this.promotions.isUnchanged
           ? const PatchValue.unchanged()
-          : this.promotions.isDelta
-          ? PatchValue.delta(
-              this.promotions.deltaOrNull!.invert(before.promotions),
-            )
           : PatchValue.set(before.promotions),
       shipping: this.shipping.isUnchanged
           ? const PatchValue.unchanged()
@@ -2983,10 +2907,6 @@ final class OrderPatch implements ZorphyPatch<Order> {
           : PatchValue.set(before.shippingAddress),
       shippingLines: this.shippingLines.isUnchanged
           ? const PatchValue.unchanged()
-          : this.shippingLines.isDelta
-          ? PatchValue.delta(
-              this.shippingLines.deltaOrNull!.invert(before.shippingLines),
-            )
           : PatchValue.set(before.shippingLines),
       shippingWithTax: this.shippingWithTax.isUnchanged
           ? const PatchValue.unchanged()
@@ -3002,10 +2922,6 @@ final class OrderPatch implements ZorphyPatch<Order> {
           : PatchValue.set(before.subTotalWithTax),
       surcharges: this.surcharges.isUnchanged
           ? const PatchValue.unchanged()
-          : this.surcharges.isDelta
-          ? PatchValue.delta(
-              this.surcharges.deltaOrNull!.invert(before.surcharges),
-            )
           : PatchValue.set(before.surcharges),
       taxSummary: this.taxSummary.isUnchanged
           ? const PatchValue.unchanged()
@@ -3064,10 +2980,6 @@ final class OrderPatch implements ZorphyPatch<Order> {
       wire['lines'] = this.lines.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.lines.isDelta)
-      wire['lines'] = (this.lines.deltaOrNull! as ListPatchDelta<OrderLine>)
-          .mapElements((element) => element.toWire())
-          .toWire();
     if (this.orderPlacedAt.isSet)
       wire['orderPlacedAt'] = this.orderPlacedAt.valueOrNull?.toIso8601String();
     if (this.payments.isSet)
@@ -3078,11 +2990,6 @@ final class OrderPatch implements ZorphyPatch<Order> {
       wire['promotions'] = this.promotions.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.promotions.isDelta)
-      wire['promotions'] =
-          (this.promotions.deltaOrNull! as ListPatchDelta<Promotion>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.shipping.isSet) wire['shipping'] = this.shipping.valueOrNull;
     if (this.shippingAddress.isSet)
       wire['shippingAddress'] = this.shippingAddress.valueOrNull?.toWire();
@@ -3090,11 +2997,6 @@ final class OrderPatch implements ZorphyPatch<Order> {
       wire['shippingLines'] = this.shippingLines.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.shippingLines.isDelta)
-      wire['shippingLines'] =
-          (this.shippingLines.deltaOrNull! as ListPatchDelta<ShippingLine>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.shippingWithTax.isSet)
       wire['shippingWithTax'] = this.shippingWithTax.valueOrNull;
     if (this.state.isSet) wire['state'] = this.state.valueOrNull;
@@ -3105,11 +3007,6 @@ final class OrderPatch implements ZorphyPatch<Order> {
       wire['surcharges'] = this.surcharges.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.surcharges.isDelta)
-      wire['surcharges'] =
-          (this.surcharges.deltaOrNull! as ListPatchDelta<Surcharge>)
-              .mapElements((element) => element.toWire())
-              .toWire();
     if (this.taxSummary.isSet)
       wire['taxSummary'] = this.taxSummary.valueOrNull
           ?.map((element) => element.toWire())
@@ -3179,13 +3076,7 @@ final class OrderPatch implements ZorphyPatch<Order> {
         ? PatchValue<String>.set(next.id)
         : const PatchValue<String>.unchanged();
     final patch_lines = !zorphyCollectionEquals(previous.lines, next.lines)
-        ? PatchValue<List<OrderLine>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.lines,
-              next.lines,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<OrderLine>>.set(next.lines)
         : const PatchValue<List<OrderLine>>.unchanged();
     final patch_orderPlacedAt = previous.orderPlacedAt != next.orderPlacedAt
         ? PatchValue<DateTime?>.set(next.orderPlacedAt)
@@ -3196,13 +3087,7 @@ final class OrderPatch implements ZorphyPatch<Order> {
         : const PatchValue<List<Payment>?>.unchanged();
     final patch_promotions =
         !zorphyCollectionEquals(previous.promotions, next.promotions)
-        ? PatchValue<List<Promotion>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.promotions,
-              next.promotions,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<Promotion>>.set(next.promotions)
         : const PatchValue<List<Promotion>>.unchanged();
     final patch_shipping = previous.shipping != next.shipping
         ? PatchValue<double>.set(next.shipping)
@@ -3213,13 +3098,7 @@ final class OrderPatch implements ZorphyPatch<Order> {
         : const PatchValue<OrderAddress?>.unchanged();
     final patch_shippingLines =
         !zorphyCollectionEquals(previous.shippingLines, next.shippingLines)
-        ? PatchValue<List<ShippingLine>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.shippingLines,
-              next.shippingLines,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<ShippingLine>>.set(next.shippingLines)
         : const PatchValue<List<ShippingLine>>.unchanged();
     final patch_shippingWithTax =
         previous.shippingWithTax != next.shippingWithTax
@@ -3237,13 +3116,7 @@ final class OrderPatch implements ZorphyPatch<Order> {
         : const PatchValue<double>.unchanged();
     final patch_surcharges =
         !zorphyCollectionEquals(previous.surcharges, next.surcharges)
-        ? PatchValue<List<Surcharge>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.surcharges,
-              next.surcharges,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<Surcharge>>.set(next.surcharges)
         : const PatchValue<List<Surcharge>>.unchanged();
     final patch_taxSummary =
         !zorphyCollectionEquals(previous.taxSummary, next.taxSummary)
@@ -3298,7 +3171,12 @@ final class OrderPatch implements ZorphyPatch<Order> {
     );
   }
 
-  static ZorphyBoundaryResult<OrderPatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<OrderPatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -3337,16 +3215,20 @@ final class OrderPatch implements ZorphyPatch<Order> {
           );
           return map == null
               ? null
-              : OrderAddress.fromWire(map)
-                    .fold<OrderAddress?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/billingAddress',
-                        ),
-                      );
-                      return null;
-                    });
+              : OrderAddress.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<OrderAddress?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/billingAddress',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return billingAddressDecoded == null
             ? null
@@ -3420,6 +3302,7 @@ final class OrderPatch implements ZorphyPatch<Order> {
           rawValue,
           '$prefix/currencyCode',
           violations,
+          mode: mode,
         );
         return currencyCodeDecoded == null
             ? null
@@ -3462,16 +3345,20 @@ final class OrderPatch implements ZorphyPatch<Order> {
           );
           return map == null
               ? null
-              : Customer.fromWire(map)
-                    .fold<Customer?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/customer',
-                        ),
-                      );
-                      return null;
-                    });
+              : Customer.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Customer?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/customer',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return customerDecoded == null
             ? null
@@ -3498,13 +3385,17 @@ final class OrderPatch implements ZorphyPatch<Order> {
             );
             return map == null
                 ? null
-                : Discount.fromWire(map)
-                      .fold<Discount?>((decoded) => decoded, (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      });
+                : Discount.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Discount?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
           })(),
         );
         return discountsDecoded == null
@@ -3533,13 +3424,17 @@ final class OrderPatch implements ZorphyPatch<Order> {
             );
             return map == null
                 ? null
-                : Fulfillment.fromWire(map)
-                      .fold<Fulfillment?>((decoded) => decoded, (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      });
+                : Fulfillment.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Fulfillment?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
           })(),
         );
         return fulfillmentsDecoded == null
@@ -3565,6 +3460,9 @@ final class OrderPatch implements ZorphyPatch<Order> {
               ? null
               : HistoryEntryList.fromWire(
                   map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
                 ).fold<HistoryEntryList?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(error.violations, '$prefix/history'),
@@ -3601,70 +3499,34 @@ final class OrderPatch implements ZorphyPatch<Order> {
         violations,
       );
       linesValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<OrderLine>(
-            rawValue,
-            '$prefix/lines',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : OrderLine.fromWire(map).fold<OrderLine?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
+        final linesDecoded = ZorphyPatchWire.listValue<OrderLine>(
+          rawValue,
+          '$prefix/lines',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : OrderLine.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<OrderLine?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
                     );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<OrderLine>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<OrderLine>(
-            rawValue,
-            '$prefix/lines',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : OrderLine.fromWire(map).fold<OrderLine?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<OrderLine>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/lines',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return linesDecoded == null
+            ? null
+            : PatchValue<List<OrderLine>>.set(linesDecoded);
       })();
     }
     PatchValue<DateTime?>? orderPlacedAtValue;
@@ -3707,13 +3569,17 @@ final class OrderPatch implements ZorphyPatch<Order> {
             );
             return map == null
                 ? null
-                : Payment.fromWire(map)
-                      .fold<Payment?>((decoded) => decoded, (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      });
+                : Payment.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Payment?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
           })(),
         );
         return paymentsDecoded == null
@@ -3729,70 +3595,34 @@ final class OrderPatch implements ZorphyPatch<Order> {
         violations,
       );
       promotionsValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<Promotion>(
-            rawValue,
-            '$prefix/promotions',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Promotion.fromWire(map).fold<Promotion?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
+        final promotionsDecoded = ZorphyPatchWire.listValue<Promotion>(
+          rawValue,
+          '$prefix/promotions',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : Promotion.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Promotion?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
                     );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Promotion>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<Promotion>(
-            rawValue,
-            '$prefix/promotions',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Promotion.fromWire(map).fold<Promotion?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Promotion>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/promotions',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return promotionsDecoded == null
+            ? null
+            : PatchValue<List<Promotion>>.set(promotionsDecoded);
       })();
     }
     PatchValue<double>? shippingValue;
@@ -3830,16 +3660,20 @@ final class OrderPatch implements ZorphyPatch<Order> {
           );
           return map == null
               ? null
-              : OrderAddress.fromWire(map)
-                    .fold<OrderAddress?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/shippingAddress',
-                        ),
-                      );
-                      return null;
-                    });
+              : OrderAddress.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<OrderAddress?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/shippingAddress',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return shippingAddressDecoded == null
             ? null
@@ -3854,70 +3688,34 @@ final class OrderPatch implements ZorphyPatch<Order> {
         violations,
       );
       shippingLinesValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<ShippingLine>(
-            rawValue,
-            '$prefix/shippingLines',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : ShippingLine.fromWire(map).fold<ShippingLine?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
+        final shippingLinesDecoded = ZorphyPatchWire.listValue<ShippingLine>(
+          rawValue,
+          '$prefix/shippingLines',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : ShippingLine.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<ShippingLine?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
                     );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<ShippingLine>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<ShippingLine>(
-            rawValue,
-            '$prefix/shippingLines',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : ShippingLine.fromWire(map).fold<ShippingLine?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<ShippingLine>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/shippingLines',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return shippingLinesDecoded == null
+            ? null
+            : PatchValue<List<ShippingLine>>.set(shippingLinesDecoded);
       })();
     }
     PatchValue<double>? shippingWithTaxValue;
@@ -4000,70 +3798,34 @@ final class OrderPatch implements ZorphyPatch<Order> {
         violations,
       );
       surchargesValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<Surcharge>(
-            rawValue,
-            '$prefix/surcharges',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Surcharge.fromWire(map).fold<Surcharge?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
+        final surchargesDecoded = ZorphyPatchWire.listValue<Surcharge>(
+          rawValue,
+          '$prefix/surcharges',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : Surcharge.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Surcharge?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
                     );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Surcharge>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<Surcharge>(
-            rawValue,
-            '$prefix/surcharges',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Surcharge.fromWire(map).fold<Surcharge?>(
-                      (decoded) => decoded,
-                      (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      },
-                    );
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Surcharge>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/surcharges',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return surchargesDecoded == null
+            ? null
+            : PatchValue<List<Surcharge>>.set(surchargesDecoded);
       })();
     }
     PatchValue<List<OrderTaxSummary>>? taxSummaryValue;
@@ -4086,13 +3848,17 @@ final class OrderPatch implements ZorphyPatch<Order> {
             );
             return map == null
                 ? null
-                : OrderTaxSummary.fromWire(map)
-                      .fold<OrderTaxSummary?>((decoded) => decoded, (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      });
+                : OrderTaxSummary.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<OrderTaxSummary?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
           })(),
         );
         return taxSummaryDecoded == null
@@ -4167,6 +3933,7 @@ final class OrderPatch implements ZorphyPatch<Order> {
           rawValue,
           '$prefix/type',
           violations,
+          mode: mode,
         );
         return typeDecoded == null
             ? null
@@ -4539,6 +4306,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [Order] — one per writable field.
@@ -5358,6 +5161,231 @@ final class _OrderDescriptor
         ZorphySingleKeyDigestible<Order> {
   const _OrderDescriptor._();
 
+  static final List<ZorphyDescriptorField<Order, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Order, Object?>(
+      'active',
+      (entity) => entity.active,
+      (entity, value) => entity.copyWith(active: value as bool),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'billingAddress',
+      (entity) => entity.billingAddress,
+      (entity, value) =>
+          entity.copyWith(billingAddress: value as OrderAddress?),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'couponCodes',
+      (entity) => entity.couponCodes,
+      (entity, value) => entity.copyWith(couponCodes: value as List<String>),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'currencyCode',
+      (entity) => entity.currencyCode,
+      (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'customer',
+      (entity) => entity.customer,
+      (entity, value) => entity.copyWith(customer: value as Customer?),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'discounts',
+      (entity) => entity.discounts,
+      (entity, value) => entity.copyWith(discounts: value as List<Discount>),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'fulfillments',
+      (entity) => entity.fulfillments,
+      (entity, value) =>
+          entity.copyWith(fulfillments: value as List<Fulfillment>?),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'history',
+      (entity) => entity.history,
+      (entity, value) => entity.copyWith(history: value as HistoryEntryList),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'lines',
+      (entity) => entity.lines,
+      (entity, value) => entity.copyWith(lines: value as List<OrderLine>),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'orderPlacedAt',
+      (entity) => entity.orderPlacedAt,
+      (entity, value) => entity.copyWith(orderPlacedAt: value as DateTime?),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'payments',
+      (entity) => entity.payments,
+      (entity, value) => entity.copyWith(payments: value as List<Payment>?),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'promotions',
+      (entity) => entity.promotions,
+      (entity, value) => entity.copyWith(promotions: value as List<Promotion>),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'shipping',
+      (entity) => entity.shipping,
+      (entity, value) => entity.copyWith(shipping: value as double),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'shippingAddress',
+      (entity) => entity.shippingAddress,
+      (entity, value) =>
+          entity.copyWith(shippingAddress: value as OrderAddress?),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'shippingLines',
+      (entity) => entity.shippingLines,
+      (entity, value) =>
+          entity.copyWith(shippingLines: value as List<ShippingLine>),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'shippingWithTax',
+      (entity) => entity.shippingWithTax,
+      (entity, value) => entity.copyWith(shippingWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'subTotal',
+      (entity) => entity.subTotal,
+      (entity, value) => entity.copyWith(subTotal: value as double),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'subTotalWithTax',
+      (entity) => entity.subTotalWithTax,
+      (entity, value) => entity.copyWith(subTotalWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'surcharges',
+      (entity) => entity.surcharges,
+      (entity, value) => entity.copyWith(surcharges: value as List<Surcharge>),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'taxSummary',
+      (entity) => entity.taxSummary,
+      (entity, value) =>
+          entity.copyWith(taxSummary: value as List<OrderTaxSummary>),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'total',
+      (entity) => entity.total,
+      (entity, value) => entity.copyWith(total: value as double),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'totalQuantity',
+      (entity) => entity.totalQuantity,
+      (entity, value) => entity.copyWith(totalQuantity: value as int),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'totalWithTax',
+      (entity) => entity.totalWithTax,
+      (entity, value) => entity.copyWith(totalWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as OrderType),
+    )),
+    (ZorphyDescriptorField<Order, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Order.activePointer,
+    Order.billingAddressPointer,
+    Order.codePointer,
+    Order.couponCodesPointer,
+    Order.createdAtPointer,
+    Order.currencyCodePointer,
+    Order.customFieldsPointer,
+    Order.customerPointer,
+    Order.discountsPointer,
+    Order.fulfillmentsPointer,
+    Order.historyPointer,
+    Order.idPointer,
+    Order.linesPointer,
+    Order.orderPlacedAtPointer,
+    Order.paymentsPointer,
+    Order.promotionsPointer,
+    Order.shippingPointer,
+    Order.shippingAddressPointer,
+    Order.shippingLinesPointer,
+    Order.shippingWithTaxPointer,
+    Order.statePointer,
+    Order.subTotalPointer,
+    Order.subTotalWithTaxPointer,
+    Order.surchargesPointer,
+    Order.taxSummaryPointer,
+    Order.totalPointer,
+    Order.totalQuantityPointer,
+    Order.totalWithTaxPointer,
+    Order.typePointer,
+    Order.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Order.activePointer,
+    Order.billingAddressPointer,
+    Order.codePointer,
+    Order.couponCodesPointer,
+    Order.createdAtPointer,
+    Order.currencyCodePointer,
+    Order.customFieldsPointer,
+    Order.customerPointer,
+    Order.discountsPointer,
+    Order.fulfillmentsPointer,
+    Order.historyPointer,
+    Order.idPointer,
+    Order.linesPointer,
+    Order.orderPlacedAtPointer,
+    Order.paymentsPointer,
+    Order.promotionsPointer,
+    Order.shippingPointer,
+    Order.shippingAddressPointer,
+    Order.shippingLinesPointer,
+    Order.shippingWithTaxPointer,
+    Order.statePointer,
+    Order.subTotalPointer,
+    Order.subTotalWithTaxPointer,
+    Order.surchargesPointer,
+    Order.taxSummaryPointer,
+    Order.totalPointer,
+    Order.totalQuantityPointer,
+    Order.totalWithTaxPointer,
+    Order.typePointer,
+    Order.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'Order';
   }
@@ -5371,9 +5399,9 @@ final class _OrderDescriptor
     return null;
   }
 
-  List<Field<Order, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Order, Object?>> get principalKeyFields {
     return [
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -5381,7 +5409,7 @@ final class _OrderDescriptor
     ];
   }
 
-  Field<Order, Object?> get principalKeyField {
+  ZorphyDescriptorField<Order, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -5445,161 +5473,161 @@ final class _OrderDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Order, Object?>> get fields {
+  List<ZorphyDescriptorField<Order, Object?>> get fields {
     return [
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'active',
         (entity) => entity.active,
         (entity, value) => entity.copyWith(active: value as bool),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'billingAddress',
         (entity) => entity.billingAddress,
         (entity, value) =>
             entity.copyWith(billingAddress: value as OrderAddress?),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'couponCodes',
         (entity) => entity.couponCodes,
         (entity, value) => entity.copyWith(couponCodes: value as List<String>),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'currencyCode',
         (entity) => entity.currencyCode,
         (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'customer',
         (entity) => entity.customer,
         (entity, value) => entity.copyWith(customer: value as Customer?),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'discounts',
         (entity) => entity.discounts,
         (entity, value) => entity.copyWith(discounts: value as List<Discount>),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'fulfillments',
         (entity) => entity.fulfillments,
         (entity, value) =>
             entity.copyWith(fulfillments: value as List<Fulfillment>?),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'history',
         (entity) => entity.history,
         (entity, value) => entity.copyWith(history: value as HistoryEntryList),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'lines',
         (entity) => entity.lines,
         (entity, value) => entity.copyWith(lines: value as List<OrderLine>),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'orderPlacedAt',
         (entity) => entity.orderPlacedAt,
         (entity, value) => entity.copyWith(orderPlacedAt: value as DateTime?),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'payments',
         (entity) => entity.payments,
         (entity, value) => entity.copyWith(payments: value as List<Payment>?),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'promotions',
         (entity) => entity.promotions,
         (entity, value) =>
             entity.copyWith(promotions: value as List<Promotion>),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'shipping',
         (entity) => entity.shipping,
         (entity, value) => entity.copyWith(shipping: value as double),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'shippingAddress',
         (entity) => entity.shippingAddress,
         (entity, value) =>
             entity.copyWith(shippingAddress: value as OrderAddress?),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'shippingLines',
         (entity) => entity.shippingLines,
         (entity, value) =>
             entity.copyWith(shippingLines: value as List<ShippingLine>),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'shippingWithTax',
         (entity) => entity.shippingWithTax,
         (entity, value) => entity.copyWith(shippingWithTax: value as double),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'subTotal',
         (entity) => entity.subTotal,
         (entity, value) => entity.copyWith(subTotal: value as double),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'subTotalWithTax',
         (entity) => entity.subTotalWithTax,
         (entity, value) => entity.copyWith(subTotalWithTax: value as double),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'surcharges',
         (entity) => entity.surcharges,
         (entity, value) =>
             entity.copyWith(surcharges: value as List<Surcharge>),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'taxSummary',
         (entity) => entity.taxSummary,
         (entity, value) =>
             entity.copyWith(taxSummary: value as List<OrderTaxSummary>),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'total',
         (entity) => entity.total,
         (entity, value) => entity.copyWith(total: value as double),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'totalQuantity',
         (entity) => entity.totalQuantity,
         (entity, value) => entity.copyWith(totalQuantity: value as int),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'totalWithTax',
         (entity) => entity.totalWithTax,
         (entity, value) => entity.copyWith(totalWithTax: value as double),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as OrderType),
       ),
-      Field<Order, Object?>(
+      ZorphyDescriptorField<Order, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -5658,20 +5686,12 @@ final class _OrderDescriptor
     return entity.id;
   }
 
-  Field<Order, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Order, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<Order> a, ZorphyPatch<Order> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Order> composePatches(
@@ -5679,5 +5699,23 @@ final class _OrderDescriptor
     ZorphyPatch<Order> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Order, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

@@ -192,6 +192,24 @@ class NumberRangeMockData {
   }
 }
 
+class NumberRangeWireFixtures {
+  NumberRangeWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return NumberRangeMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('end'));
+    maps.add(Map<String, Object?>.of(base)..['end'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('start'));
+    maps.add(Map<String, Object?>.of(base)..['start'] = 'not-a-number');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -301,18 +319,42 @@ final class _NumberRangeDescriptor
     implements ZorphyValueDescriptor<NumberRange> {
   const _NumberRangeDescriptor._();
 
+  static final List<ZorphyDescriptorField<NumberRange, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<NumberRange, Object?>(
+      'end',
+      (entity) => entity.end,
+      (entity, value) => entity.copyWith(end: value as double),
+    )),
+    (ZorphyDescriptorField<NumberRange, Object?>(
+      'start',
+      (entity) => entity.start,
+      (entity, value) => entity.copyWith(start: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    NumberRange.endPointer,
+    NumberRange.startPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    NumberRange.endPointer,
+    NumberRange.startPointer,
+  ];
+
   String get typeName {
     return 'NumberRange';
   }
 
-  List<Field<NumberRange, Object?>> get fields {
+  List<ZorphyDescriptorField<NumberRange, Object?>> get fields {
     return [
-      Field<NumberRange, Object?>(
+      ZorphyDescriptorField<NumberRange, Object?>(
         'end',
         (entity) => entity.end,
         (entity, value) => entity.copyWith(end: value as double),
       ),
-      Field<NumberRange, Object?>(
+      ZorphyDescriptorField<NumberRange, Object?>(
         'start',
         (entity) => entity.start,
         (entity, value) => entity.copyWith(start: value as double),
@@ -331,12 +373,24 @@ final class _NumberRangeDescriptor
     return NumberRange.fromWire(raw, mode: mode);
   }
 
-  Field<NumberRange, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<NumberRange, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<NumberRange, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

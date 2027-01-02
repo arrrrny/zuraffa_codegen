@@ -203,6 +203,24 @@ class ConfigArgInputMockData {
   }
 }
 
+class ConfigArgInputWireFixtures {
+  ConfigArgInputWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ConfigArgInputMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -303,18 +321,42 @@ final class _ConfigArgInputDescriptor
     implements ZorphyValueDescriptor<ConfigArgInput> {
   const _ConfigArgInputDescriptor._();
 
+  static final List<ZorphyDescriptorField<ConfigArgInput, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ConfigArgInput, Object?>(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<ConfigArgInput, Object?>(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ConfigArgInput.namePointer,
+    ConfigArgInput.valuePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ConfigArgInput.namePointer,
+    ConfigArgInput.valuePointer,
+  ];
+
   String get typeName {
     return 'ConfigArgInput';
   }
 
-  List<Field<ConfigArgInput, Object?>> get fields {
+  List<ZorphyDescriptorField<ConfigArgInput, Object?>> get fields {
     return [
-      Field<ConfigArgInput, Object?>(
+      ZorphyDescriptorField<ConfigArgInput, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<ConfigArgInput, Object?>(
+      ZorphyDescriptorField<ConfigArgInput, Object?>(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
@@ -333,12 +375,26 @@ final class _ConfigArgInputDescriptor
     return ConfigArgInput.fromWire(raw, mode: mode);
   }
 
-  Field<ConfigArgInput, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ConfigArgInput, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ConfigArgInput, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

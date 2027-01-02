@@ -55,7 +55,7 @@ void main() {
       // this generator does not target. Assert the real pin: .75.
       expect(
         core,
-        '^8.0.0-dev.75',
+        '^8.0.0-dev.80',
         reason:
             'zuraffa_core must be pinned to the resolvable '
             '8.0.0-dev.75 hosted release',
@@ -78,7 +78,7 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.75',
+      '8.0.0-dev.80',
       reason:
           'lock must pin the resolvable zuraffa_core 8.0.0-dev.75 '
           'hosted release',
@@ -96,8 +96,8 @@ void main() {
       // which 3.11.9 satisfies — the facade moved onto the current line once
       // its release published (facade_lock_line_test holds no exception any
       // more).
-      const constraint = {'zorphy': '3.11.9', 'zorphy_annotation': '3.11.9'};
-      const locked = {'zorphy': '3.11.9', 'zorphy_annotation': '3.11.9'};
+      const constraint = {'zorphy': '5.0.0', 'zorphy_annotation': '5.0.0'};
+      const locked = {'zorphy': '5.0.1', 'zorphy_annotation': '5.0.1'};
       final doc = _pubspec(File('pubspec.yaml'));
       final deps = doc['dependencies'] as YamlMap;
       for (final entry in constraint.entries) {

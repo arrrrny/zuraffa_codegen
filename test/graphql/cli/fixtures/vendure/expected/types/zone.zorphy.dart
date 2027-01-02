@@ -491,8 +491,6 @@ final class ZonePatch implements ZorphyPatch<Zone> {
       id: this.id.isUnchanged ? target.id : this.id.valueOrNull,
       members: this.members.isUnchanged
           ? target.members
-          : this.members.isDelta
-          ? this.members.deltaOrNull!.apply(target.members)
           : this.members.valueOrNull,
       name: this.name.isUnchanged ? target.name : this.name.valueOrNull,
       updatedAt: this.updatedAt.isUnchanged
@@ -518,19 +516,7 @@ final class ZonePatch implements ZorphyPatch<Zone> {
           ? this.customFields
           : next.customFields,
       id: next.id.isUnchanged ? this.id : next.id,
-      members: next.members.isUnchanged
-          ? this.members
-          : next.members.isSet
-          ? next.members
-          : this.members.isUnchanged
-          ? next.members
-          : this.members.isDelta
-          ? PatchValue.delta(
-              this.members.deltaOrNull!.compose(next.members.deltaOrNull!),
-            )
-          : PatchValue.set(
-              next.members.deltaOrNull!.apply(this.members.valueOrNull!),
-            ),
+      members: next.members.isUnchanged ? this.members : next.members,
       name: next.name.isUnchanged ? this.name : next.name,
       updatedAt: next.updatedAt.isUnchanged ? this.updatedAt : next.updatedAt,
     );
@@ -550,8 +536,6 @@ final class ZonePatch implements ZorphyPatch<Zone> {
           : PatchValue.set(before.id),
       members: this.members.isUnchanged
           ? const PatchValue.unchanged()
-          : this.members.isDelta
-          ? PatchValue.delta(this.members.deltaOrNull!.invert(before.members))
           : PatchValue.set(before.members),
       name: this.name.isUnchanged
           ? const PatchValue.unchanged()
@@ -574,10 +558,6 @@ final class ZonePatch implements ZorphyPatch<Zone> {
       wire['members'] = this.members.valueOrNull
           ?.map((element) => element.toWire())
           .toList();
-    if (this.members.isDelta)
-      wire['members'] = (this.members.deltaOrNull! as ListPatchDelta<Region>)
-          .mapElements((element) => element.toWire())
-          .toWire();
     if (this.name.isSet) wire['name'] = this.name.valueOrNull;
     if (this.updatedAt.isSet)
       wire['updatedAt'] = this.updatedAt.valueOrNull?.toIso8601String();
@@ -606,13 +586,7 @@ final class ZonePatch implements ZorphyPatch<Zone> {
         : const PatchValue<String>.unchanged();
     final patch_members =
         !zorphyCollectionEquals(previous.members, next.members)
-        ? PatchValue<List<Region>>.delta(
-            ListPatchDelta.diffKeyed(
-              previous.members,
-              next.members,
-              keyOf: (element) => element.principalKey,
-            ),
-          )
+        ? PatchValue<List<Region>>.set(next.members)
         : const PatchValue<List<Region>>.unchanged();
     final patch_name = previous.name != next.name
         ? PatchValue<String>.set(next.name)
@@ -630,7 +604,12 @@ final class ZonePatch implements ZorphyPatch<Zone> {
     );
   }
 
-  static ZorphyBoundaryResult<ZonePatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<ZonePatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -695,66 +674,34 @@ final class ZonePatch implements ZorphyPatch<Zone> {
         violations,
       );
       membersValue = (() {
-        if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<Region>(
-            rawValue,
-            '$prefix/members',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Region.fromWire(map).fold<Region?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null ? null : PatchValue<List<Region>>.set(decoded);
-        }
-        if (rawValue is Map) {
-          final decoded = ZorphyPatchWire.listDelta<Region>(
-            rawValue,
-            '$prefix/members',
-            violations,
-            (element, elementPath, violations) => (() {
-              final map = ZorphyPatchWire.asObject(
-                element,
-                elementPath,
-                violations,
-              );
-              return map == null
-                  ? null
-                  : Region.fromWire(map).fold<Region?>((decoded) => decoded, (
-                      error,
-                    ) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(error.violations, elementPath),
-                      );
-                      return null;
-                    });
-            })(),
-          );
-          return decoded == null
-              ? null
-              : PatchValue<List<Region>>.delta(decoded);
-        }
-        violations.add(
-          FieldViolation(
-            path: '$prefix/members',
-            expected: 'List<Object?> or a list delta',
-            actual: ZorphyPatchWire.describe(rawValue),
-          ),
+        final membersDecoded = ZorphyPatchWire.listValue<Region>(
+          rawValue,
+          '$prefix/members',
+          violations,
+          (element, elementPath, violations) => (() {
+            final map = ZorphyPatchWire.asObject(
+              element,
+              elementPath,
+              violations,
+            );
+            return map == null
+                ? null
+                : Region.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Region?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
+          })(),
         );
-        return null;
+        return membersDecoded == null
+            ? null
+            : PatchValue<List<Region>>.set(membersDecoded);
       })();
     }
     PatchValue<String>? nameValue;
@@ -1161,6 +1108,58 @@ final class _ZoneDescriptor
         ZorphySingleKeyDigestible<Zone> {
   const _ZoneDescriptor._();
 
+  static final List<ZorphyDescriptorField<Zone, Object?>> _descriptorAllFields =
+      [
+        (ZorphyDescriptorField<Zone, Object?>(
+          'createdAt',
+          (entity) => entity.createdAt,
+          (entity, value) => entity.copyWith(createdAt: value as DateTime),
+        )),
+        (ZorphyDescriptorField<Zone, Object?>(
+          'customFields',
+          (entity) => entity.customFields,
+          (entity, value) => entity.copyWith(customFields: value),
+        )),
+        (ZorphyDescriptorField<Zone, Object?>(
+          'id',
+          (entity) => entity.id,
+          (entity, value) => entity.copyWith(id: value as String),
+        )),
+        (ZorphyDescriptorField<Zone, Object?>(
+          'members',
+          (entity) => entity.members,
+          (entity, value) => entity.copyWith(members: value as List<Region>),
+        )),
+        (ZorphyDescriptorField<Zone, Object?>(
+          'name',
+          (entity) => entity.name,
+          (entity, value) => entity.copyWith(name: value as String),
+        )),
+        (ZorphyDescriptorField<Zone, Object?>(
+          'updatedAt',
+          (entity) => entity.updatedAt,
+          (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+        )),
+      ];
+
+  static final List<String> _descriptorPointers = [
+    Zone.createdAtPointer,
+    Zone.customFieldsPointer,
+    Zone.idPointer,
+    Zone.membersPointer,
+    Zone.namePointer,
+    Zone.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Zone.createdAtPointer,
+    Zone.customFieldsPointer,
+    Zone.idPointer,
+    Zone.membersPointer,
+    Zone.namePointer,
+    Zone.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'Zone';
   }
@@ -1174,9 +1173,9 @@ final class _ZoneDescriptor
     return null;
   }
 
-  List<Field<Zone, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Zone, Object?>> get principalKeyFields {
     return [
-      Field<Zone, Object?>(
+      ZorphyDescriptorField<Zone, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -1184,7 +1183,7 @@ final class _ZoneDescriptor
     ];
   }
 
-  Field<Zone, Object?> get principalKeyField {
+  ZorphyDescriptorField<Zone, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -1248,34 +1247,34 @@ final class _ZoneDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Zone, Object?>> get fields {
+  List<ZorphyDescriptorField<Zone, Object?>> get fields {
     return [
-      Field<Zone, Object?>(
+      ZorphyDescriptorField<Zone, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Zone, Object?>(
+      ZorphyDescriptorField<Zone, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<Zone, Object?>(
+      ZorphyDescriptorField<Zone, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Zone, Object?>(
+      ZorphyDescriptorField<Zone, Object?>(
         'members',
         (entity) => entity.members,
         (entity, value) => entity.copyWith(members: value as List<Region>),
       ),
-      Field<Zone, Object?>(
+      ZorphyDescriptorField<Zone, Object?>(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<Zone, Object?>(
+      ZorphyDescriptorField<Zone, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -1334,20 +1333,12 @@ final class _ZoneDescriptor
     return entity.id;
   }
 
-  Field<Zone, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Zone, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<Zone> a, ZorphyPatch<Zone> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Zone> composePatches(
@@ -1355,5 +1346,23 @@ final class _ZoneDescriptor
     ZorphyPatch<Zone> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Zone, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

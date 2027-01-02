@@ -999,6 +999,19 @@ class OrderFilterParameterMockData {
   }
 }
 
+class OrderFilterParameterWireFixtures {
+  OrderFilterParameterWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return OrderFilterParameterMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -1584,94 +1597,222 @@ final class _OrderFilterParameterDescriptor
     implements ZorphyValueDescriptor<OrderFilterParameter> {
   const _OrderFilterParameterDescriptor._();
 
+  static final List<ZorphyDescriptorField<OrderFilterParameter, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'active',
+      (entity) => entity.active,
+      (entity, value) => entity.copyWith(active: value as BooleanOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'currencyCode',
+      (entity) => entity.currencyCode,
+      (entity, value) =>
+          entity.copyWith(currencyCode: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as IDOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'orderPlacedAt',
+      (entity) => entity.orderPlacedAt,
+      (entity, value) =>
+          entity.copyWith(orderPlacedAt: value as DateOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'shipping',
+      (entity) => entity.shipping,
+      (entity, value) => entity.copyWith(shipping: value as NumberOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'shippingWithTax',
+      (entity) => entity.shippingWithTax,
+      (entity, value) =>
+          entity.copyWith(shippingWithTax: value as NumberOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'subTotal',
+      (entity) => entity.subTotal,
+      (entity, value) => entity.copyWith(subTotal: value as NumberOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'subTotalWithTax',
+      (entity) => entity.subTotalWithTax,
+      (entity, value) =>
+          entity.copyWith(subTotalWithTax: value as NumberOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'total',
+      (entity) => entity.total,
+      (entity, value) => entity.copyWith(total: value as NumberOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'totalQuantity',
+      (entity) => entity.totalQuantity,
+      (entity, value) =>
+          entity.copyWith(totalQuantity: value as NumberOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'totalWithTax',
+      (entity) => entity.totalWithTax,
+      (entity, value) =>
+          entity.copyWith(totalWithTax: value as NumberOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as StringOperators?),
+    )),
+    (ZorphyDescriptorField<OrderFilterParameter, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    OrderFilterParameter.activePointer,
+    OrderFilterParameter.codePointer,
+    OrderFilterParameter.createdAtPointer,
+    OrderFilterParameter.currencyCodePointer,
+    OrderFilterParameter.idPointer,
+    OrderFilterParameter.orderPlacedAtPointer,
+    OrderFilterParameter.shippingPointer,
+    OrderFilterParameter.shippingWithTaxPointer,
+    OrderFilterParameter.statePointer,
+    OrderFilterParameter.subTotalPointer,
+    OrderFilterParameter.subTotalWithTaxPointer,
+    OrderFilterParameter.totalPointer,
+    OrderFilterParameter.totalQuantityPointer,
+    OrderFilterParameter.totalWithTaxPointer,
+    OrderFilterParameter.typePointer,
+    OrderFilterParameter.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    OrderFilterParameter.activePointer,
+    OrderFilterParameter.codePointer,
+    OrderFilterParameter.createdAtPointer,
+    OrderFilterParameter.currencyCodePointer,
+    OrderFilterParameter.idPointer,
+    OrderFilterParameter.orderPlacedAtPointer,
+    OrderFilterParameter.shippingPointer,
+    OrderFilterParameter.shippingWithTaxPointer,
+    OrderFilterParameter.statePointer,
+    OrderFilterParameter.subTotalPointer,
+    OrderFilterParameter.subTotalWithTaxPointer,
+    OrderFilterParameter.totalPointer,
+    OrderFilterParameter.totalQuantityPointer,
+    OrderFilterParameter.totalWithTaxPointer,
+    OrderFilterParameter.typePointer,
+    OrderFilterParameter.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'OrderFilterParameter';
   }
 
-  List<Field<OrderFilterParameter, Object?>> get fields {
+  List<ZorphyDescriptorField<OrderFilterParameter, Object?>> get fields {
     return [
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'active',
         (entity) => entity.active,
         (entity, value) => entity.copyWith(active: value as BooleanOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as StringOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'currencyCode',
         (entity) => entity.currencyCode,
         (entity, value) =>
             entity.copyWith(currencyCode: value as StringOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as IDOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'orderPlacedAt',
         (entity) => entity.orderPlacedAt,
         (entity, value) =>
             entity.copyWith(orderPlacedAt: value as DateOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'shipping',
         (entity) => entity.shipping,
         (entity, value) => entity.copyWith(shipping: value as NumberOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'shippingWithTax',
         (entity) => entity.shippingWithTax,
         (entity, value) =>
             entity.copyWith(shippingWithTax: value as NumberOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as StringOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'subTotal',
         (entity) => entity.subTotal,
         (entity, value) => entity.copyWith(subTotal: value as NumberOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'subTotalWithTax',
         (entity) => entity.subTotalWithTax,
         (entity, value) =>
             entity.copyWith(subTotalWithTax: value as NumberOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'total',
         (entity) => entity.total,
         (entity, value) => entity.copyWith(total: value as NumberOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'totalQuantity',
         (entity) => entity.totalQuantity,
         (entity, value) =>
             entity.copyWith(totalQuantity: value as NumberOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'totalWithTax',
         (entity) => entity.totalWithTax,
         (entity, value) =>
             entity.copyWith(totalWithTax: value as NumberOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as StringOperators?),
       ),
-      Field<OrderFilterParameter, Object?>(
+      ZorphyDescriptorField<OrderFilterParameter, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateOperators?),
@@ -1690,12 +1831,25 @@ final class _OrderFilterParameterDescriptor
     return OrderFilterParameter.fromWire(raw, mode: mode);
   }
 
-  Field<OrderFilterParameter, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<OrderFilterParameter, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<OrderFilterParameter, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

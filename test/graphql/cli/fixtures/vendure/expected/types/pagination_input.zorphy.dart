@@ -328,6 +328,26 @@ class PaginationInputMockData {
   }
 }
 
+class PaginationInputWireFixtures {
+  PaginationInputWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return PaginationInputMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['pageParam'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['offsetParam'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['limitParam'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('limit'));
+    maps.add(Map<String, Object?>.of(base)..['limit'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..['pageBase'] = 'not-an-int');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -512,33 +532,78 @@ final class _PaginationInputDescriptor
     implements ZorphyValueDescriptor<PaginationInput> {
   const _PaginationInputDescriptor._();
 
+  static final List<ZorphyDescriptorField<PaginationInput, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<PaginationInput, Object?>(
+      'pageParam',
+      (entity) => entity.pageParam,
+      (entity, value) => entity.copyWith(pageParam: value as String?),
+    )),
+    (ZorphyDescriptorField<PaginationInput, Object?>(
+      'offsetParam',
+      (entity) => entity.offsetParam,
+      (entity, value) => entity.copyWith(offsetParam: value as String?),
+    )),
+    (ZorphyDescriptorField<PaginationInput, Object?>(
+      'limitParam',
+      (entity) => entity.limitParam,
+      (entity, value) => entity.copyWith(limitParam: value as String?),
+    )),
+    (ZorphyDescriptorField<PaginationInput, Object?>(
+      'limit',
+      (entity) => entity.limit,
+      (entity, value) => entity.copyWith(limit: value as int),
+    )),
+    (ZorphyDescriptorField<PaginationInput, Object?>(
+      'pageBase',
+      (entity) => entity.pageBase,
+      (entity, value) => entity.copyWith(pageBase: value as int?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    PaginationInput.pageParamPointer,
+    PaginationInput.offsetParamPointer,
+    PaginationInput.limitParamPointer,
+    PaginationInput.limitPointer,
+    PaginationInput.pageBasePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    PaginationInput.pageParamPointer,
+    PaginationInput.offsetParamPointer,
+    PaginationInput.limitParamPointer,
+    PaginationInput.limitPointer,
+    PaginationInput.pageBasePointer,
+  ];
+
   String get typeName {
     return 'PaginationInput';
   }
 
-  List<Field<PaginationInput, Object?>> get fields {
+  List<ZorphyDescriptorField<PaginationInput, Object?>> get fields {
     return [
-      Field<PaginationInput, Object?>(
+      ZorphyDescriptorField<PaginationInput, Object?>(
         'pageParam',
         (entity) => entity.pageParam,
         (entity, value) => entity.copyWith(pageParam: value as String?),
       ),
-      Field<PaginationInput, Object?>(
+      ZorphyDescriptorField<PaginationInput, Object?>(
         'offsetParam',
         (entity) => entity.offsetParam,
         (entity, value) => entity.copyWith(offsetParam: value as String?),
       ),
-      Field<PaginationInput, Object?>(
+      ZorphyDescriptorField<PaginationInput, Object?>(
         'limitParam',
         (entity) => entity.limitParam,
         (entity, value) => entity.copyWith(limitParam: value as String?),
       ),
-      Field<PaginationInput, Object?>(
+      ZorphyDescriptorField<PaginationInput, Object?>(
         'limit',
         (entity) => entity.limit,
         (entity, value) => entity.copyWith(limit: value as int),
       ),
-      Field<PaginationInput, Object?>(
+      ZorphyDescriptorField<PaginationInput, Object?>(
         'pageBase',
         (entity) => entity.pageBase,
         (entity, value) => entity.copyWith(pageBase: value as int?),
@@ -557,12 +622,26 @@ final class _PaginationInputDescriptor
     return PaginationInput.fromWire(raw, mode: mode);
   }
 
-  Field<PaginationInput, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<PaginationInput, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<PaginationInput, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

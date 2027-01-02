@@ -201,6 +201,22 @@ class RemoveCouponCodeVariablesMockData {
   }
 }
 
+class RemoveCouponCodeVariablesWireFixtures {
+  RemoveCouponCodeVariablesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeVariablesMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('couponCode'));
+    maps.add(Map<String, Object?>.of(base)..['couponCode'] = 12345);
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeData
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeData.fromTrusted({this.removeCouponCode});
@@ -360,6 +376,33 @@ final class RemoveCouponCodeData
   static ZorphyLens<RemoveCouponCodeData, Object?>? resolvePath(
     String pointer,
   ) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/removeCouponCode/')) {
+        final nested = RemoveCouponCodeDataRemoveCouponCode.resolvePath(
+          remainder,
+        );
+        if (nested == null) return null;
+        return ZorphyLens<RemoveCouponCodeData, Object?>(
+          path: removeCouponCodePointer + nested.path,
+          get: (root) {
+            final removeCouponCode = root.removeCouponCode;
+            return removeCouponCode == null
+                ? null
+                : nested.get(removeCouponCode);
+          },
+          set: (root, value) {
+            final removeCouponCode = root.removeCouponCode;
+            if (removeCouponCode == null) return root;
+            if (value == null) return root;
+            return root.copyWith(
+              removeCouponCode: nested.set(removeCouponCode, value),
+            );
+          },
+        );
+      }
+    }
     return switch (pointer) {
       removeCouponCodePointer => ZorphyLens<RemoveCouponCodeData, Object?>(
         path: removeCouponCodePointer,
@@ -425,6 +468,19 @@ class RemoveCouponCodeDataMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RemoveCouponCodeDataWireFixtures {
+  RemoveCouponCodeDataWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
   }
 }
 
@@ -776,11 +832,13 @@ final class RemoveCouponCodeDataRemoveCouponCode
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_type = rawMap['type'];
-    final OrderType? _type = ZorphyPatchWire.enumByName<OrderType>(
+    final OrderType? _type = _boundaryEnumFromWire<OrderType>(
       OrderType.values,
       raw_type,
+      (v) => OrderType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_orderPlacedAt = rawMap['orderPlacedAt'];
     DateTime? _orderPlacedAt;
@@ -1129,13 +1187,14 @@ final class RemoveCouponCodeDataRemoveCouponCode
       violations,
     );
     final Object? raw_currencyCode = rawMap['currencyCode'];
-    final CurrencyCode? _currencyCode =
-        ZorphyPatchWire.enumByName<CurrencyCode>(
-          CurrencyCode.values,
-          raw_currencyCode,
-          currencyCodePointer,
-          violations,
-        );
+    final CurrencyCode? _currencyCode = _boundaryEnumFromWire<CurrencyCode>(
+      CurrencyCode.values,
+      raw_currencyCode,
+      (v) => CurrencyCode.fromWire(v),
+      currencyCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_shippingLines = rawMap['shippingLines'];
     List<RemoveCouponCodeDataRemoveCouponCodeShippingLines>? _shippingLines;
     final list_shippingLines = _boundaryList(
@@ -1270,7 +1329,7 @@ final class RemoveCouponCodeDataRemoveCouponCode
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     final _orderPlacedAt = this.orderPlacedAt;
     if (_orderPlacedAt != null) {
       map['orderPlacedAt'] = _orderPlacedAt.toIso8601String();
@@ -1323,7 +1382,7 @@ final class RemoveCouponCodeDataRemoveCouponCode
     map['totalQuantity'] = this.totalQuantity;
     map['subTotal'] = this.subTotal;
     map['subTotalWithTax'] = this.subTotalWithTax;
-    map['currencyCode'] = this.currencyCode.name;
+    map['currencyCode'] = this.currencyCode.toWire();
     map['shippingLines'] = this.shippingLines
         .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
         .toList();
@@ -1373,6 +1432,50 @@ final class RemoveCouponCodeDataRemoveCouponCode
               set: (root, value) => root.copyWith(history: value),
             )
             .then(nested);
+      }
+      if (pointer.startsWith('/shippingAddress/')) {
+        final nested =
+            RemoveCouponCodeDataRemoveCouponCodeShippingAddress.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+          path: shippingAddressPointer + nested.path,
+          get: (root) {
+            final shippingAddress = root.shippingAddress;
+            return shippingAddress == null ? null : nested.get(shippingAddress);
+          },
+          set: (root, value) {
+            final shippingAddress = root.shippingAddress;
+            if (shippingAddress == null) return root;
+            if (value == null) return root;
+            return root.copyWith(
+              shippingAddress: nested.set(shippingAddress, value),
+            );
+          },
+        );
+      }
+      if (pointer.startsWith('/billingAddress/')) {
+        final nested =
+            RemoveCouponCodeDataRemoveCouponCodeBillingAddress.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+          path: billingAddressPointer + nested.path,
+          get: (root) {
+            final billingAddress = root.billingAddress;
+            return billingAddress == null ? null : nested.get(billingAddress);
+          },
+          set: (root, value) {
+            final billingAddress = root.billingAddress;
+            if (billingAddress == null) return root;
+            if (value == null) return root;
+            return root.copyWith(
+              billingAddress: nested.set(billingAddress, value),
+            );
+          },
+        );
       }
     }
     return switch (pointer) {
@@ -1834,6 +1937,73 @@ class RemoveCouponCodeDataRemoveCouponCodeMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(
+      Map<String, Object?>.of(base)..['orderPlacedAt'] = 'not-a-datetime',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('state'));
+    maps.add(Map<String, Object?>.of(base)..['state'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('active'));
+    maps.add(Map<String, Object?>.of(base)..['active'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('lines'));
+    maps.add(Map<String, Object?>.of(base)..['lines'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('surcharges'));
+    maps.add(Map<String, Object?>.of(base)..['surcharges'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('discounts'));
+    maps.add(Map<String, Object?>.of(base)..['discounts'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('couponCodes'));
+    maps.add(Map<String, Object?>.of(base)..['couponCodes'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('promotions'));
+    maps.add(Map<String, Object?>.of(base)..['promotions'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['payments'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..['fulfillments'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('history'));
+    maps.add(Map<String, Object?>.of(base)..remove('totalQuantity'));
+    maps.add(Map<String, Object?>.of(base)..['totalQuantity'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('subTotal'));
+    maps.add(Map<String, Object?>.of(base)..['subTotal'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('subTotalWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)..['subTotalWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('currencyCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('shippingLines'));
+    maps.add(Map<String, Object?>.of(base)..['shippingLines'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('shipping'));
+    maps.add(Map<String, Object?>.of(base)..['shipping'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('shippingWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)..['shippingWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('total'));
+    maps.add(Map<String, Object?>.of(base)..['total'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('totalWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['totalWithTax'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('taxSummary'));
+    maps.add(Map<String, Object?>.of(base)..['taxSummary'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -2392,6 +2562,32 @@ class RemoveCouponCodeDataRemoveCouponCodeShippingAddressMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeShippingAddressWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeShippingAddressWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeShippingAddressMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['fullName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['company'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['streetLine1'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['streetLine2'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['city'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['province'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['postalCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['country'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['countryCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['phoneNumber'] = 12345);
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeBillingAddress
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeBillingAddress.fromTrusted({
@@ -2914,6 +3110,32 @@ class RemoveCouponCodeDataRemoveCouponCodeBillingAddressMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeBillingAddressWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeBillingAddressWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeBillingAddressMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..['fullName'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['company'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['streetLine1'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['streetLine2'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['city'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['province'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['postalCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['country'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['countryCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['phoneNumber'] = 12345);
+    return maps;
   }
 }
 
@@ -3639,6 +3861,28 @@ final class RemoveCouponCodeDataRemoveCouponCodeLines
             )
             .then(nested);
       }
+      if (pointer.startsWith('/featuredAsset/')) {
+        final nested =
+            RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+          path: featuredAssetPointer + nested.path,
+          get: (root) {
+            final featuredAsset = root.featuredAsset;
+            return featuredAsset == null ? null : nested.get(featuredAsset);
+          },
+          set: (root, value) {
+            final featuredAsset = root.featuredAsset;
+            if (featuredAsset == null) return root;
+            if (value == null) return root;
+            return root.copyWith(
+              featuredAsset: nested.set(featuredAsset, value),
+            );
+          },
+        );
+      }
     }
     return switch (pointer) {
       idPointer =>
@@ -4060,6 +4304,111 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('productVariant'));
+    maps.add(Map<String, Object?>.of(base)..remove('unitPrice'));
+    maps.add(Map<String, Object?>.of(base)..['unitPrice'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('unitPriceWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)..['unitPriceWithTax'] = 'not-a-number',
+    );
+    maps.add(
+      Map<String, Object?>.of(base)..remove('unitPriceChangeSinceAdded'),
+    );
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['unitPriceChangeSinceAdded'] = 'not-a-number',
+    );
+    maps.add(
+      Map<String, Object?>.of(base)..remove('unitPriceWithTaxChangeSinceAdded'),
+    );
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['unitPriceWithTaxChangeSinceAdded'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('discountedUnitPrice'));
+    maps.add(
+      Map<String, Object?>.of(base)..['discountedUnitPrice'] = 'not-a-number',
+    );
+    maps.add(
+      Map<String, Object?>.of(base)..remove('discountedUnitPriceWithTax'),
+    );
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['discountedUnitPriceWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('proratedUnitPrice'));
+    maps.add(
+      Map<String, Object?>.of(base)..['proratedUnitPrice'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('proratedUnitPriceWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['proratedUnitPriceWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('quantity'));
+    maps.add(Map<String, Object?>.of(base)..['quantity'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('orderPlacedQuantity'));
+    maps.add(
+      Map<String, Object?>.of(base)..['orderPlacedQuantity'] = 'not-an-int',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('taxRate'));
+    maps.add(Map<String, Object?>.of(base)..['taxRate'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('linePrice'));
+    maps.add(Map<String, Object?>.of(base)..['linePrice'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('linePriceWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)..['linePriceWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('discountedLinePrice'));
+    maps.add(
+      Map<String, Object?>.of(base)..['discountedLinePrice'] = 'not-a-number',
+    );
+    maps.add(
+      Map<String, Object?>.of(base)..remove('discountedLinePriceWithTax'),
+    );
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['discountedLinePriceWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('proratedLinePrice'));
+    maps.add(
+      Map<String, Object?>.of(base)..['proratedLinePrice'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('proratedLinePriceWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['proratedLinePriceWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('lineTax'));
+    maps.add(Map<String, Object?>.of(base)..['lineTax'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('discounts'));
+    maps.add(Map<String, Object?>.of(base)..['discounts'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('taxLines'));
+    maps.add(Map<String, Object?>.of(base)..['taxLines'] = 'not-a-list');
+    maps.add(
+      Map<String, Object?>.of(base)..['fulfillmentLines'] = 'not-a-list',
+    );
+    return maps;
   }
 }
 
@@ -4509,13 +4858,14 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_sku = rawMap['sku'];
     final String? _sku = _boundaryAs<String>(raw_sku, skuPointer, violations);
     final Object? raw_name = rawMap['name'];
@@ -4527,13 +4877,14 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant
     final Object? raw_price = rawMap['price'];
     final double? _price = _boundaryDouble(raw_price, pricePointer, violations);
     final Object? raw_currencyCode = rawMap['currencyCode'];
-    final CurrencyCode? _currencyCode =
-        ZorphyPatchWire.enumByName<CurrencyCode>(
-          CurrencyCode.values,
-          raw_currencyCode,
-          currencyCodePointer,
-          violations,
-        );
+    final CurrencyCode? _currencyCode = _boundaryEnumFromWire<CurrencyCode>(
+      CurrencyCode.values,
+      raw_currencyCode,
+      (v) => CurrencyCode.fromWire(v),
+      currencyCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_priceWithTax = rawMap['priceWithTax'];
     final double? _priceWithTax = _boundaryDouble(
       raw_priceWithTax,
@@ -4689,11 +5040,11 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant
         .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
         .toList();
     map['productId'] = this.productId;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['sku'] = this.sku;
     map['name'] = this.name;
     map['price'] = this.price;
-    map['currencyCode'] = this.currencyCode.name;
+    map['currencyCode'] = this.currencyCode.toWire();
     map['priceWithTax'] = this.priceWithTax;
     map['stockLevel'] = this.stockLevel;
     map['taxRateApplied'] = this.taxRateApplied.toWire(
@@ -4784,6 +5135,31 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant
               set: (root, value) => root.copyWith(taxCategory: value),
             )
             .then(nested);
+      }
+      if (pointer.startsWith('/featuredAsset/')) {
+        final nested =
+            RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<
+          RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+          Object?
+        >(
+          path: featuredAssetPointer + nested.path,
+          get: (root) {
+            final featuredAsset = root.featuredAsset;
+            return featuredAsset == null ? null : nested.get(featuredAsset);
+          },
+          set: (root, value) {
+            final featuredAsset = root.featuredAsset;
+            if (featuredAsset == null) return root;
+            if (value == null) return root;
+            return root.copyWith(
+              featuredAsset: nested.set(featuredAsset, value),
+            );
+          },
+        );
       }
     }
     return switch (pointer) {
@@ -5218,6 +5594,53 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('product'));
+    maps.add(Map<String, Object?>.of(base)..remove('assets'));
+    maps.add(Map<String, Object?>.of(base)..['assets'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('facetValues'));
+    maps.add(Map<String, Object?>.of(base)..['facetValues'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('options'));
+    maps.add(Map<String, Object?>.of(base)..['options'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('productId'));
+    maps.add(Map<String, Object?>.of(base)..['productId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('sku'));
+    maps.add(Map<String, Object?>.of(base)..['sku'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('price'));
+    maps.add(Map<String, Object?>.of(base)..['price'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('currencyCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('priceWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['priceWithTax'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('stockLevel'));
+    maps.add(Map<String, Object?>.of(base)..['stockLevel'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taxRateApplied'));
+    maps.add(Map<String, Object?>.of(base)..remove('taxCategory'));
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProduct
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProduct.fromTrusted({
@@ -5445,6 +5868,24 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProductMockData {
     return List<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProduct
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProductWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProductWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProductMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    return maps;
   }
 }
 
@@ -5683,11 +6124,13 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AssetType? _type = ZorphyPatchWire.enumByName<AssetType>(
+    final AssetType? _type = _boundaryEnumFromWire<AssetType>(
       AssetType.values,
       raw_type,
+      (v) => AssetType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_fileSize = rawMap['fileSize'];
     final int? _fileSize = _boundaryAs<int>(
@@ -5819,7 +6262,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
     map['name'] = this.name;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['fileSize'] = this.fileSize;
     map['mimeType'] = this.mimeType;
     map['width'] = this.width;
@@ -5863,6 +6306,33 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
     Object?
   >?
   resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/focalPoint/')) {
+        final nested =
+            RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<
+          RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+          Object?
+        >(
+          path: focalPointPointer + nested.path,
+          get: (root) {
+            final focalPoint = root.focalPoint;
+            return focalPoint == null ? null : nested.get(focalPoint);
+          },
+          set: (root, value) {
+            final focalPoint = root.focalPoint;
+            if (focalPoint == null) return root;
+            if (value == null) return root;
+            return root.copyWith(focalPoint: nested.set(focalPoint, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       createdAtPointer =>
         ZorphyLens<
@@ -6125,6 +6595,45 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetMockDa
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('fileSize'));
+    maps.add(Map<String, Object?>.of(base)..['fileSize'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('mimeType'));
+    maps.add(Map<String, Object?>.of(base)..['mimeType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('width'));
+    maps.add(Map<String, Object?>.of(base)..['width'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('height'));
+    maps.add(Map<String, Object?>.of(base)..['height'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('source'));
+    maps.add(Map<String, Object?>.of(base)..['source'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('preview'));
+    maps.add(Map<String, Object?>.of(base)..['preview'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('tags'));
+    maps.add(Map<String, Object?>.of(base)..['tags'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint.fromTrusted({
@@ -6370,6 +6879,26 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalP
     return List<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPointWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPointMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('x'));
+    maps.add(Map<String, Object?>.of(base)..['x'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('y'));
+    maps.add(Map<String, Object?>.of(base)..['y'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -6675,6 +7204,30 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTagsMo
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTagsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTagsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTagsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.fromTrusted({
@@ -6909,11 +7462,13 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AssetType? _type = ZorphyPatchWire.enumByName<AssetType>(
+    final AssetType? _type = _boundaryEnumFromWire<AssetType>(
       AssetType.values,
       raw_type,
+      (v) => AssetType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_fileSize = rawMap['fileSize'];
     final int? _fileSize = _boundaryAs<int>(
@@ -7042,7 +7597,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
     map['name'] = this.name;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['fileSize'] = this.fileSize;
     map['mimeType'] = this.mimeType;
     map['width'] = this.width;
@@ -7086,6 +7641,33 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
     Object?
   >?
   resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/focalPoint/')) {
+        final nested =
+            RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<
+          RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+          Object?
+        >(
+          path: focalPointPointer + nested.path,
+          get: (root) {
+            final focalPoint = root.focalPoint;
+            return focalPoint == null ? null : nested.get(focalPoint);
+          },
+          set: (root, value) {
+            final focalPoint = root.focalPoint;
+            if (focalPoint == null) return root;
+            if (value == null) return root;
+            return root.copyWith(focalPoint: nested.set(focalPoint, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       createdAtPointer =>
         ZorphyLens<
@@ -7345,6 +7927,45 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('fileSize'));
+    maps.add(Map<String, Object?>.of(base)..['fileSize'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('mimeType'));
+    maps.add(Map<String, Object?>.of(base)..['mimeType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('width'));
+    maps.add(Map<String, Object?>.of(base)..['width'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('height'));
+    maps.add(Map<String, Object?>.of(base)..['height'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('source'));
+    maps.add(Map<String, Object?>.of(base)..['source'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('preview'));
+    maps.add(Map<String, Object?>.of(base)..['preview'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('tags'));
+    maps.add(Map<String, Object?>.of(base)..['tags'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint.fromTrusted({
@@ -7594,6 +8215,26 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPointMoc
     return List<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPointWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPointMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('x'));
+    maps.add(Map<String, Object?>.of(base)..['x'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('y'));
+    maps.add(Map<String, Object?>.of(base)..['y'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -7907,6 +8548,30 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTagsMockData 
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTagsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTagsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTagsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues.fromTrusted({
@@ -8104,13 +8769,14 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_facet = rawMap['facet'];
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet?
     _facet;
@@ -8220,7 +8886,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['facet'] = this.facet.toWire(depth: depth + 1, maxDepth: maxDepth);
     map['facetId'] = this.facetId;
     map['name'] = this.name;
@@ -8489,6 +9155,38 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesMockData
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('facet'));
+    maps.add(Map<String, Object?>.of(base)..remove('facetId'));
+    maps.add(Map<String, Object?>.of(base)..['facetId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet.fromTrusted({
@@ -8646,13 +9344,14 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFa
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -8697,7 +9396,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFa
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     return map;
@@ -8866,6 +9565,33 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacetMoc
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacetWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacetMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations.fromTrusted({
@@ -9004,13 +9730,14 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTr
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -9058,7 +9785,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTr
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -9214,6 +9941,31 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslat
     return List<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslationsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -9415,13 +10167,14 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -9531,7 +10284,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     map['groupId'] = this.groupId;
@@ -9795,6 +10548,38 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsMockData {
     return List<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('groupId'));
+    maps.add(Map<String, Object?>.of(base)..['groupId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('group'));
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -10081,6 +10866,28 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroupMockDat
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroupWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroupWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroupMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations.fromTrusted({
@@ -10219,13 +11026,14 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTransl
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -10273,7 +11081,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTransl
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
@@ -10429,6 +11237,31 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
     return List<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslationsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -10774,6 +11607,31 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplie
             )
             .then(nested);
       }
+      if (pointer.startsWith('/customerGroup/')) {
+        final nested =
+            RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<
+          RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+          Object?
+        >(
+          path: customerGroupPointer + nested.path,
+          get: (root) {
+            final customerGroup = root.customerGroup;
+            return customerGroup == null ? null : nested.get(customerGroup);
+          },
+          set: (root, value) {
+            final customerGroup = root.customerGroup;
+            if (customerGroup == null) return root;
+            if (value == null) return root;
+            return root.copyWith(
+              customerGroup: nested.set(customerGroup, value),
+            );
+          },
+        );
+      }
     }
     return switch (pointer) {
       idPointer =>
@@ -10961,6 +11819,32 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedMockD
     return List<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('enabled'));
+    maps.add(Map<String, Object?>.of(base)..['enabled'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('category'));
+    maps.add(Map<String, Object?>.of(base)..remove('zone'));
+    return maps;
   }
 }
 
@@ -11241,6 +12125,28 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCateg
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategoryWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategoryWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategoryMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('isDefault'));
+    maps.add(Map<String, Object?>.of(base)..['isDefault'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone.fromTrusted({
@@ -11493,6 +12399,26 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZoneM
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZoneWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZoneWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZoneMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup.fromTrusted({
@@ -11742,6 +12668,26 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCusto
     return List<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroupWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroupWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroupMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    return maps;
   }
 }
 
@@ -12089,6 +13035,32 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategoryMockData
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategoryWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategoryWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategoryMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('isDefault'));
+    maps.add(Map<String, Object?>.of(base)..['isDefault'] = 'not-a-bool');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations.fromTrusted({
@@ -12233,13 +13205,14 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -12282,7 +13255,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
     final map = <String, Object?>{};
     map['createdAt'] = this.createdAt.toIso8601String();
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['updatedAt'] = this.updatedAt.toIso8601String();
     return map;
@@ -12435,6 +13408,31 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslationsMockDat
     return List<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslationsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -12663,11 +13661,13 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AssetType? _type = ZorphyPatchWire.enumByName<AssetType>(
+    final AssetType? _type = _boundaryEnumFromWire<AssetType>(
       AssetType.values,
       raw_type,
+      (v) => AssetType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_fileSize = rawMap['fileSize'];
     final int? _fileSize = _boundaryAs<int>(
@@ -12792,7 +13792,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
     map['name'] = this.name;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['fileSize'] = this.fileSize;
     map['mimeType'] = this.mimeType;
     map['width'] = this.width;
@@ -12836,6 +13836,33 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset
     Object?
   >?
   resolvePath(String pointer) {
+    final separator = pointer.indexOf('/', 1);
+    if (separator > 0) {
+      final remainder = pointer.substring(separator);
+      if (pointer.startsWith('/focalPoint/')) {
+        final nested =
+            RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint.resolvePath(
+              remainder,
+            );
+        if (nested == null) return null;
+        return ZorphyLens<
+          RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+          Object?
+        >(
+          path: focalPointPointer + nested.path,
+          get: (root) {
+            final focalPoint = root.focalPoint;
+            return focalPoint == null ? null : nested.get(focalPoint);
+          },
+          set: (root, value) {
+            final focalPoint = root.focalPoint;
+            if (focalPoint == null) return root;
+            if (value == null) return root;
+            return root.copyWith(focalPoint: nested.set(focalPoint, value));
+          },
+        );
+      }
+    }
     return switch (pointer) {
       createdAtPointer =>
         ZorphyLens<
@@ -13096,6 +14123,45 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('fileSize'));
+    maps.add(Map<String, Object?>.of(base)..['fileSize'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('mimeType'));
+    maps.add(Map<String, Object?>.of(base)..['mimeType'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('width'));
+    maps.add(Map<String, Object?>.of(base)..['width'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('height'));
+    maps.add(Map<String, Object?>.of(base)..['height'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('source'));
+    maps.add(Map<String, Object?>.of(base)..['source'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('preview'));
+    maps.add(Map<String, Object?>.of(base)..['preview'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('tags'));
+    maps.add(Map<String, Object?>.of(base)..['tags'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint.fromTrusted({
@@ -13344,6 +14410,26 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPointMockData {
     return List<
       RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPointWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPointWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPointMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('x'));
+    maps.add(Map<String, Object?>.of(base)..['x'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('y'));
+    maps.add(Map<String, Object?>.of(base)..['y'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -13656,6 +14742,30 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTagsMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTagsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTagsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTagsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts.fromTrusted({
@@ -13796,11 +14906,13 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AdjustmentType? _type = ZorphyPatchWire.enumByName<AdjustmentType>(
+    final AdjustmentType? _type = _boundaryEnumFromWire<AdjustmentType>(
       AdjustmentType.values,
       raw_type,
+      (v) => AdjustmentType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_description = rawMap['description'];
     final String? _description = _boundaryAs<String>(
@@ -13845,7 +14957,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts
     }
     final map = <String, Object?>{};
     map['adjustmentSource'] = this.adjustmentSource;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['description'] = this.description;
     map['amount'] = this.amount;
     map['amountWithTax'] = this.amountWithTax;
@@ -13988,6 +15100,31 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesDiscountsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesDiscountsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesDiscountsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesDiscountsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('adjustmentSource'));
+    maps.add(Map<String, Object?>.of(base)..['adjustmentSource'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('amount'));
+    maps.add(Map<String, Object?>.of(base)..['amount'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('amountWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['amountWithTax'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -14223,6 +15360,26 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesTaxLinesMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesTaxLinesWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesTaxLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesTaxLinesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taxRate'));
+    maps.add(Map<String, Object?>.of(base)..['taxRate'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -14604,6 +15761,29 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('orderLineId'));
+    maps.add(Map<String, Object?>.of(base)..['orderLineId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('quantity'));
+    maps.add(Map<String, Object?>.of(base)..['quantity'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('fulfillmentId'));
+    maps.add(Map<String, Object?>.of(base)..['fulfillmentId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('fulfillment'));
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment.fromTrusted({
@@ -14896,6 +16076,27 @@ class RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillmentMockDa
     return List<
       RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillmentWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillmentWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillmentMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('state'));
+    maps.add(Map<String, Object?>.of(base)..['state'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('method'));
+    maps.add(Map<String, Object?>.of(base)..['method'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['trackingCode'] = 12345);
+    return maps;
   }
 }
 
@@ -15320,6 +16521,35 @@ class RemoveCouponCodeDataRemoveCouponCodeSurchargesMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeSurchargesWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeSurchargesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeSurchargesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['sku'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taxLines'));
+    maps.add(Map<String, Object?>.of(base)..['taxLines'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('price'));
+    maps.add(Map<String, Object?>.of(base)..['price'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('priceWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['priceWithTax'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('taxRate'));
+    maps.add(Map<String, Object?>.of(base)..['taxRate'] = 'not-a-number');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines.fromTrusted({
@@ -15576,6 +16806,26 @@ class RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLinesMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLinesWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLinesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taxRate'));
+    maps.add(Map<String, Object?>.of(base)..['taxRate'] = 'not-a-number');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeDiscounts
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeDiscounts.fromTrusted({
@@ -15713,11 +16963,13 @@ final class RemoveCouponCodeDataRemoveCouponCodeDiscounts
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AdjustmentType? _type = ZorphyPatchWire.enumByName<AdjustmentType>(
+    final AdjustmentType? _type = _boundaryEnumFromWire<AdjustmentType>(
       AdjustmentType.values,
       raw_type,
+      (v) => AdjustmentType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_description = rawMap['description'];
     final String? _description = _boundaryAs<String>(
@@ -15762,7 +17014,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeDiscounts
     }
     final map = <String, Object?>{};
     map['adjustmentSource'] = this.adjustmentSource;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['description'] = this.description;
     map['amount'] = this.amount;
     map['amountWithTax'] = this.amountWithTax;
@@ -15898,6 +17150,31 @@ class RemoveCouponCodeDataRemoveCouponCodeDiscountsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeDiscountsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeDiscountsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeDiscountsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('adjustmentSource'));
+    maps.add(Map<String, Object?>.of(base)..['adjustmentSource'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('amount'));
+    maps.add(Map<String, Object?>.of(base)..['amount'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('amountWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['amountWithTax'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -16636,6 +17913,47 @@ class RemoveCouponCodeDataRemoveCouponCodePromotionsMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodePromotionsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodePromotionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodePromotionsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..['startsAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..['endsAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..['couponCode'] = 12345);
+    maps.add(
+      Map<String, Object?>.of(base)..['perCustomerUsageLimit'] = 'not-an-int',
+    );
+    maps.add(Map<String, Object?>.of(base)..['usageLimit'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('enabled'));
+    maps.add(Map<String, Object?>.of(base)..['enabled'] = 'not-a-bool');
+    maps.add(Map<String, Object?>.of(base)..remove('conditions'));
+    maps.add(Map<String, Object?>.of(base)..['conditions'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('actions'));
+    maps.add(Map<String, Object?>.of(base)..['actions'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodePromotionsConditions
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   RemoveCouponCodeDataRemoveCouponCodePromotionsConditions.fromTrusted({
@@ -16941,6 +18259,26 @@ class RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('args'));
+    maps.add(Map<String, Object?>.of(base)..['args'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs.fromTrusted({
@@ -17198,6 +18536,26 @@ class RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgsMockData {
     return List<
       RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    return maps;
   }
 }
 
@@ -17499,6 +18857,26 @@ class RemoveCouponCodeDataRemoveCouponCodePromotionsActionsMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodePromotionsActionsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodePromotionsActionsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodePromotionsActionsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('args'));
+    maps.add(Map<String, Object?>.of(base)..['args'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs.fromTrusted({
@@ -17755,6 +19133,26 @@ class RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgsMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations.fromTrusted({
@@ -17916,13 +19314,14 @@ final class RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -17968,7 +19367,7 @@ final class RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['description'] = this.description;
     return map;
@@ -18136,6 +19535,33 @@ class RemoveCouponCodeDataRemoveCouponCodePromotionsTranslationsMockData {
     return List<
       RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodePromotionsTranslationsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodePromotionsTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodePromotionsTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    return maps;
   }
 }
 
@@ -18649,6 +20075,38 @@ class RemoveCouponCodeDataRemoveCouponCodePaymentsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodePaymentsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodePaymentsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodePaymentsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('method'));
+    maps.add(Map<String, Object?>.of(base)..['method'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('amount'));
+    maps.add(Map<String, Object?>.of(base)..['amount'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('state'));
+    maps.add(Map<String, Object?>.of(base)..['state'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['transactionId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['errorMessage'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('refunds'));
+    maps.add(Map<String, Object?>.of(base)..['refunds'] = 'not-a-list');
+    return maps;
   }
 }
 
@@ -19316,6 +20774,45 @@ class RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('items'));
+    maps.add(Map<String, Object?>.of(base)..['items'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('shipping'));
+    maps.add(Map<String, Object?>.of(base)..['shipping'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('adjustment'));
+    maps.add(Map<String, Object?>.of(base)..['adjustment'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('total'));
+    maps.add(Map<String, Object?>.of(base)..['total'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..['method'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('state'));
+    maps.add(Map<String, Object?>.of(base)..['state'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['transactionId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['reason'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('lines'));
+    maps.add(Map<String, Object?>.of(base)..['lines'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('paymentId'));
+    maps.add(Map<String, Object?>.of(base)..['paymentId'] = 12345);
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines.fromTrusted({
@@ -19598,6 +21095,28 @@ class RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLinesMockData {
     return List<
       RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLinesWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLinesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('orderLineId'));
+    maps.add(Map<String, Object?>.of(base)..['orderLineId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('quantity'));
+    maps.add(Map<String, Object?>.of(base)..['quantity'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('refundId'));
+    maps.add(Map<String, Object?>.of(base)..['refundId'] = 12345);
+    return maps;
   }
 }
 
@@ -19969,6 +21488,31 @@ class RemoveCouponCodeDataRemoveCouponCodeFulfillmentsMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeFulfillmentsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeFulfillmentsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeFulfillmentsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('lines'));
+    maps.add(Map<String, Object?>.of(base)..['lines'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('state'));
+    maps.add(Map<String, Object?>.of(base)..['state'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('method'));
+    maps.add(Map<String, Object?>.of(base)..['method'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..['trackingCode'] = 12345);
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines.fromTrusted({
@@ -20253,6 +21797,28 @@ class RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLinesMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLinesWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLinesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('fulfillmentId'));
+    maps.add(Map<String, Object?>.of(base)..['fulfillmentId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('orderLineId'));
+    maps.add(Map<String, Object?>.of(base)..['orderLineId'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('quantity'));
+    maps.add(Map<String, Object?>.of(base)..['quantity'] = 'not-an-int');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeHistory
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   RemoveCouponCodeDataRemoveCouponCodeHistory.fromTrusted({
@@ -20530,6 +22096,26 @@ class RemoveCouponCodeDataRemoveCouponCodeHistoryMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeHistoryWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeHistoryWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeHistoryMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('items'));
+    maps.add(Map<String, Object?>.of(base)..['items'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('totalItems'));
+    maps.add(Map<String, Object?>.of(base)..['totalItems'] = 'not-an-int');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeHistoryItems
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeHistoryItems.fromTrusted({
@@ -20669,13 +22255,14 @@ final class RemoveCouponCodeDataRemoveCouponCodeHistoryItems
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final HistoryEntryType? _type =
-        ZorphyPatchWire.enumByName<HistoryEntryType>(
-          HistoryEntryType.values,
-          raw_type,
-          typePointer,
-          violations,
-        );
+    final HistoryEntryType? _type = _boundaryEnumFromWire<HistoryEntryType>(
+      HistoryEntryType.values,
+      raw_type,
+      (v) => HistoryEntryType.fromWire(v),
+      typePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_data = rawMap['data'];
     final Object? _data = _boundaryAs<Object>(
       raw_data,
@@ -20709,7 +22296,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeHistoryItems
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['data'] = this.data;
     return map;
   }
@@ -20832,6 +22419,30 @@ class RemoveCouponCodeDataRemoveCouponCodeHistoryItemsMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeHistoryItemsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeHistoryItemsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeHistoryItemsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('data'));
+    return maps;
   }
 }
 
@@ -21312,6 +22923,40 @@ class RemoveCouponCodeDataRemoveCouponCodeShippingLinesMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeShippingLinesWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeShippingLinesWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeShippingLinesMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('price'));
+    maps.add(Map<String, Object?>.of(base)..['price'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('priceWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['priceWithTax'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('discountedPrice'));
+    maps.add(
+      Map<String, Object?>.of(base)..['discountedPrice'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('discountedPriceWithTax'));
+    maps.add(
+      Map<String, Object?>.of(base)
+        ..['discountedPriceWithTax'] = 'not-a-number',
+    );
+    maps.add(Map<String, Object?>.of(base)..remove('discounts'));
+    maps.add(Map<String, Object?>.of(base)..['discounts'] = 'not-a-list');
+    maps.add(Map<String, Object?>.of(base)..remove('shippingMethod'));
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts.fromTrusted({
@@ -21457,11 +23102,13 @@ final class RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts
       violations,
     );
     final Object? raw_type = rawMap['type'];
-    final AdjustmentType? _type = ZorphyPatchWire.enumByName<AdjustmentType>(
+    final AdjustmentType? _type = _boundaryEnumFromWire<AdjustmentType>(
       AdjustmentType.values,
       raw_type,
+      (v) => AdjustmentType.fromWire(v),
       typePointer,
       violations,
+      mode: mode,
     );
     final Object? raw_description = rawMap['description'];
     final String? _description = _boundaryAs<String>(
@@ -21511,7 +23158,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts
     }
     final map = <String, Object?>{};
     map['adjustmentSource'] = this.adjustmentSource;
-    map['type'] = this.type.name;
+    map['type'] = this.type.toWire();
     map['description'] = this.description;
     map['amount'] = this.amount;
     map['amountWithTax'] = this.amountWithTax;
@@ -21669,6 +23316,31 @@ class RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscountsMockData {
     return List<
       RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscountsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscountsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscountsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('adjustmentSource'));
+    maps.add(Map<String, Object?>.of(base)..['adjustmentSource'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('type'));
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('amount'));
+    maps.add(Map<String, Object?>.of(base)..['amount'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('amountWithTax'));
+    maps.add(Map<String, Object?>.of(base)..['amountWithTax'] = 'not-a-number');
+    return maps;
   }
 }
 
@@ -21887,13 +23559,14 @@ final class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
       violations,
     );
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_code = rawMap['code'];
     final String? _code = _boundaryAs<String>(
       raw_code,
@@ -22040,7 +23713,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
     map['id'] = this.id;
     map['createdAt'] = this.createdAt.toIso8601String();
     map['updatedAt'] = this.updatedAt.toIso8601String();
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['code'] = this.code;
     map['name'] = this.name;
     map['description'] = this.description;
@@ -22370,6 +24043,41 @@ class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('fulfillmentHandlerCode'));
+    maps.add(Map<String, Object?>.of(base)..['fulfillmentHandlerCode'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('checker'));
+    maps.add(Map<String, Object?>.of(base)..remove('calculator'));
+    maps.add(Map<String, Object?>.of(base)..remove('translations'));
+    maps.add(Map<String, Object?>.of(base)..['translations'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker.fromTrusted({
@@ -22692,6 +24400,26 @@ class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerMock
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('args'));
+    maps.add(Map<String, Object?>.of(base)..['args'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs.fromTrusted({
@@ -22945,6 +24673,26 @@ class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs
     return List<
       RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    return maps;
   }
 }
 
@@ -23269,6 +25017,26 @@ class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorM
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('args'));
+    maps.add(Map<String, Object?>.of(base)..['args'] = 'not-a-list');
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs.fromTrusted({
@@ -23525,6 +25293,26 @@ class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorA
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('value'));
+    maps.add(Map<String, Object?>.of(base)..['value'] = 12345);
+    return maps;
+  }
+}
+
 final class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
     implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   const RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations.fromTrusted({
@@ -23676,13 +25464,14 @@ final class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTrans
     final Object? raw_id = rawMap['id'];
     final String? _id = _boundaryAs<String>(raw_id, idPointer, violations);
     final Object? raw_languageCode = rawMap['languageCode'];
-    final LanguageCode? _languageCode =
-        ZorphyPatchWire.enumByName<LanguageCode>(
-          LanguageCode.values,
-          raw_languageCode,
-          languageCodePointer,
-          violations,
-        );
+    final LanguageCode? _languageCode = _boundaryEnumFromWire<LanguageCode>(
+      LanguageCode.values,
+      raw_languageCode,
+      (v) => LanguageCode.fromWire(v),
+      languageCodePointer,
+      violations,
+      mode: mode,
+    );
     final Object? raw_name = rawMap['name'];
     final String? _name = _boundaryAs<String>(
       raw_name,
@@ -23737,7 +25526,7 @@ final class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTrans
     }
     final map = <String, Object?>{};
     map['id'] = this.id;
-    map['languageCode'] = this.languageCode.name;
+    map['languageCode'] = this.languageCode.toWire();
     map['name'] = this.name;
     map['description'] = this.description;
     map['createdAt'] = this.createdAt.toIso8601String();
@@ -23909,6 +25698,33 @@ class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslation
     return List<
       RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
     >.generate(count, (index) => single(seed: index));
+  }
+}
+
+class RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslationsWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslationsWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslationsMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('id'));
+    maps.add(Map<String, Object?>.of(base)..['id'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('languageCode'));
+    maps.add(Map<String, Object?>.of(base)..remove('name'));
+    maps.add(Map<String, Object?>.of(base)..['name'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('createdAt'));
+    maps.add(Map<String, Object?>.of(base)..['createdAt'] = 'not-a-datetime');
+    maps.add(Map<String, Object?>.of(base)..remove('updatedAt'));
+    maps.add(Map<String, Object?>.of(base)..['updatedAt'] = 'not-a-datetime');
+    return maps;
   }
 }
 
@@ -24200,6 +26016,30 @@ class RemoveCouponCodeDataRemoveCouponCodeTaxSummaryMockData {
   }
 }
 
+class RemoveCouponCodeDataRemoveCouponCodeTaxSummaryWireFixtures {
+  RemoveCouponCodeDataRemoveCouponCodeTaxSummaryWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return RemoveCouponCodeDataRemoveCouponCodeTaxSummaryMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('description'));
+    maps.add(Map<String, Object?>.of(base)..['description'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('taxRate'));
+    maps.add(Map<String, Object?>.of(base)..['taxRate'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('taxBase'));
+    maps.add(Map<String, Object?>.of(base)..['taxBase'] = 'not-a-number');
+    maps.add(Map<String, Object?>.of(base)..remove('taxTotal'));
+    maps.add(Map<String, Object?>.of(base)..['taxTotal'] = 'not-a-number');
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -24321,6 +26161,42 @@ DateTime? _boundaryDateTime(
     ),
   );
   return null;
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [RemoveCouponCodeVariables] — one per writable field.
@@ -42937,13 +44813,30 @@ final class _RemoveCouponCodeVariablesDescriptor
     implements ZorphyValueDescriptor<RemoveCouponCodeVariables> {
   const _RemoveCouponCodeVariablesDescriptor._();
 
+  static final List<ZorphyDescriptorField<RemoveCouponCodeVariables, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RemoveCouponCodeVariables, Object?>(
+      'couponCode',
+      (entity) => entity.couponCode,
+      (entity, value) => entity.copyWith(couponCode: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeVariables.couponCodePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeVariables.couponCodePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeVariables';
   }
 
-  List<Field<RemoveCouponCodeVariables, Object?>> get fields {
+  List<ZorphyDescriptorField<RemoveCouponCodeVariables, Object?>> get fields {
     return [
-      Field<RemoveCouponCodeVariables, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeVariables, Object?>(
         'couponCode',
         (entity) => entity.couponCode,
         (entity, value) => entity.copyWith(couponCode: value as String),
@@ -42962,12 +44855,25 @@ final class _RemoveCouponCodeVariablesDescriptor
     return RemoveCouponCodeVariables.fromWire(raw, mode: mode);
   }
 
-  Field<RemoveCouponCodeVariables, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RemoveCouponCodeVariables, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RemoveCouponCodeVariables, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -42978,13 +44884,853 @@ final class _RemoveCouponCodeDataDescriptor
     implements ZorphyValueDescriptor<RemoveCouponCodeData> {
   const _RemoveCouponCodeDataDescriptor._();
 
+  static final List<ZorphyDescriptorField<RemoveCouponCodeData, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'id',
+      (entity) =>
+          entity.removeCouponCode != null ? entity.removeCouponCode!.id : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                id: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'type',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.type
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                type: value as OrderType,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'orderPlacedAt',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.orderPlacedAt
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                orderPlacedAt: value as DateTime?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'code',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.code
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                code: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'state',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.state
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                state: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'active',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.active
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                active: value as bool,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'createdAt',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.createdAt
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                createdAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'updatedAt',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.updatedAt
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                updatedAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'fullName',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.removeCouponCode!.shippingAddress!.fullName
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                shippingAddress: entity.removeCouponCode!.shippingAddress!
+                    .copyWith(fullName: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'company',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.removeCouponCode!.shippingAddress!.company
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                shippingAddress: entity.removeCouponCode!.shippingAddress!
+                    .copyWith(company: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'streetLine1',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.removeCouponCode!.shippingAddress!.streetLine1
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                shippingAddress: entity.removeCouponCode!.shippingAddress!
+                    .copyWith(streetLine1: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'streetLine2',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.removeCouponCode!.shippingAddress!.streetLine2
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                shippingAddress: entity.removeCouponCode!.shippingAddress!
+                    .copyWith(streetLine2: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'city',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.removeCouponCode!.shippingAddress!.city
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                shippingAddress: entity.removeCouponCode!.shippingAddress!
+                    .copyWith(city: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'province',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.removeCouponCode!.shippingAddress!.province
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                shippingAddress: entity.removeCouponCode!.shippingAddress!
+                    .copyWith(province: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'postalCode',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.removeCouponCode!.shippingAddress!.postalCode
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                shippingAddress: entity.removeCouponCode!.shippingAddress!
+                    .copyWith(postalCode: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'country',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.removeCouponCode!.shippingAddress!.country
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                shippingAddress: entity.removeCouponCode!.shippingAddress!
+                    .copyWith(country: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'countryCode',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.removeCouponCode!.shippingAddress!.countryCode
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                shippingAddress: entity.removeCouponCode!.shippingAddress!
+                    .copyWith(countryCode: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'phoneNumber',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.removeCouponCode!.shippingAddress!.phoneNumber
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.shippingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                shippingAddress: entity.removeCouponCode!.shippingAddress!
+                    .copyWith(phoneNumber: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'fullName',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.removeCouponCode!.billingAddress!.fullName
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                billingAddress: entity.removeCouponCode!.billingAddress!
+                    .copyWith(fullName: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'company',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.removeCouponCode!.billingAddress!.company
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                billingAddress: entity.removeCouponCode!.billingAddress!
+                    .copyWith(company: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'streetLine1',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.removeCouponCode!.billingAddress!.streetLine1
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                billingAddress: entity.removeCouponCode!.billingAddress!
+                    .copyWith(streetLine1: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'streetLine2',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.removeCouponCode!.billingAddress!.streetLine2
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                billingAddress: entity.removeCouponCode!.billingAddress!
+                    .copyWith(streetLine2: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'city',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.removeCouponCode!.billingAddress!.city
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                billingAddress: entity.removeCouponCode!.billingAddress!
+                    .copyWith(city: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'province',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.removeCouponCode!.billingAddress!.province
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                billingAddress: entity.removeCouponCode!.billingAddress!
+                    .copyWith(province: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'postalCode',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.removeCouponCode!.billingAddress!.postalCode
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                billingAddress: entity.removeCouponCode!.billingAddress!
+                    .copyWith(postalCode: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'country',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.removeCouponCode!.billingAddress!.country
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                billingAddress: entity.removeCouponCode!.billingAddress!
+                    .copyWith(country: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'countryCode',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.removeCouponCode!.billingAddress!.countryCode
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                billingAddress: entity.removeCouponCode!.billingAddress!
+                    .copyWith(countryCode: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'phoneNumber',
+      (entity) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.removeCouponCode!.billingAddress!.phoneNumber
+          : null,
+      (entity, value) =>
+          entity.removeCouponCode != null &&
+              entity.removeCouponCode!.billingAddress != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                billingAddress: entity.removeCouponCode!.billingAddress!
+                    .copyWith(phoneNumber: value as String?),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'lines',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.lines
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                lines: value as List<RemoveCouponCodeDataRemoveCouponCodeLines>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'surcharges',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.surcharges
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                surcharges:
+                    value
+                        as List<RemoveCouponCodeDataRemoveCouponCodeSurcharges>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'discounts',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.discounts
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                discounts:
+                    value
+                        as List<RemoveCouponCodeDataRemoveCouponCodeDiscounts>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'couponCodes',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.couponCodes
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                couponCodes: value as List<String>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'promotions',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.promotions
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                promotions:
+                    value
+                        as List<RemoveCouponCodeDataRemoveCouponCodePromotions>,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'payments',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.payments
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                payments:
+                    value
+                        as List<RemoveCouponCodeDataRemoveCouponCodePayments>?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'fulfillments',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.fulfillments
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                fulfillments:
+                    value
+                        as List<
+                          RemoveCouponCodeDataRemoveCouponCodeFulfillments
+                        >?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'items',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.history.items
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                history: entity.removeCouponCode!.history.copyWith(
+                  items:
+                      value
+                          as List<
+                            RemoveCouponCodeDataRemoveCouponCodeHistoryItems
+                          >,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'totalItems',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.history.totalItems
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                history: entity.removeCouponCode!.history.copyWith(
+                  totalItems: value as int,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'totalQuantity',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.totalQuantity
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                totalQuantity: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'subTotal',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.subTotal
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                subTotal: value as double,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'subTotalWithTax',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.subTotalWithTax
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                subTotalWithTax: value as double,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'currencyCode',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.currencyCode
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                currencyCode: value as CurrencyCode,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'shippingLines',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.shippingLines
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                shippingLines:
+                    value
+                        as List<
+                          RemoveCouponCodeDataRemoveCouponCodeShippingLines
+                        >,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'shipping',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.shipping
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                shipping: value as double,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'shippingWithTax',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.shippingWithTax
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                shippingWithTax: value as double,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'total',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.total
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                total: value as double,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'totalWithTax',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.totalWithTax
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                totalWithTax: value as double,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
+      'taxSummary',
+      (entity) => entity.removeCouponCode != null
+          ? entity.removeCouponCode!.taxSummary
+          : null,
+      (entity, value) => entity.removeCouponCode != null
+          ? entity.copyWith(
+              removeCouponCode: entity.removeCouponCode!.copyWith(
+                taxSummary:
+                    value
+                        as List<RemoveCouponCodeDataRemoveCouponCodeTaxSummary>,
+              ),
+            )
+          : entity,
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    '/removeCouponCode/id',
+    '/removeCouponCode/type',
+    '/removeCouponCode/orderPlacedAt',
+    '/removeCouponCode/code',
+    '/removeCouponCode/state',
+    '/removeCouponCode/active',
+    '/removeCouponCode/createdAt',
+    '/removeCouponCode/updatedAt',
+    '/removeCouponCode/shippingAddress/fullName',
+    '/removeCouponCode/shippingAddress/company',
+    '/removeCouponCode/shippingAddress/streetLine1',
+    '/removeCouponCode/shippingAddress/streetLine2',
+    '/removeCouponCode/shippingAddress/city',
+    '/removeCouponCode/shippingAddress/province',
+    '/removeCouponCode/shippingAddress/postalCode',
+    '/removeCouponCode/shippingAddress/country',
+    '/removeCouponCode/shippingAddress/countryCode',
+    '/removeCouponCode/shippingAddress/phoneNumber',
+    '/removeCouponCode/billingAddress/fullName',
+    '/removeCouponCode/billingAddress/company',
+    '/removeCouponCode/billingAddress/streetLine1',
+    '/removeCouponCode/billingAddress/streetLine2',
+    '/removeCouponCode/billingAddress/city',
+    '/removeCouponCode/billingAddress/province',
+    '/removeCouponCode/billingAddress/postalCode',
+    '/removeCouponCode/billingAddress/country',
+    '/removeCouponCode/billingAddress/countryCode',
+    '/removeCouponCode/billingAddress/phoneNumber',
+    '/removeCouponCode/lines',
+    '/removeCouponCode/surcharges',
+    '/removeCouponCode/discounts',
+    '/removeCouponCode/couponCodes',
+    '/removeCouponCode/promotions',
+    '/removeCouponCode/payments',
+    '/removeCouponCode/fulfillments',
+    '/removeCouponCode/history/items',
+    '/removeCouponCode/history/totalItems',
+    '/removeCouponCode/totalQuantity',
+    '/removeCouponCode/subTotal',
+    '/removeCouponCode/subTotalWithTax',
+    '/removeCouponCode/currencyCode',
+    '/removeCouponCode/shippingLines',
+    '/removeCouponCode/shipping',
+    '/removeCouponCode/shippingWithTax',
+    '/removeCouponCode/total',
+    '/removeCouponCode/totalWithTax',
+    '/removeCouponCode/taxSummary',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    '/removeCouponCode/id',
+    '/removeCouponCode/type',
+    '/removeCouponCode/orderPlacedAt',
+    '/removeCouponCode/code',
+    '/removeCouponCode/state',
+    '/removeCouponCode/active',
+    '/removeCouponCode/createdAt',
+    '/removeCouponCode/updatedAt',
+    '/removeCouponCode/shippingAddress/fullName',
+    '/removeCouponCode/shippingAddress/company',
+    '/removeCouponCode/shippingAddress/streetLine1',
+    '/removeCouponCode/shippingAddress/streetLine2',
+    '/removeCouponCode/shippingAddress/city',
+    '/removeCouponCode/shippingAddress/province',
+    '/removeCouponCode/shippingAddress/postalCode',
+    '/removeCouponCode/shippingAddress/country',
+    '/removeCouponCode/shippingAddress/countryCode',
+    '/removeCouponCode/shippingAddress/phoneNumber',
+    '/removeCouponCode/billingAddress/fullName',
+    '/removeCouponCode/billingAddress/company',
+    '/removeCouponCode/billingAddress/streetLine1',
+    '/removeCouponCode/billingAddress/streetLine2',
+    '/removeCouponCode/billingAddress/city',
+    '/removeCouponCode/billingAddress/province',
+    '/removeCouponCode/billingAddress/postalCode',
+    '/removeCouponCode/billingAddress/country',
+    '/removeCouponCode/billingAddress/countryCode',
+    '/removeCouponCode/billingAddress/phoneNumber',
+    '/removeCouponCode/lines',
+    '/removeCouponCode/surcharges',
+    '/removeCouponCode/discounts',
+    '/removeCouponCode/couponCodes',
+    '/removeCouponCode/promotions',
+    '/removeCouponCode/payments',
+    '/removeCouponCode/fulfillments',
+    '/removeCouponCode/history/items',
+    '/removeCouponCode/history/totalItems',
+    '/removeCouponCode/totalQuantity',
+    '/removeCouponCode/subTotal',
+    '/removeCouponCode/subTotalWithTax',
+    '/removeCouponCode/currencyCode',
+    '/removeCouponCode/shippingLines',
+    '/removeCouponCode/shipping',
+    '/removeCouponCode/shippingWithTax',
+    '/removeCouponCode/total',
+    '/removeCouponCode/totalWithTax',
+    '/removeCouponCode/taxSummary',
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeData';
   }
 
-  List<Field<RemoveCouponCodeData, Object?>> get fields {
+  List<ZorphyDescriptorField<RemoveCouponCodeData, Object?>> get fields {
     return [
-      Field<RemoveCouponCodeData, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeData, Object?>(
         'removeCouponCode',
         (entity) => entity.removeCouponCode,
         (entity, value) => entity.copyWith(
@@ -43005,12 +45751,25 @@ final class _RemoveCouponCodeDataDescriptor
     return RemoveCouponCodeData.fromWire(raw, mode: mode);
   }
 
-  Field<RemoveCouponCodeData, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RemoveCouponCodeData, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RemoveCouponCodeData, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43021,53 +45780,579 @@ final class _RemoveCouponCodeDataRemoveCouponCodeDescriptor
     implements ZorphyValueDescriptor<RemoveCouponCodeDataRemoveCouponCode> {
   const _RemoveCouponCodeDataRemoveCouponCodeDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as OrderType),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'orderPlacedAt',
+      (entity) => entity.orderPlacedAt,
+      (entity, value) => entity.copyWith(orderPlacedAt: value as DateTime?),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'active',
+      (entity) => entity.active,
+      (entity, value) => entity.copyWith(active: value as bool),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'fullName',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.fullName
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                fullName: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'company',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.company
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                company: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'streetLine1',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.streetLine1
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                streetLine1: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'streetLine2',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.streetLine2
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                streetLine2: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'city',
+      (entity) =>
+          entity.shippingAddress != null ? entity.shippingAddress!.city : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                city: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'province',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.province
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                province: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'postalCode',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.postalCode
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                postalCode: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'country',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.country
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                country: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'countryCode',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.countryCode
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                countryCode: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'phoneNumber',
+      (entity) => entity.shippingAddress != null
+          ? entity.shippingAddress!.phoneNumber
+          : null,
+      (entity, value) => entity.shippingAddress != null
+          ? entity.copyWith(
+              shippingAddress: entity.shippingAddress!.copyWith(
+                phoneNumber: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'fullName',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.fullName
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                fullName: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'company',
+      (entity) =>
+          entity.billingAddress != null ? entity.billingAddress!.company : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                company: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'streetLine1',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.streetLine1
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                streetLine1: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'streetLine2',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.streetLine2
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                streetLine2: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'city',
+      (entity) =>
+          entity.billingAddress != null ? entity.billingAddress!.city : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                city: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'province',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.province
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                province: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'postalCode',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.postalCode
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                postalCode: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'country',
+      (entity) =>
+          entity.billingAddress != null ? entity.billingAddress!.country : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                country: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'countryCode',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.countryCode
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                countryCode: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'phoneNumber',
+      (entity) => entity.billingAddress != null
+          ? entity.billingAddress!.phoneNumber
+          : null,
+      (entity, value) => entity.billingAddress != null
+          ? entity.copyWith(
+              billingAddress: entity.billingAddress!.copyWith(
+                phoneNumber: value as String?,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'lines',
+      (entity) => entity.lines,
+      (entity, value) => entity.copyWith(
+        lines: value as List<RemoveCouponCodeDataRemoveCouponCodeLines>,
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'surcharges',
+      (entity) => entity.surcharges,
+      (entity, value) => entity.copyWith(
+        surcharges:
+            value as List<RemoveCouponCodeDataRemoveCouponCodeSurcharges>,
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'discounts',
+      (entity) => entity.discounts,
+      (entity, value) => entity.copyWith(
+        discounts: value as List<RemoveCouponCodeDataRemoveCouponCodeDiscounts>,
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'couponCodes',
+      (entity) => entity.couponCodes,
+      (entity, value) => entity.copyWith(couponCodes: value as List<String>),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'promotions',
+      (entity) => entity.promotions,
+      (entity, value) => entity.copyWith(
+        promotions:
+            value as List<RemoveCouponCodeDataRemoveCouponCodePromotions>,
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'payments',
+      (entity) => entity.payments,
+      (entity, value) => entity.copyWith(
+        payments: value as List<RemoveCouponCodeDataRemoveCouponCodePayments>?,
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'fulfillments',
+      (entity) => entity.fulfillments,
+      (entity, value) => entity.copyWith(
+        fulfillments:
+            value as List<RemoveCouponCodeDataRemoveCouponCodeFulfillments>?,
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'items',
+      (entity) => entity.history.items,
+      (entity, value) => entity.copyWith(
+        history: entity.history.copyWith(
+          items:
+              value as List<RemoveCouponCodeDataRemoveCouponCodeHistoryItems>,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'totalItems',
+      (entity) => entity.history.totalItems,
+      (entity, value) => entity.copyWith(
+        history: entity.history.copyWith(totalItems: value as int),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'totalQuantity',
+      (entity) => entity.totalQuantity,
+      (entity, value) => entity.copyWith(totalQuantity: value as int),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'subTotal',
+      (entity) => entity.subTotal,
+      (entity, value) => entity.copyWith(subTotal: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'subTotalWithTax',
+      (entity) => entity.subTotalWithTax,
+      (entity, value) => entity.copyWith(subTotalWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'currencyCode',
+      (entity) => entity.currencyCode,
+      (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'shippingLines',
+      (entity) => entity.shippingLines,
+      (entity, value) => entity.copyWith(
+        shippingLines:
+            value as List<RemoveCouponCodeDataRemoveCouponCodeShippingLines>,
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'shipping',
+      (entity) => entity.shipping,
+      (entity, value) => entity.copyWith(shipping: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'shippingWithTax',
+      (entity) => entity.shippingWithTax,
+      (entity, value) => entity.copyWith(shippingWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'total',
+      (entity) => entity.total,
+      (entity, value) => entity.copyWith(total: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'totalWithTax',
+      (entity) => entity.totalWithTax,
+      (entity, value) => entity.copyWith(totalWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      'taxSummary',
+      (entity) => entity.taxSummary,
+      (entity, value) => entity.copyWith(
+        taxSummary:
+            value as List<RemoveCouponCodeDataRemoveCouponCodeTaxSummary>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCode.idPointer,
+    RemoveCouponCodeDataRemoveCouponCode.typePointer,
+    RemoveCouponCodeDataRemoveCouponCode.orderPlacedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCode.codePointer,
+    RemoveCouponCodeDataRemoveCouponCode.statePointer,
+    RemoveCouponCodeDataRemoveCouponCode.activePointer,
+    RemoveCouponCodeDataRemoveCouponCode.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCode.updatedAtPointer,
+    '/shippingAddress/fullName',
+    '/shippingAddress/company',
+    '/shippingAddress/streetLine1',
+    '/shippingAddress/streetLine2',
+    '/shippingAddress/city',
+    '/shippingAddress/province',
+    '/shippingAddress/postalCode',
+    '/shippingAddress/country',
+    '/shippingAddress/countryCode',
+    '/shippingAddress/phoneNumber',
+    '/billingAddress/fullName',
+    '/billingAddress/company',
+    '/billingAddress/streetLine1',
+    '/billingAddress/streetLine2',
+    '/billingAddress/city',
+    '/billingAddress/province',
+    '/billingAddress/postalCode',
+    '/billingAddress/country',
+    '/billingAddress/countryCode',
+    '/billingAddress/phoneNumber',
+    RemoveCouponCodeDataRemoveCouponCode.linesPointer,
+    RemoveCouponCodeDataRemoveCouponCode.surchargesPointer,
+    RemoveCouponCodeDataRemoveCouponCode.discountsPointer,
+    RemoveCouponCodeDataRemoveCouponCode.couponCodesPointer,
+    RemoveCouponCodeDataRemoveCouponCode.promotionsPointer,
+    RemoveCouponCodeDataRemoveCouponCode.paymentsPointer,
+    RemoveCouponCodeDataRemoveCouponCode.fulfillmentsPointer,
+    '/history/items',
+    '/history/totalItems',
+    RemoveCouponCodeDataRemoveCouponCode.totalQuantityPointer,
+    RemoveCouponCodeDataRemoveCouponCode.subTotalPointer,
+    RemoveCouponCodeDataRemoveCouponCode.subTotalWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCode.currencyCodePointer,
+    RemoveCouponCodeDataRemoveCouponCode.shippingLinesPointer,
+    RemoveCouponCodeDataRemoveCouponCode.shippingPointer,
+    RemoveCouponCodeDataRemoveCouponCode.shippingWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCode.totalPointer,
+    RemoveCouponCodeDataRemoveCouponCode.totalWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCode.taxSummaryPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCode.idPointer,
+    RemoveCouponCodeDataRemoveCouponCode.typePointer,
+    RemoveCouponCodeDataRemoveCouponCode.orderPlacedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCode.codePointer,
+    RemoveCouponCodeDataRemoveCouponCode.statePointer,
+    RemoveCouponCodeDataRemoveCouponCode.activePointer,
+    RemoveCouponCodeDataRemoveCouponCode.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCode.updatedAtPointer,
+    '/shippingAddress/fullName',
+    '/shippingAddress/company',
+    '/shippingAddress/streetLine1',
+    '/shippingAddress/streetLine2',
+    '/shippingAddress/city',
+    '/shippingAddress/province',
+    '/shippingAddress/postalCode',
+    '/shippingAddress/country',
+    '/shippingAddress/countryCode',
+    '/shippingAddress/phoneNumber',
+    '/billingAddress/fullName',
+    '/billingAddress/company',
+    '/billingAddress/streetLine1',
+    '/billingAddress/streetLine2',
+    '/billingAddress/city',
+    '/billingAddress/province',
+    '/billingAddress/postalCode',
+    '/billingAddress/country',
+    '/billingAddress/countryCode',
+    '/billingAddress/phoneNumber',
+    RemoveCouponCodeDataRemoveCouponCode.linesPointer,
+    RemoveCouponCodeDataRemoveCouponCode.surchargesPointer,
+    RemoveCouponCodeDataRemoveCouponCode.discountsPointer,
+    RemoveCouponCodeDataRemoveCouponCode.couponCodesPointer,
+    RemoveCouponCodeDataRemoveCouponCode.promotionsPointer,
+    RemoveCouponCodeDataRemoveCouponCode.paymentsPointer,
+    RemoveCouponCodeDataRemoveCouponCode.fulfillmentsPointer,
+    '/history/items',
+    '/history/totalItems',
+    RemoveCouponCodeDataRemoveCouponCode.totalQuantityPointer,
+    RemoveCouponCodeDataRemoveCouponCode.subTotalPointer,
+    RemoveCouponCodeDataRemoveCouponCode.subTotalWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCode.currencyCodePointer,
+    RemoveCouponCodeDataRemoveCouponCode.shippingLinesPointer,
+    RemoveCouponCodeDataRemoveCouponCode.shippingPointer,
+    RemoveCouponCodeDataRemoveCouponCode.shippingWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCode.totalPointer,
+    RemoveCouponCodeDataRemoveCouponCode.totalWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCode.taxSummaryPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCode';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCode, Object?>> get fields {
+  List<ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>>
+  get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as OrderType),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'orderPlacedAt',
         (entity) => entity.orderPlacedAt,
         (entity, value) => entity.copyWith(orderPlacedAt: value as DateTime?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'active',
         (entity) => entity.active,
         (entity, value) => entity.copyWith(active: value as bool),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'shippingAddress',
         (entity) => entity.shippingAddress,
         (entity, value) => entity.copyWith(
@@ -43075,7 +46360,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeDescriptor
               value as RemoveCouponCodeDataRemoveCouponCodeShippingAddress?,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'billingAddress',
         (entity) => entity.billingAddress,
         (entity, value) => entity.copyWith(
@@ -43083,14 +46368,14 @@ final class _RemoveCouponCodeDataRemoveCouponCodeDescriptor
               value as RemoveCouponCodeDataRemoveCouponCodeBillingAddress?,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'lines',
         (entity) => entity.lines,
         (entity, value) => entity.copyWith(
           lines: value as List<RemoveCouponCodeDataRemoveCouponCodeLines>,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'surcharges',
         (entity) => entity.surcharges,
         (entity, value) => entity.copyWith(
@@ -43098,7 +46383,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeDescriptor
               value as List<RemoveCouponCodeDataRemoveCouponCodeSurcharges>,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'discounts',
         (entity) => entity.discounts,
         (entity, value) => entity.copyWith(
@@ -43106,12 +46391,12 @@ final class _RemoveCouponCodeDataRemoveCouponCodeDescriptor
               value as List<RemoveCouponCodeDataRemoveCouponCodeDiscounts>,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'couponCodes',
         (entity) => entity.couponCodes,
         (entity, value) => entity.copyWith(couponCodes: value as List<String>),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'promotions',
         (entity) => entity.promotions,
         (entity, value) => entity.copyWith(
@@ -43119,7 +46404,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeDescriptor
               value as List<RemoveCouponCodeDataRemoveCouponCodePromotions>,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'payments',
         (entity) => entity.payments,
         (entity, value) => entity.copyWith(
@@ -43127,7 +46412,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeDescriptor
               value as List<RemoveCouponCodeDataRemoveCouponCodePayments>?,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'fulfillments',
         (entity) => entity.fulfillments,
         (entity, value) => entity.copyWith(
@@ -43135,34 +46420,34 @@ final class _RemoveCouponCodeDataRemoveCouponCodeDescriptor
               value as List<RemoveCouponCodeDataRemoveCouponCodeFulfillments>?,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'history',
         (entity) => entity.history,
         (entity, value) => entity.copyWith(
           history: value as RemoveCouponCodeDataRemoveCouponCodeHistory,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'totalQuantity',
         (entity) => entity.totalQuantity,
         (entity, value) => entity.copyWith(totalQuantity: value as int),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'subTotal',
         (entity) => entity.subTotal,
         (entity, value) => entity.copyWith(subTotal: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'subTotalWithTax',
         (entity) => entity.subTotalWithTax,
         (entity, value) => entity.copyWith(subTotalWithTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'currencyCode',
         (entity) => entity.currencyCode,
         (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'shippingLines',
         (entity) => entity.shippingLines,
         (entity, value) => entity.copyWith(
@@ -43170,27 +46455,27 @@ final class _RemoveCouponCodeDataRemoveCouponCodeDescriptor
               value as List<RemoveCouponCodeDataRemoveCouponCodeShippingLines>,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'shipping',
         (entity) => entity.shipping,
         (entity, value) => entity.copyWith(shipping: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'shippingWithTax',
         (entity) => entity.shippingWithTax,
         (entity, value) => entity.copyWith(shippingWithTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'total',
         (entity) => entity.total,
         (entity, value) => entity.copyWith(total: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'totalWithTax',
         (entity) => entity.totalWithTax,
         (entity, value) => entity.copyWith(totalWithTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCode, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>(
         'taxSummary',
         (entity) => entity.taxSummary,
         (entity, value) => entity.copyWith(
@@ -43212,14 +46497,24 @@ final class _RemoveCouponCodeDataRemoveCouponCodeDescriptor
     return RemoveCouponCodeDataRemoveCouponCode.fromWire(raw, mode: mode);
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCode, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCode, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43233,59 +46528,209 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingAddressDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeShippingAddressDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+      Object?
+    >(
+      'fullName',
+      (entity) => entity.fullName,
+      (entity, value) => entity.copyWith(fullName: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+      Object?
+    >(
+      'company',
+      (entity) => entity.company,
+      (entity, value) => entity.copyWith(company: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+      Object?
+    >(
+      'streetLine1',
+      (entity) => entity.streetLine1,
+      (entity, value) => entity.copyWith(streetLine1: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+      Object?
+    >(
+      'streetLine2',
+      (entity) => entity.streetLine2,
+      (entity, value) => entity.copyWith(streetLine2: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+      Object?
+    >(
+      'city',
+      (entity) => entity.city,
+      (entity, value) => entity.copyWith(city: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+      Object?
+    >(
+      'province',
+      (entity) => entity.province,
+      (entity, value) => entity.copyWith(province: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+      Object?
+    >(
+      'postalCode',
+      (entity) => entity.postalCode,
+      (entity, value) => entity.copyWith(postalCode: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+      Object?
+    >(
+      'country',
+      (entity) => entity.country,
+      (entity, value) => entity.copyWith(country: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+      Object?
+    >(
+      'countryCode',
+      (entity) => entity.countryCode,
+      (entity, value) => entity.copyWith(countryCode: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+      Object?
+    >(
+      'phoneNumber',
+      (entity) => entity.phoneNumber,
+      (entity, value) => entity.copyWith(phoneNumber: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.fullNamePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.companyPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.streetLine1Pointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.streetLine2Pointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.cityPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.provincePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.postalCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.countryPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.countryCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.phoneNumberPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.fullNamePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.companyPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.streetLine1Pointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.streetLine2Pointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.cityPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.provincePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.postalCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.countryPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.countryCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress.phoneNumberPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeShippingAddress';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeShippingAddress, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+        Object?
+      >(
         'fullName',
         (entity) => entity.fullName,
         (entity, value) => entity.copyWith(fullName: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+        Object?
+      >(
         'company',
         (entity) => entity.company,
         (entity, value) => entity.copyWith(company: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+        Object?
+      >(
         'streetLine1',
         (entity) => entity.streetLine1,
         (entity, value) => entity.copyWith(streetLine1: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+        Object?
+      >(
         'streetLine2',
         (entity) => entity.streetLine2,
         (entity, value) => entity.copyWith(streetLine2: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+        Object?
+      >(
         'city',
         (entity) => entity.city,
         (entity, value) => entity.copyWith(city: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+        Object?
+      >(
         'province',
         (entity) => entity.province,
         (entity, value) => entity.copyWith(province: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+        Object?
+      >(
         'postalCode',
         (entity) => entity.postalCode,
         (entity, value) => entity.copyWith(postalCode: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+        Object?
+      >(
         'country',
         (entity) => entity.country,
         (entity, value) => entity.copyWith(country: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+        Object?
+      >(
         'countryCode',
         (entity) => entity.countryCode,
         (entity, value) => entity.copyWith(countryCode: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+        Object?
+      >(
         'phoneNumber',
         (entity) => entity.phoneNumber,
         (entity, value) => entity.copyWith(phoneNumber: value as String?),
@@ -43310,13 +46755,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingAddressDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeShippingAddress, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeShippingAddress,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43330,59 +46792,209 @@ final class _RemoveCouponCodeDataRemoveCouponCodeBillingAddressDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeBillingAddressDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+      Object?
+    >(
+      'fullName',
+      (entity) => entity.fullName,
+      (entity, value) => entity.copyWith(fullName: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+      Object?
+    >(
+      'company',
+      (entity) => entity.company,
+      (entity, value) => entity.copyWith(company: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+      Object?
+    >(
+      'streetLine1',
+      (entity) => entity.streetLine1,
+      (entity, value) => entity.copyWith(streetLine1: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+      Object?
+    >(
+      'streetLine2',
+      (entity) => entity.streetLine2,
+      (entity, value) => entity.copyWith(streetLine2: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+      Object?
+    >(
+      'city',
+      (entity) => entity.city,
+      (entity, value) => entity.copyWith(city: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+      Object?
+    >(
+      'province',
+      (entity) => entity.province,
+      (entity, value) => entity.copyWith(province: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+      Object?
+    >(
+      'postalCode',
+      (entity) => entity.postalCode,
+      (entity, value) => entity.copyWith(postalCode: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+      Object?
+    >(
+      'country',
+      (entity) => entity.country,
+      (entity, value) => entity.copyWith(country: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+      Object?
+    >(
+      'countryCode',
+      (entity) => entity.countryCode,
+      (entity, value) => entity.copyWith(countryCode: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+      Object?
+    >(
+      'phoneNumber',
+      (entity) => entity.phoneNumber,
+      (entity, value) => entity.copyWith(phoneNumber: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.fullNamePointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.companyPointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.streetLine1Pointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.streetLine2Pointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.cityPointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.provincePointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.postalCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.countryPointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.countryCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.phoneNumberPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.fullNamePointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.companyPointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.streetLine1Pointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.streetLine2Pointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.cityPointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.provincePointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.postalCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.countryPointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.countryCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress.phoneNumberPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeBillingAddress';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeBillingAddress, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+        Object?
+      >(
         'fullName',
         (entity) => entity.fullName,
         (entity, value) => entity.copyWith(fullName: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+        Object?
+      >(
         'company',
         (entity) => entity.company,
         (entity, value) => entity.copyWith(company: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+        Object?
+      >(
         'streetLine1',
         (entity) => entity.streetLine1,
         (entity, value) => entity.copyWith(streetLine1: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+        Object?
+      >(
         'streetLine2',
         (entity) => entity.streetLine2,
         (entity, value) => entity.copyWith(streetLine2: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+        Object?
+      >(
         'city',
         (entity) => entity.city,
         (entity, value) => entity.copyWith(city: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+        Object?
+      >(
         'province',
         (entity) => entity.province,
         (entity, value) => entity.copyWith(province: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+        Object?
+      >(
         'postalCode',
         (entity) => entity.postalCode,
         (entity, value) => entity.copyWith(postalCode: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+        Object?
+      >(
         'country',
         (entity) => entity.country,
         (entity, value) => entity.copyWith(country: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+        Object?
+      >(
         'countryCode',
         (entity) => entity.countryCode,
         (entity, value) => entity.copyWith(countryCode: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeBillingAddress, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+        Object?
+      >(
         'phoneNumber',
         (entity) => entity.phoneNumber,
         (entity, value) => entity.copyWith(phoneNumber: value as String?),
@@ -43407,13 +47019,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeBillingAddressDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeBillingAddress, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeBillingAddress,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43425,28 +47054,1117 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesDescriptor
         ZorphyValueDescriptor<RemoveCouponCodeDataRemoveCouponCodeLines> {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.id,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'createdAt',
+      (entity) => entity.productVariant.createdAt,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          createdAt: value as DateTime,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'updatedAt',
+      (entity) => entity.productVariant.updatedAt,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          updatedAt: value as DateTime,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.product.id,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          product: entity.productVariant.product.copyWith(id: value as String),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'createdAt',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.createdAt
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  createdAt: value as DateTime,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'updatedAt',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.updatedAt
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  updatedAt: value as DateTime,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.id
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  id: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.name
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  name: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'type',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.type
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  type: value as AssetType,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'fileSize',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.fileSize
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  fileSize: value as int,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'mimeType',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.mimeType
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  mimeType: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'width',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.width
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  width: value as int,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'height',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.height
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  height: value as int,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'source',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.source
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  source: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'preview',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.preview
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  preview: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'x',
+      (entity) =>
+          entity.productVariant.featuredAsset != null &&
+              entity.productVariant.featuredAsset!.focalPoint != null
+          ? entity.productVariant.featuredAsset!.focalPoint!.x
+          : null,
+      (entity, value) =>
+          entity.productVariant.featuredAsset != null &&
+              entity.productVariant.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  focalPoint: entity.productVariant.featuredAsset!.focalPoint!
+                      .copyWith(x: value as double),
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'y',
+      (entity) =>
+          entity.productVariant.featuredAsset != null &&
+              entity.productVariant.featuredAsset!.focalPoint != null
+          ? entity.productVariant.featuredAsset!.focalPoint!.y
+          : null,
+      (entity, value) =>
+          entity.productVariant.featuredAsset != null &&
+              entity.productVariant.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  focalPoint: entity.productVariant.featuredAsset!.focalPoint!
+                      .copyWith(y: value as double),
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'tags',
+      (entity) => entity.productVariant.featuredAsset != null
+          ? entity.productVariant.featuredAsset!.tags
+          : null,
+      (entity, value) => entity.productVariant.featuredAsset != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                featuredAsset: entity.productVariant.featuredAsset!.copyWith(
+                  tags:
+                      value
+                          as List<
+                            RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags
+                          >,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'assets',
+      (entity) => entity.productVariant.assets,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          assets:
+              value
+                  as List<
+                    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
+                  >,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'facetValues',
+      (entity) => entity.productVariant.facetValues,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          facetValues:
+              value
+                  as List<
+                    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+                  >,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'options',
+      (entity) => entity.productVariant.options,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          options:
+              value
+                  as List<
+                    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
+                  >,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'productId',
+      (entity) => entity.productVariant.productId,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          productId: value as String,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'languageCode',
+      (entity) => entity.productVariant.languageCode,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          languageCode: value as LanguageCode,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'sku',
+      (entity) => entity.productVariant.sku,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(sku: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.name,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(name: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'price',
+      (entity) => entity.productVariant.price,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(price: value as double),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'currencyCode',
+      (entity) => entity.productVariant.currencyCode,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          currencyCode: value as CurrencyCode,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'priceWithTax',
+      (entity) => entity.productVariant.priceWithTax,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          priceWithTax: value as double,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'stockLevel',
+      (entity) => entity.productVariant.stockLevel,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          stockLevel: value as String,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.taxRateApplied.id,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            id: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.taxRateApplied.name,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            name: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'enabled',
+      (entity) => entity.productVariant.taxRateApplied.enabled,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            enabled: value as bool,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'value',
+      (entity) => entity.productVariant.taxRateApplied.value,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            value: value as double,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.taxRateApplied.category.id,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            category: entity.productVariant.taxRateApplied.category.copyWith(
+              id: value as String,
+            ),
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.taxRateApplied.category.name,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            category: entity.productVariant.taxRateApplied.category.copyWith(
+              name: value as String,
+            ),
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'isDefault',
+      (entity) => entity.productVariant.taxRateApplied.category.isDefault,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            category: entity.productVariant.taxRateApplied.category.copyWith(
+              isDefault: value as bool,
+            ),
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.taxRateApplied.zone.id,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            zone: entity.productVariant.taxRateApplied.zone.copyWith(
+              id: value as String,
+            ),
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.taxRateApplied.zone.name,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+            zone: entity.productVariant.taxRateApplied.zone.copyWith(
+              name: value as String,
+            ),
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.taxRateApplied.customerGroup != null
+          ? entity.productVariant.taxRateApplied.customerGroup!.id
+          : null,
+      (entity, value) =>
+          entity.productVariant.taxRateApplied.customerGroup != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+                  customerGroup: entity
+                      .productVariant
+                      .taxRateApplied
+                      .customerGroup!
+                      .copyWith(id: value as String),
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.taxRateApplied.customerGroup != null
+          ? entity.productVariant.taxRateApplied.customerGroup!.name
+          : null,
+      (entity, value) =>
+          entity.productVariant.taxRateApplied.customerGroup != null
+          ? entity.copyWith(
+              productVariant: entity.productVariant.copyWith(
+                taxRateApplied: entity.productVariant.taxRateApplied.copyWith(
+                  customerGroup: entity
+                      .productVariant
+                      .taxRateApplied
+                      .customerGroup!
+                      .copyWith(name: value as String),
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'createdAt',
+      (entity) => entity.productVariant.taxCategory.createdAt,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxCategory: entity.productVariant.taxCategory.copyWith(
+            createdAt: value as DateTime,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'updatedAt',
+      (entity) => entity.productVariant.taxCategory.updatedAt,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxCategory: entity.productVariant.taxCategory.copyWith(
+            updatedAt: value as DateTime,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'id',
+      (entity) => entity.productVariant.taxCategory.id,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxCategory: entity.productVariant.taxCategory.copyWith(
+            id: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'name',
+      (entity) => entity.productVariant.taxCategory.name,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxCategory: entity.productVariant.taxCategory.copyWith(
+            name: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'isDefault',
+      (entity) => entity.productVariant.taxCategory.isDefault,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          taxCategory: entity.productVariant.taxCategory.copyWith(
+            isDefault: value as bool,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'translations',
+      (entity) => entity.productVariant.translations,
+      (entity, value) => entity.copyWith(
+        productVariant: entity.productVariant.copyWith(
+          translations:
+              value
+                  as List<
+                    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
+                  >,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'createdAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.createdAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                createdAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'updatedAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.updatedAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                updatedAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'id',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.id : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                id: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'name',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.name : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                name: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'type',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.type : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                type: value as AssetType,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'fileSize',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.fileSize : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                fileSize: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'mimeType',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.mimeType : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                mimeType: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'width',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.width : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                width: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'height',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.height : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                height: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'source',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.source : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                source: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'preview',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.preview : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                preview: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'x',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.x
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  x: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'y',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.y
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  y: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'tags',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.tags : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                tags:
+                    value
+                        as List<
+                          RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags
+                        >,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'unitPrice',
+      (entity) => entity.unitPrice,
+      (entity, value) => entity.copyWith(unitPrice: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'unitPriceWithTax',
+      (entity) => entity.unitPriceWithTax,
+      (entity, value) => entity.copyWith(unitPriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'unitPriceChangeSinceAdded',
+      (entity) => entity.unitPriceChangeSinceAdded,
+      (entity, value) =>
+          entity.copyWith(unitPriceChangeSinceAdded: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'unitPriceWithTaxChangeSinceAdded',
+      (entity) => entity.unitPriceWithTaxChangeSinceAdded,
+      (entity, value) =>
+          entity.copyWith(unitPriceWithTaxChangeSinceAdded: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'discountedUnitPrice',
+      (entity) => entity.discountedUnitPrice,
+      (entity, value) => entity.copyWith(discountedUnitPrice: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'discountedUnitPriceWithTax',
+      (entity) => entity.discountedUnitPriceWithTax,
+      (entity, value) =>
+          entity.copyWith(discountedUnitPriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'proratedUnitPrice',
+      (entity) => entity.proratedUnitPrice,
+      (entity, value) => entity.copyWith(proratedUnitPrice: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'proratedUnitPriceWithTax',
+      (entity) => entity.proratedUnitPriceWithTax,
+      (entity, value) =>
+          entity.copyWith(proratedUnitPriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'quantity',
+      (entity) => entity.quantity,
+      (entity, value) => entity.copyWith(quantity: value as int),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'orderPlacedQuantity',
+      (entity) => entity.orderPlacedQuantity,
+      (entity, value) => entity.copyWith(orderPlacedQuantity: value as int),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'taxRate',
+      (entity) => entity.taxRate,
+      (entity, value) => entity.copyWith(taxRate: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'linePrice',
+      (entity) => entity.linePrice,
+      (entity, value) => entity.copyWith(linePrice: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'linePriceWithTax',
+      (entity) => entity.linePriceWithTax,
+      (entity, value) => entity.copyWith(linePriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'discountedLinePrice',
+      (entity) => entity.discountedLinePrice,
+      (entity, value) => entity.copyWith(discountedLinePrice: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'discountedLinePriceWithTax',
+      (entity) => entity.discountedLinePriceWithTax,
+      (entity, value) =>
+          entity.copyWith(discountedLinePriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'proratedLinePrice',
+      (entity) => entity.proratedLinePrice,
+      (entity, value) => entity.copyWith(proratedLinePrice: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'proratedLinePriceWithTax',
+      (entity) => entity.proratedLinePriceWithTax,
+      (entity, value) =>
+          entity.copyWith(proratedLinePriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'lineTax',
+      (entity) => entity.lineTax,
+      (entity, value) => entity.copyWith(lineTax: value as double),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'discounts',
+      (entity) => entity.discounts,
+      (entity, value) => entity.copyWith(
+        discounts:
+            value as List<RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts>,
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'taxLines',
+      (entity) => entity.taxLines,
+      (entity, value) => entity.copyWith(
+        taxLines:
+            value as List<RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines>,
+      ),
+    )),
+    (ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      'fulfillmentLines',
+      (entity) => entity.fulfillmentLines,
+      (entity, value) => entity.copyWith(
+        fulfillmentLines:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines
+                >?,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLines.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.updatedAtPointer,
+    '/productVariant/id',
+    '/productVariant/createdAt',
+    '/productVariant/updatedAt',
+    '/productVariant/product/id',
+    '/productVariant/featuredAsset/createdAt',
+    '/productVariant/featuredAsset/updatedAt',
+    '/productVariant/featuredAsset/id',
+    '/productVariant/featuredAsset/name',
+    '/productVariant/featuredAsset/type',
+    '/productVariant/featuredAsset/fileSize',
+    '/productVariant/featuredAsset/mimeType',
+    '/productVariant/featuredAsset/width',
+    '/productVariant/featuredAsset/height',
+    '/productVariant/featuredAsset/source',
+    '/productVariant/featuredAsset/preview',
+    '/productVariant/featuredAsset/focalPoint/x',
+    '/productVariant/featuredAsset/focalPoint/y',
+    '/productVariant/featuredAsset/tags',
+    '/productVariant/assets',
+    '/productVariant/facetValues',
+    '/productVariant/options',
+    '/productVariant/productId',
+    '/productVariant/languageCode',
+    '/productVariant/sku',
+    '/productVariant/name',
+    '/productVariant/price',
+    '/productVariant/currencyCode',
+    '/productVariant/priceWithTax',
+    '/productVariant/stockLevel',
+    '/productVariant/taxRateApplied/id',
+    '/productVariant/taxRateApplied/name',
+    '/productVariant/taxRateApplied/enabled',
+    '/productVariant/taxRateApplied/value',
+    '/productVariant/taxRateApplied/category/id',
+    '/productVariant/taxRateApplied/category/name',
+    '/productVariant/taxRateApplied/category/isDefault',
+    '/productVariant/taxRateApplied/zone/id',
+    '/productVariant/taxRateApplied/zone/name',
+    '/productVariant/taxRateApplied/customerGroup/id',
+    '/productVariant/taxRateApplied/customerGroup/name',
+    '/productVariant/taxCategory/createdAt',
+    '/productVariant/taxCategory/updatedAt',
+    '/productVariant/taxCategory/id',
+    '/productVariant/taxCategory/name',
+    '/productVariant/taxCategory/isDefault',
+    '/productVariant/translations',
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    RemoveCouponCodeDataRemoveCouponCodeLines.unitPricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.unitPriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.unitPriceChangeSinceAddedPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines
+        .unitPriceWithTaxChangeSinceAddedPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.discountedUnitPricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.discountedUnitPriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.proratedUnitPricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.proratedUnitPriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.quantityPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.orderPlacedQuantityPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.taxRatePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.linePricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.linePriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.discountedLinePricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.discountedLinePriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.proratedLinePricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.proratedLinePriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.lineTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.discountsPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.taxLinesPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.fulfillmentLinesPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLines.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.updatedAtPointer,
+    '/productVariant/id',
+    '/productVariant/createdAt',
+    '/productVariant/updatedAt',
+    '/productVariant/product/id',
+    '/productVariant/featuredAsset/createdAt',
+    '/productVariant/featuredAsset/updatedAt',
+    '/productVariant/featuredAsset/id',
+    '/productVariant/featuredAsset/name',
+    '/productVariant/featuredAsset/type',
+    '/productVariant/featuredAsset/fileSize',
+    '/productVariant/featuredAsset/mimeType',
+    '/productVariant/featuredAsset/width',
+    '/productVariant/featuredAsset/height',
+    '/productVariant/featuredAsset/source',
+    '/productVariant/featuredAsset/preview',
+    '/productVariant/featuredAsset/focalPoint/x',
+    '/productVariant/featuredAsset/focalPoint/y',
+    '/productVariant/featuredAsset/tags',
+    '/productVariant/assets',
+    '/productVariant/facetValues',
+    '/productVariant/options',
+    '/productVariant/productId',
+    '/productVariant/languageCode',
+    '/productVariant/sku',
+    '/productVariant/name',
+    '/productVariant/price',
+    '/productVariant/currencyCode',
+    '/productVariant/priceWithTax',
+    '/productVariant/stockLevel',
+    '/productVariant/taxRateApplied/id',
+    '/productVariant/taxRateApplied/name',
+    '/productVariant/taxRateApplied/enabled',
+    '/productVariant/taxRateApplied/value',
+    '/productVariant/taxRateApplied/category/id',
+    '/productVariant/taxRateApplied/category/name',
+    '/productVariant/taxRateApplied/category/isDefault',
+    '/productVariant/taxRateApplied/zone/id',
+    '/productVariant/taxRateApplied/zone/name',
+    '/productVariant/taxRateApplied/customerGroup/id',
+    '/productVariant/taxRateApplied/customerGroup/name',
+    '/productVariant/taxCategory/createdAt',
+    '/productVariant/taxCategory/updatedAt',
+    '/productVariant/taxCategory/id',
+    '/productVariant/taxCategory/name',
+    '/productVariant/taxCategory/isDefault',
+    '/productVariant/translations',
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    RemoveCouponCodeDataRemoveCouponCodeLines.unitPricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.unitPriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.unitPriceChangeSinceAddedPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines
+        .unitPriceWithTaxChangeSinceAddedPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.discountedUnitPricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.discountedUnitPriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.proratedUnitPricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.proratedUnitPriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.quantityPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.orderPlacedQuantityPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.taxRatePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.linePricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.linePriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.discountedLinePricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.discountedLinePriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.proratedLinePricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.proratedLinePriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.lineTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.discountsPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.taxLinesPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLines.fulfillmentLinesPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLines';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>
+  >
+  get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'productVariant',
         (entity) => entity.productVariant,
         (entity, value) => entity.copyWith(
@@ -43454,7 +48172,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesDescriptor
               value as RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'featuredAsset',
         (entity) => entity.featuredAsset,
         (entity, value) => entity.copyWith(
@@ -43462,105 +48180,105 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesDescriptor
               value as RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset?,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'unitPrice',
         (entity) => entity.unitPrice,
         (entity, value) => entity.copyWith(unitPrice: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'unitPriceWithTax',
         (entity) => entity.unitPriceWithTax,
         (entity, value) => entity.copyWith(unitPriceWithTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'unitPriceChangeSinceAdded',
         (entity) => entity.unitPriceChangeSinceAdded,
         (entity, value) =>
             entity.copyWith(unitPriceChangeSinceAdded: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'unitPriceWithTaxChangeSinceAdded',
         (entity) => entity.unitPriceWithTaxChangeSinceAdded,
         (entity, value) =>
             entity.copyWith(unitPriceWithTaxChangeSinceAdded: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'discountedUnitPrice',
         (entity) => entity.discountedUnitPrice,
         (entity, value) =>
             entity.copyWith(discountedUnitPrice: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'discountedUnitPriceWithTax',
         (entity) => entity.discountedUnitPriceWithTax,
         (entity, value) =>
             entity.copyWith(discountedUnitPriceWithTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'proratedUnitPrice',
         (entity) => entity.proratedUnitPrice,
         (entity, value) => entity.copyWith(proratedUnitPrice: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'proratedUnitPriceWithTax',
         (entity) => entity.proratedUnitPriceWithTax,
         (entity, value) =>
             entity.copyWith(proratedUnitPriceWithTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'quantity',
         (entity) => entity.quantity,
         (entity, value) => entity.copyWith(quantity: value as int),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'orderPlacedQuantity',
         (entity) => entity.orderPlacedQuantity,
         (entity, value) => entity.copyWith(orderPlacedQuantity: value as int),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'taxRate',
         (entity) => entity.taxRate,
         (entity, value) => entity.copyWith(taxRate: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'linePrice',
         (entity) => entity.linePrice,
         (entity, value) => entity.copyWith(linePrice: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'linePriceWithTax',
         (entity) => entity.linePriceWithTax,
         (entity, value) => entity.copyWith(linePriceWithTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'discountedLinePrice',
         (entity) => entity.discountedLinePrice,
         (entity, value) =>
             entity.copyWith(discountedLinePrice: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'discountedLinePriceWithTax',
         (entity) => entity.discountedLinePriceWithTax,
         (entity, value) =>
             entity.copyWith(discountedLinePriceWithTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'proratedLinePrice',
         (entity) => entity.proratedLinePrice,
         (entity, value) => entity.copyWith(proratedLinePrice: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'proratedLinePriceWithTax',
         (entity) => entity.proratedLinePriceWithTax,
         (entity, value) =>
             entity.copyWith(proratedLinePriceWithTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'lineTax',
         (entity) => entity.lineTax,
         (entity, value) => entity.copyWith(lineTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'discounts',
         (entity) => entity.discounts,
         (entity, value) => entity.copyWith(
@@ -43568,7 +48286,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesDescriptor
               value as List<RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts>,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'taxLines',
         (entity) => entity.taxLines,
         (entity, value) => entity.copyWith(
@@ -43576,7 +48294,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesDescriptor
               value as List<RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines>,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
+      ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>(
         'fulfillmentLines',
         (entity) => entity.fulfillmentLines,
         (entity, value) => entity.copyWith(
@@ -43603,14 +48321,27 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesDescriptor
     return RemoveCouponCodeDataRemoveCouponCodeLines.fromWire(raw, mode: mode);
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeLines, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLines,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43624,29 +48355,727 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.product.id,
+      (entity, value) => entity.copyWith(
+        product: entity.product.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'createdAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.createdAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                createdAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'updatedAt',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.updatedAt : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                updatedAt: value as DateTime,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.id : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                id: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.name : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                name: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'type',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.type : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                type: value as AssetType,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'fileSize',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.fileSize : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                fileSize: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'mimeType',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.mimeType : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                mimeType: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'width',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.width : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                width: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'height',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.height : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                height: value as int,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'source',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.source : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                source: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'preview',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.preview : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                preview: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'x',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.x
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  x: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'y',
+      (entity) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.featuredAsset!.focalPoint!.y
+          : null,
+      (entity, value) =>
+          entity.featuredAsset != null &&
+              entity.featuredAsset!.focalPoint != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                focalPoint: entity.featuredAsset!.focalPoint!.copyWith(
+                  y: value as double,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'tags',
+      (entity) =>
+          entity.featuredAsset != null ? entity.featuredAsset!.tags : null,
+      (entity, value) => entity.featuredAsset != null
+          ? entity.copyWith(
+              featuredAsset: entity.featuredAsset!.copyWith(
+                tags:
+                    value
+                        as List<
+                          RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags
+                        >,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'assets',
+      (entity) => entity.assets,
+      (entity, value) => entity.copyWith(
+        assets:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
+                >,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'facetValues',
+      (entity) => entity.facetValues,
+      (entity, value) => entity.copyWith(
+        facetValues:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+                >,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'options',
+      (entity) => entity.options,
+      (entity, value) => entity.copyWith(
+        options:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
+                >,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'productId',
+      (entity) => entity.productId,
+      (entity, value) => entity.copyWith(productId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'sku',
+      (entity) => entity.sku,
+      (entity, value) => entity.copyWith(sku: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'currencyCode',
+      (entity) => entity.currencyCode,
+      (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) => entity.copyWith(priceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'stockLevel',
+      (entity) => entity.stockLevel,
+      (entity, value) => entity.copyWith(stockLevel: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.taxRateApplied.id,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) => entity.taxRateApplied.name,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(name: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'enabled',
+      (entity) => entity.taxRateApplied.enabled,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(enabled: value as bool),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'value',
+      (entity) => entity.taxRateApplied.value,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(value: value as double),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.taxRateApplied.category.id,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(
+          category: entity.taxRateApplied.category.copyWith(
+            id: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) => entity.taxRateApplied.category.name,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(
+          category: entity.taxRateApplied.category.copyWith(
+            name: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'isDefault',
+      (entity) => entity.taxRateApplied.category.isDefault,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(
+          category: entity.taxRateApplied.category.copyWith(
+            isDefault: value as bool,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.taxRateApplied.zone.id,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(
+          zone: entity.taxRateApplied.zone.copyWith(id: value as String),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) => entity.taxRateApplied.zone.name,
+      (entity, value) => entity.copyWith(
+        taxRateApplied: entity.taxRateApplied.copyWith(
+          zone: entity.taxRateApplied.zone.copyWith(name: value as String),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.taxRateApplied.customerGroup != null
+          ? entity.taxRateApplied.customerGroup!.id
+          : null,
+      (entity, value) => entity.taxRateApplied.customerGroup != null
+          ? entity.copyWith(
+              taxRateApplied: entity.taxRateApplied.copyWith(
+                customerGroup: entity.taxRateApplied.customerGroup!.copyWith(
+                  id: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) => entity.taxRateApplied.customerGroup != null
+          ? entity.taxRateApplied.customerGroup!.name
+          : null,
+      (entity, value) => entity.taxRateApplied.customerGroup != null
+          ? entity.copyWith(
+              taxRateApplied: entity.taxRateApplied.copyWith(
+                customerGroup: entity.taxRateApplied.customerGroup!.copyWith(
+                  name: value as String,
+                ),
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.taxCategory.createdAt,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(createdAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.taxCategory.updatedAt,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(updatedAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'id',
+      (entity) => entity.taxCategory.id,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'name',
+      (entity) => entity.taxCategory.name,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(name: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'isDefault',
+      (entity) => entity.taxCategory.isDefault,
+      (entity, value) => entity.copyWith(
+        taxCategory: entity.taxCategory.copyWith(isDefault: value as bool),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.updatedAtPointer,
+    '/product/id',
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.assetsPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.facetValuesPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.optionsPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.productIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.skuPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.pricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.currencyCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.priceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.stockLevelPointer,
+    '/taxRateApplied/id',
+    '/taxRateApplied/name',
+    '/taxRateApplied/enabled',
+    '/taxRateApplied/value',
+    '/taxRateApplied/category/id',
+    '/taxRateApplied/category/name',
+    '/taxRateApplied/category/isDefault',
+    '/taxRateApplied/zone/id',
+    '/taxRateApplied/zone/name',
+    '/taxRateApplied/customerGroup/id',
+    '/taxRateApplied/customerGroup/name',
+    '/taxCategory/createdAt',
+    '/taxCategory/updatedAt',
+    '/taxCategory/id',
+    '/taxCategory/name',
+    '/taxCategory/isDefault',
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.updatedAtPointer,
+    '/product/id',
+    '/featuredAsset/createdAt',
+    '/featuredAsset/updatedAt',
+    '/featuredAsset/id',
+    '/featuredAsset/name',
+    '/featuredAsset/type',
+    '/featuredAsset/fileSize',
+    '/featuredAsset/mimeType',
+    '/featuredAsset/width',
+    '/featuredAsset/height',
+    '/featuredAsset/source',
+    '/featuredAsset/preview',
+    '/featuredAsset/focalPoint/x',
+    '/featuredAsset/focalPoint/y',
+    '/featuredAsset/tags',
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.assetsPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.facetValuesPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.optionsPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.productIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.skuPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.pricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.currencyCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.priceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.stockLevelPointer,
+    '/taxRateApplied/id',
+    '/taxRateApplied/name',
+    '/taxRateApplied/enabled',
+    '/taxRateApplied/value',
+    '/taxRateApplied/category/id',
+    '/taxRateApplied/category/name',
+    '/taxRateApplied/category/isDefault',
+    '/taxRateApplied/zone/id',
+    '/taxRateApplied/zone/name',
+    '/taxRateApplied/customerGroup/id',
+    '/taxRateApplied/customerGroup/name',
+    '/taxCategory/createdAt',
+    '/taxCategory/updatedAt',
+    '/taxCategory/id',
+    '/taxCategory/name',
+    '/taxCategory/isDefault',
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant.translationsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'product',
         (entity) => entity.product,
         (entity, value) => entity.copyWith(
@@ -43655,7 +49084,10 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantDescriptor
                   as RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProduct,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'featuredAsset',
         (entity) => entity.featuredAsset,
         (entity, value) => entity.copyWith(
@@ -43664,7 +49096,10 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantDescriptor
                   as RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset?,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'assets',
         (entity) => entity.assets,
         (entity, value) => entity.copyWith(
@@ -43675,7 +49110,10 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantDescriptor
                   >,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'facetValues',
         (entity) => entity.facetValues,
         (entity, value) => entity.copyWith(
@@ -43686,7 +49124,10 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantDescriptor
                   >,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'options',
         (entity) => entity.options,
         (entity, value) => entity.copyWith(
@@ -43697,47 +49138,74 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantDescriptor
                   >,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'productId',
         (entity) => entity.productId,
         (entity, value) => entity.copyWith(productId: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'languageCode',
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'sku',
         (entity) => entity.sku,
         (entity, value) => entity.copyWith(sku: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'currencyCode',
         (entity) => entity.currencyCode,
         (entity, value) => entity.copyWith(currencyCode: value as CurrencyCode),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) => entity.copyWith(priceWithTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'stockLevel',
         (entity) => entity.stockLevel,
         (entity, value) => entity.copyWith(stockLevel: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'taxRateApplied',
         (entity) => entity.taxRateApplied,
         (entity, value) => entity.copyWith(
@@ -43746,7 +49214,10 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantDescriptor
                   as RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'taxCategory',
         (entity) => entity.taxCategory,
         (entity, value) => entity.copyWith(
@@ -43755,7 +49226,10 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantDescriptor
                   as RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+        Object?
+      >(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -43786,13 +49260,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariant,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43806,19 +49297,44 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProductDescr
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProductDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProduct,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProduct,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProduct.idPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProduct.idPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProduct';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProduct,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProduct,
         Object?
       >(
@@ -43848,16 +49364,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProductDescr
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProduct,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantProduct,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -43871,19 +49401,212 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AssetType),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'fileSize',
+      (entity) => entity.fileSize,
+      (entity, value) => entity.copyWith(fileSize: value as int),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'mimeType',
+      (entity) => entity.mimeType,
+      (entity, value) => entity.copyWith(mimeType: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'width',
+      (entity) => entity.width,
+      (entity, value) => entity.copyWith(width: value as int),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'height',
+      (entity) => entity.height,
+      (entity, value) => entity.copyWith(height: value as int),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'x',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.x : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(x: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'y',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.y : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(y: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+      Object?
+    >(
+      'tags',
+      (entity) => entity.tags,
+      (entity, value) => entity.copyWith(
+        tags:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .fileSizePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .mimeTypePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .widthPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .heightPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .sourcePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .tagsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .fileSizePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .mimeTypePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .widthPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .heightPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .sourcePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset
+        .tagsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -43891,7 +49614,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -43899,7 +49622,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -43907,7 +49630,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -43915,7 +49638,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -43923,7 +49646,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AssetType),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -43931,7 +49654,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.fileSize,
         (entity, value) => entity.copyWith(fileSize: value as int),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -43939,7 +49662,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.mimeType,
         (entity, value) => entity.copyWith(mimeType: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -43947,7 +49670,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.width,
         (entity, value) => entity.copyWith(width: value as int),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -43955,7 +49678,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.height,
         (entity, value) => entity.copyWith(height: value as int),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -43963,7 +49686,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -43971,7 +49694,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -43983,7 +49706,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
                   as RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint?,
         ),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
         Object?
       >(
@@ -44019,16 +49742,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsset,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44042,19 +49779,58 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPointDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'x',
+      (entity) => entity.x,
+      (entity, value) => entity.copyWith(x: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'y',
+      (entity) => entity.y,
+      (entity, value) => entity.copyWith(y: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint
+        .xPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint
+        .yPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint
+        .xPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint
+        .yPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint,
         Object?
       >(
@@ -44062,7 +49838,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.x,
         (entity, value) => entity.copyWith(x: value as double),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint,
         Object?
       >(
@@ -44093,16 +49869,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetFocalPoint,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44116,19 +49906,82 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTagsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags
+        .valuePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags
+        .valuePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags,
         Object?
       >(
@@ -44136,7 +49989,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags,
         Object?
       >(
@@ -44144,7 +49997,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags,
         Object?
       >(
@@ -44152,7 +50005,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags,
         Object?
       >(
@@ -44183,16 +50036,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAsse
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFeaturedAssetTags,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44206,19 +50073,198 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AssetType),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'fileSize',
+      (entity) => entity.fileSize,
+      (entity, value) => entity.copyWith(fileSize: value as int),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'mimeType',
+      (entity) => entity.mimeType,
+      (entity, value) => entity.copyWith(mimeType: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'width',
+      (entity) => entity.width,
+      (entity, value) => entity.copyWith(width: value as int),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'height',
+      (entity) => entity.height,
+      (entity, value) => entity.copyWith(height: value as int),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'x',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.x : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(x: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'y',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.y : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(y: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+      Object?
+    >(
+      'tags',
+      (entity) => entity.tags,
+      (entity, value) => entity.copyWith(
+        tags:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
+        .fileSizePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
+        .mimeTypePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.widthPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.heightPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.sourcePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
+        .previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.tagsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
+        .fileSizePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
+        .mimeTypePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.widthPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.heightPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.sourcePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets
+        .previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets.tagsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
         Object?
       >(
@@ -44226,7 +50272,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
         Object?
       >(
@@ -44234,7 +50280,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
         Object?
       >(
@@ -44242,7 +50288,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
         Object?
       >(
@@ -44250,7 +50296,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
         Object?
       >(
@@ -44258,7 +50304,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AssetType),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
         Object?
       >(
@@ -44266,7 +50312,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
         (entity) => entity.fileSize,
         (entity, value) => entity.copyWith(fileSize: value as int),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
         Object?
       >(
@@ -44274,7 +50320,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
         (entity) => entity.mimeType,
         (entity, value) => entity.copyWith(mimeType: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
         Object?
       >(
@@ -44282,7 +50328,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
         (entity) => entity.width,
         (entity, value) => entity.copyWith(width: value as int),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
         Object?
       >(
@@ -44290,7 +50336,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
         (entity) => entity.height,
         (entity, value) => entity.copyWith(height: value as int),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
         Object?
       >(
@@ -44298,7 +50344,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
         Object?
       >(
@@ -44306,7 +50352,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
         Object?
       >(
@@ -44318,7 +50364,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
                   as RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint?,
         ),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
         Object?
       >(
@@ -44354,13 +50400,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsDescri
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssets,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44374,19 +50437,58 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalP
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPointDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint,
+      Object?
+    >(
+      'x',
+      (entity) => entity.x,
+      (entity, value) => entity.copyWith(x: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint,
+      Object?
+    >(
+      'y',
+      (entity) => entity.y,
+      (entity, value) => entity.copyWith(y: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint
+        .xPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint
+        .yPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint
+        .xPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint
+        .yPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint,
         Object?
       >(
@@ -44394,7 +50496,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalP
         (entity) => entity.x,
         (entity, value) => entity.copyWith(x: value as double),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint,
         Object?
       >(
@@ -44425,16 +50527,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalP
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsFocalPoint,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44448,19 +50564,80 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTagsDe
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTagsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags
+        .valuePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags
+        .valuePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags,
         Object?
       >(
@@ -44468,7 +50645,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTagsDe
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags,
         Object?
       >(
@@ -44476,7 +50653,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTagsDe
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags,
         Object?
       >(
@@ -44484,7 +50661,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTagsDe
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags,
         Object?
       >(
@@ -44514,16 +50691,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTagsDe
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantAssetsTags,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44537,19 +50728,205 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesD
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'id',
+      (entity) => entity.facet.id,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.facet.createdAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(createdAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.facet.updatedAt,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(updatedAt: value as DateTime),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.facet.languageCode,
+      (entity, value) => entity.copyWith(
+        facet: entity.facet.copyWith(languageCode: value as LanguageCode),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'code',
+      (entity) => entity.facet.code,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(code: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'name',
+      (entity) => entity.facet.name,
+      (entity, value) =>
+          entity.copyWith(facet: entity.facet.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'facetId',
+      (entity) => entity.facetId,
+      (entity, value) => entity.copyWith(facetId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .facetIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .codePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .languageCodePointer,
+    '/facet/id',
+    '/facet/createdAt',
+    '/facet/updatedAt',
+    '/facet/languageCode',
+    '/facet/code',
+    '/facet/name',
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .facetIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .codePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues
+        .translationsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -44557,7 +50934,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesD
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -44565,7 +50942,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesD
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -44573,7 +50950,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesD
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -44581,7 +50958,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesD
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -44593,7 +50970,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesD
                   as RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
         ),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -44601,7 +50978,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesD
         (entity) => entity.facetId,
         (entity, value) => entity.copyWith(facetId: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -44609,7 +50986,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesD
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -44617,7 +50994,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesD
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
         Object?
       >(
@@ -44653,16 +51030,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesD
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValues,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44676,19 +51067,106 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesF
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet
+        .codePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet
+        .namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet
+        .codePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet
+        .namePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
         Object?
       >(
@@ -44696,7 +51174,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesF
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
         Object?
       >(
@@ -44704,7 +51182,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesF
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
         Object?
       >(
@@ -44712,7 +51190,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesF
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
         Object?
       >(
@@ -44720,7 +51198,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesF
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
         Object?
       >(
@@ -44728,7 +51206,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesF
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
         Object?
       >(
@@ -44759,16 +51237,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesF
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesFacet,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44782,19 +51274,94 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesT
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
         Object?
       >(
@@ -44802,7 +51369,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesT
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
         Object?
       >(
@@ -44810,7 +51377,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesT
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
         Object?
       >(
@@ -44818,7 +51385,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesT
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
         Object?
       >(
@@ -44826,7 +51393,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesT
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
         Object?
       >(
@@ -44857,16 +51424,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesT
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantFacetValuesTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -44880,19 +51461,163 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsDescr
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'groupId',
+      (entity) => entity.groupId,
+      (entity, value) => entity.copyWith(groupId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'id',
+      (entity) => entity.group.id,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'name',
+      (entity) => entity.group.name,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'code',
+      (entity) => entity.group.code,
+      (entity, value) =>
+          entity.copyWith(group: entity.group.copyWith(code: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions.codePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
+        .groupIdPointer,
+    '/group/id',
+    '/group/name',
+    '/group/code',
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
+        .translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions.codePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
+        .groupIdPointer,
+    '/group/id',
+    '/group/name',
+    '/group/code',
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions
+        .translationsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
         Object?
       >(
@@ -44900,7 +51625,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsDescr
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
         Object?
       >(
@@ -44908,7 +51633,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsDescr
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
         Object?
       >(
@@ -44916,7 +51641,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsDescr
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
         Object?
       >(
@@ -44924,7 +51649,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsDescr
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
         Object?
       >(
@@ -44932,7 +51657,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsDescr
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
         Object?
       >(
@@ -44940,7 +51665,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsDescr
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
         Object?
       >(
@@ -44948,7 +51673,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsDescr
         (entity) => entity.groupId,
         (entity, value) => entity.copyWith(groupId: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
         Object?
       >(
@@ -44960,7 +51685,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsDescr
                   as RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup,
         ),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
         Object?
       >(
@@ -44996,16 +51721,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsDescr
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptions,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45019,19 +51758,70 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroupDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup
+        .codePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup
+        .codePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup,
         Object?
       >(
@@ -45039,7 +51829,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup,
         Object?
       >(
@@ -45047,7 +51837,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup,
         Object?
       >(
@@ -45077,16 +51867,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsGroup,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45100,19 +51904,94 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTrans
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
         Object?
       >(
@@ -45120,7 +51999,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTrans
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
         Object?
       >(
@@ -45128,7 +52007,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTrans
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
         Object?
       >(
@@ -45136,7 +52015,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTrans
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
         Object?
       >(
@@ -45144,7 +52023,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTrans
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
         Object?
       >(
@@ -45175,16 +52054,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTrans
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantOptionsTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45198,19 +52091,174 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'enabled',
+      (entity) => entity.enabled,
+      (entity, value) => entity.copyWith(enabled: value as bool),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'id',
+      (entity) => entity.category.id,
+      (entity, value) => entity.copyWith(
+        category: entity.category.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'name',
+      (entity) => entity.category.name,
+      (entity, value) => entity.copyWith(
+        category: entity.category.copyWith(name: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'isDefault',
+      (entity) => entity.category.isDefault,
+      (entity, value) => entity.copyWith(
+        category: entity.category.copyWith(isDefault: value as bool),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'id',
+      (entity) => entity.zone.id,
+      (entity, value) =>
+          entity.copyWith(zone: entity.zone.copyWith(id: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'name',
+      (entity) => entity.zone.name,
+      (entity, value) =>
+          entity.copyWith(zone: entity.zone.copyWith(name: value as String)),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'id',
+      (entity) =>
+          entity.customerGroup != null ? entity.customerGroup!.id : null,
+      (entity, value) => entity.customerGroup != null
+          ? entity.copyWith(
+              customerGroup: entity.customerGroup!.copyWith(
+                id: value as String,
+              ),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+      Object?
+    >(
+      'name',
+      (entity) =>
+          entity.customerGroup != null ? entity.customerGroup!.name : null,
+      (entity, value) => entity.customerGroup != null
+          ? entity.copyWith(
+              customerGroup: entity.customerGroup!.copyWith(
+                name: value as String,
+              ),
+            )
+          : entity,
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied
+        .enabledPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied
+        .valuePointer,
+    '/category/id',
+    '/category/name',
+    '/category/isDefault',
+    '/zone/id',
+    '/zone/name',
+    '/customerGroup/id',
+    '/customerGroup/name',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied
+        .enabledPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied
+        .valuePointer,
+    '/category/id',
+    '/category/name',
+    '/category/isDefault',
+    '/zone/id',
+    '/zone/name',
+    '/customerGroup/id',
+    '/customerGroup/name',
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -45218,7 +52266,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -45226,7 +52274,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -45234,7 +52282,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
         (entity) => entity.enabled,
         (entity, value) => entity.copyWith(enabled: value as bool),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -45242,7 +52290,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as double),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -45254,7 +52302,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
                   as RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory,
         ),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -45266,7 +52314,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
                   as RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone,
         ),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
         Object?
       >(
@@ -45301,16 +52349,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateApplied,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45324,19 +52386,70 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategoryDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory,
+      Object?
+    >(
+      'isDefault',
+      (entity) => entity.isDefault,
+      (entity, value) => entity.copyWith(isDefault: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory
+        .isDefaultPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory
+        .isDefaultPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory,
         Object?
       >(
@@ -45344,7 +52457,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory,
         Object?
       >(
@@ -45352,7 +52465,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory,
         Object?
       >(
@@ -45383,16 +52496,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCategory,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45406,19 +52533,58 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZoneDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone
+        .namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone
+        .namePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone,
         Object?
       >(
@@ -45426,7 +52592,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone,
         Object?
       >(
@@ -45457,16 +52623,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedZone,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45480,19 +52660,58 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroupDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup
+        .namePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup
+        .namePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup,
         Object?
       >(
@@ -45500,7 +52719,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup,
         Object?
       >(
@@ -45531,16 +52750,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppli
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxRateAppliedCustomerGroup,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45554,19 +52787,94 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategoryD
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategoryDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
+      Object?
+    >(
+      'isDefault',
+      (entity) => entity.isDefault,
+      (entity, value) => entity.copyWith(isDefault: value as bool),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory
+        .isDefaultPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory
+        .isDefaultPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
         Object?
       >(
@@ -45574,7 +52882,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategoryD
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
         Object?
       >(
@@ -45582,7 +52890,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategoryD
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
         Object?
       >(
@@ -45590,7 +52898,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategoryD
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
         Object?
       >(
@@ -45598,7 +52906,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategoryD
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
         Object?
       >(
@@ -45628,16 +52936,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategoryD
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTaxCategory,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45651,19 +52973,94 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
         Object?
       >(
@@ -45671,7 +53068,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
         Object?
       >(
@@ -45679,7 +53076,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
         Object?
       >(
@@ -45687,7 +53084,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
         Object?
       >(
@@ -45695,7 +53092,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
         Object?
       >(
@@ -45725,16 +53122,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesProductVariantTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45748,69 +53159,279 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AssetType),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'fileSize',
+      (entity) => entity.fileSize,
+      (entity, value) => entity.copyWith(fileSize: value as int),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'mimeType',
+      (entity) => entity.mimeType,
+      (entity, value) => entity.copyWith(mimeType: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'width',
+      (entity) => entity.width,
+      (entity, value) => entity.copyWith(width: value as int),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'height',
+      (entity) => entity.height,
+      (entity, value) => entity.copyWith(height: value as int),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'source',
+      (entity) => entity.source,
+      (entity, value) => entity.copyWith(source: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'preview',
+      (entity) => entity.preview,
+      (entity, value) => entity.copyWith(preview: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'x',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.x : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(x: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'y',
+      (entity) => entity.focalPoint != null ? entity.focalPoint!.y : null,
+      (entity, value) => entity.focalPoint != null
+          ? entity.copyWith(
+              focalPoint: entity.focalPoint!.copyWith(y: value as double),
+            )
+          : entity,
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >(
+      'tags',
+      (entity) => entity.tags,
+      (entity, value) => entity.copyWith(
+        tags:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.fileSizePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.mimeTypePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.widthPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.heightPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.sourcePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.tagsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.fileSizePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.mimeTypePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.widthPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.heightPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.sourcePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.previewPointer,
+    '/focalPoint/x',
+    '/focalPoint/y',
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset.tagsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+        Object?
+      >(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AssetType),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+        Object?
+      >(
         'fileSize',
         (entity) => entity.fileSize,
         (entity, value) => entity.copyWith(fileSize: value as int),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+        Object?
+      >(
         'mimeType',
         (entity) => entity.mimeType,
         (entity, value) => entity.copyWith(mimeType: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+        Object?
+      >(
         'width',
         (entity) => entity.width,
         (entity, value) => entity.copyWith(width: value as int),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+        Object?
+      >(
         'height',
         (entity) => entity.height,
         (entity, value) => entity.copyWith(height: value as int),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+        Object?
+      >(
         'source',
         (entity) => entity.source,
         (entity, value) => entity.copyWith(source: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+        Object?
+      >(
         'preview',
         (entity) => entity.preview,
         (entity, value) => entity.copyWith(preview: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+        Object?
+      >(
         'focalPoint',
         (entity) => entity.focalPoint,
         (entity, value) => entity.copyWith(
@@ -45819,7 +53440,10 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetDescriptor
                   as RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint?,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+        Object?
+      >(
         'tags',
         (entity) => entity.tags,
         (entity, value) => entity.copyWith(
@@ -45850,13 +53474,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAsset,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45870,19 +53511,54 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPointDes
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPointDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'x',
+      (entity) => entity.x,
+      (entity, value) => entity.copyWith(x: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint,
+      Object?
+    >(
+      'y',
+      (entity) => entity.y,
+      (entity, value) => entity.copyWith(y: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint.xPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint.yPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint.xPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint.yPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint,
         Object?
       >(
@@ -45890,7 +53566,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPointDes
         (entity) => entity.x,
         (entity, value) => entity.copyWith(x: value as double),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint,
         Object?
       >(
@@ -45920,16 +53596,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPointDes
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetFocalPoint,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -45943,16 +53633,74 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTagsDescripto
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTagsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags.valuePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags.valuePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags';
   }
 
   List<
-    Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags, Object?>
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags,
         Object?
       >(
@@ -45960,7 +53708,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTagsDescripto
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags,
         Object?
       >(
@@ -45968,7 +53716,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTagsDescripto
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags,
         Object?
       >(
@@ -45976,7 +53724,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTagsDescripto
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags,
         Object?
       >(
@@ -46006,13 +53754,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTagsDescripto
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesFeaturedAssetTags,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -46026,34 +53791,119 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesDiscountsDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesDiscountsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+      Object?
+    >(
+      'adjustmentSource',
+      (entity) => entity.adjustmentSource,
+      (entity, value) => entity.copyWith(adjustmentSource: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AdjustmentType),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+      Object?
+    >(
+      'amount',
+      (entity) => entity.amount,
+      (entity, value) => entity.copyWith(amount: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+      Object?
+    >(
+      'amountWithTax',
+      (entity) => entity.amountWithTax,
+      (entity, value) => entity.copyWith(amountWithTax: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts.adjustmentSourcePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts.typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts.amountPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts.amountWithTaxPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts.adjustmentSourcePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts.typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts.amountPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts.amountWithTaxPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+        Object?
+      >(
         'adjustmentSource',
         (entity) => entity.adjustmentSource,
         (entity, value) => entity.copyWith(adjustmentSource: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+        Object?
+      >(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AdjustmentType),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+        Object?
+      >(
         'amount',
         (entity) => entity.amount,
         (entity, value) => entity.copyWith(amount: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+        Object?
+      >(
         'amountWithTax',
         (entity) => entity.amountWithTax,
         (entity, value) => entity.copyWith(amountWithTax: value as double),
@@ -46078,13 +53928,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesDiscountsDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesDiscounts,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -46098,19 +53965,65 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesTaxLinesDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesTaxLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines,
+      Object?
+    >(
+      'taxRate',
+      (entity) => entity.taxRate,
+      (entity, value) => entity.copyWith(taxRate: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines.taxRatePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines.taxRatePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines,
+        Object?
+      >(
         'taxRate',
         (entity) => entity.taxRate,
         (entity, value) => entity.copyWith(taxRate: value as double),
@@ -46135,13 +54048,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesTaxLinesDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesTaxLines,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -46155,31 +54085,133 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+      Object?
+    >(
+      'orderLineId',
+      (entity) => entity.orderLineId,
+      (entity, value) => entity.copyWith(orderLineId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+      Object?
+    >(
+      'quantity',
+      (entity) => entity.quantity,
+      (entity, value) => entity.copyWith(quantity: value as int),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+      Object?
+    >(
+      'fulfillmentId',
+      (entity) => entity.fulfillmentId,
+      (entity, value) => entity.copyWith(fulfillmentId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+      Object?
+    >(
+      'state',
+      (entity) => entity.fulfillment.state,
+      (entity, value) => entity.copyWith(
+        fulfillment: entity.fulfillment.copyWith(state: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+      Object?
+    >(
+      'method',
+      (entity) => entity.fulfillment.method,
+      (entity, value) => entity.copyWith(
+        fulfillment: entity.fulfillment.copyWith(method: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+      Object?
+    >(
+      'trackingCode',
+      (entity) => entity.fulfillment.trackingCode,
+      (entity, value) => entity.copyWith(
+        fulfillment: entity.fulfillment.copyWith(
+          trackingCode: value as String?,
+        ),
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines
+        .orderLineIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines.quantityPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines
+        .fulfillmentIdPointer,
+    '/fulfillment/state',
+    '/fulfillment/method',
+    '/fulfillment/trackingCode',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines
+        .orderLineIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines.quantityPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines
+        .fulfillmentIdPointer,
+    '/fulfillment/state',
+    '/fulfillment/method',
+    '/fulfillment/trackingCode',
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines';
   }
 
   List<
-    Field<RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines, Object?>
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+        Object?
+      >(
         'orderLineId',
         (entity) => entity.orderLineId,
         (entity, value) => entity.copyWith(orderLineId: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+        Object?
+      >(
         'quantity',
         (entity) => entity.quantity,
         (entity, value) => entity.copyWith(quantity: value as int),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+        Object?
+      >(
         'fulfillmentId',
         (entity) => entity.fulfillmentId,
         (entity, value) => entity.copyWith(fulfillmentId: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+        Object?
+      >(
         'fulfillment',
         (entity) => entity.fulfillment,
         (entity, value) => entity.copyWith(
@@ -46210,13 +54242,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLines,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -46230,19 +54279,70 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillmen
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillmentDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment,
+      Object?
+    >(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment,
+      Object?
+    >(
+      'method',
+      (entity) => entity.method,
+      (entity, value) => entity.copyWith(method: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment,
+      Object?
+    >(
+      'trackingCode',
+      (entity) => entity.trackingCode,
+      (entity, value) => entity.copyWith(trackingCode: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment
+        .statePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment
+        .methodPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment
+        .trackingCodePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment
+        .statePointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment
+        .methodPointer,
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment
+        .trackingCodePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment,
         Object?
       >(
@@ -46250,7 +54350,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillmen
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment,
         Object?
       >(
@@ -46258,7 +54358,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillmen
         (entity) => entity.method,
         (entity, value) => entity.copyWith(method: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment,
         Object?
       >(
@@ -46288,16 +54388,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillmen
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeLinesFulfillmentLinesFulfillment,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -46309,29 +54423,135 @@ final class _RemoveCouponCodeDataRemoveCouponCodeSurchargesDescriptor
         ZorphyValueDescriptor<RemoveCouponCodeDataRemoveCouponCodeSurcharges> {
   const _RemoveCouponCodeDataRemoveCouponCodeSurchargesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+      Object?
+    >(
+      'sku',
+      (entity) => entity.sku,
+      (entity, value) => entity.copyWith(sku: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+      Object?
+    >(
+      'taxLines',
+      (entity) => entity.taxLines,
+      (entity, value) => entity.copyWith(
+        taxLines:
+            value
+                as List<RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines>,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+      Object?
+    >(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+      Object?
+    >(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) => entity.copyWith(priceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+      Object?
+    >(
+      'taxRate',
+      (entity) => entity.taxRate,
+      (entity, value) => entity.copyWith(taxRate: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.skuPointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.taxLinesPointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.pricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.priceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.taxRatePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.skuPointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.taxLinesPointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.pricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.priceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges.taxRatePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeSurcharges';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeSurcharges, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeSurcharges, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeSurcharges, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeSurcharges, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+        Object?
+      >(
         'sku',
         (entity) => entity.sku,
         (entity, value) => entity.copyWith(sku: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeSurcharges, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+        Object?
+      >(
         'taxLines',
         (entity) => entity.taxLines,
         (entity, value) => entity.copyWith(
@@ -46342,17 +54562,26 @@ final class _RemoveCouponCodeDataRemoveCouponCodeSurchargesDescriptor
                   >,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeSurcharges, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+        Object?
+      >(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeSurcharges, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+        Object?
+      >(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) => entity.copyWith(priceWithTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeSurcharges, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+        Object?
+      >(
         'taxRate',
         (entity) => entity.taxRate,
         (entity, value) => entity.copyWith(taxRate: value as double),
@@ -46376,14 +54605,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeSurchargesDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeSurcharges, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeSurcharges,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -46397,19 +54642,65 @@ final class _RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLinesDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines,
+      Object?
+    >(
+      'taxRate',
+      (entity) => entity.taxRate,
+      (entity, value) => entity.copyWith(taxRate: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines.taxRatePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines.taxRatePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines,
+        Object?
+      >(
         'taxRate',
         (entity) => entity.taxRate,
         (entity, value) => entity.copyWith(taxRate: value as double),
@@ -46434,13 +54725,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLinesDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeSurchargesTaxLines,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -46452,34 +54760,119 @@ final class _RemoveCouponCodeDataRemoveCouponCodeDiscountsDescriptor
         ZorphyValueDescriptor<RemoveCouponCodeDataRemoveCouponCodeDiscounts> {
   const _RemoveCouponCodeDataRemoveCouponCodeDiscountsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeDiscounts,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeDiscounts,
+      Object?
+    >(
+      'adjustmentSource',
+      (entity) => entity.adjustmentSource,
+      (entity, value) => entity.copyWith(adjustmentSource: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeDiscounts,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AdjustmentType),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeDiscounts,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeDiscounts,
+      Object?
+    >(
+      'amount',
+      (entity) => entity.amount,
+      (entity, value) => entity.copyWith(amount: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeDiscounts,
+      Object?
+    >(
+      'amountWithTax',
+      (entity) => entity.amountWithTax,
+      (entity, value) => entity.copyWith(amountWithTax: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeDiscounts.adjustmentSourcePointer,
+    RemoveCouponCodeDataRemoveCouponCodeDiscounts.typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeDiscounts.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeDiscounts.amountPointer,
+    RemoveCouponCodeDataRemoveCouponCodeDiscounts.amountWithTaxPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeDiscounts.adjustmentSourcePointer,
+    RemoveCouponCodeDataRemoveCouponCodeDiscounts.typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeDiscounts.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeDiscounts.amountPointer,
+    RemoveCouponCodeDataRemoveCouponCodeDiscounts.amountWithTaxPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeDiscounts';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeDiscounts, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeDiscounts,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeDiscounts, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeDiscounts,
+        Object?
+      >(
         'adjustmentSource',
         (entity) => entity.adjustmentSource,
         (entity, value) => entity.copyWith(adjustmentSource: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeDiscounts, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeDiscounts,
+        Object?
+      >(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AdjustmentType),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeDiscounts, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeDiscounts,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeDiscounts, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeDiscounts,
+        Object?
+      >(
         'amount',
         (entity) => entity.amount,
         (entity, value) => entity.copyWith(amount: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeDiscounts, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeDiscounts,
+        Object?
+      >(
         'amountWithTax',
         (entity) => entity.amountWithTax,
         (entity, value) => entity.copyWith(amountWithTax: value as double),
@@ -46503,14 +54896,27 @@ final class _RemoveCouponCodeDataRemoveCouponCodeDiscountsDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeDiscounts, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeDiscounts, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeDiscounts,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -46522,70 +54928,282 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsDescriptor
         ZorphyValueDescriptor<RemoveCouponCodeDataRemoveCouponCodePromotions> {
   const _RemoveCouponCodeDataRemoveCouponCodePromotionsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'startsAt',
+      (entity) => entity.startsAt,
+      (entity, value) => entity.copyWith(startsAt: value as DateTime?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'endsAt',
+      (entity) => entity.endsAt,
+      (entity, value) => entity.copyWith(endsAt: value as DateTime?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'couponCode',
+      (entity) => entity.couponCode,
+      (entity, value) => entity.copyWith(couponCode: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'perCustomerUsageLimit',
+      (entity) => entity.perCustomerUsageLimit,
+      (entity, value) => entity.copyWith(perCustomerUsageLimit: value as int?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'usageLimit',
+      (entity) => entity.usageLimit,
+      (entity, value) => entity.copyWith(usageLimit: value as int?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'enabled',
+      (entity) => entity.enabled,
+      (entity, value) => entity.copyWith(enabled: value as bool),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'conditions',
+      (entity) => entity.conditions,
+      (entity, value) => entity.copyWith(
+        conditions:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodePromotionsConditions
+                >,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'actions',
+      (entity) => entity.actions,
+      (entity, value) => entity.copyWith(
+        actions:
+            value
+                as List<RemoveCouponCodeDataRemoveCouponCodePromotionsActions>,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodePromotions.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.startsAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.endsAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.couponCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.perCustomerUsageLimitPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.usageLimitPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.enabledPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.conditionsPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.actionsPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodePromotions.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.startsAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.endsAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.couponCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.perCustomerUsageLimitPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.usageLimitPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.enabledPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.conditionsPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.actionsPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotions.translationsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodePromotions';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotions,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'startsAt',
         (entity) => entity.startsAt,
         (entity, value) => entity.copyWith(startsAt: value as DateTime?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'endsAt',
         (entity) => entity.endsAt,
         (entity, value) => entity.copyWith(endsAt: value as DateTime?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'couponCode',
         (entity) => entity.couponCode,
         (entity, value) => entity.copyWith(couponCode: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'perCustomerUsageLimit',
         (entity) => entity.perCustomerUsageLimit,
         (entity, value) =>
             entity.copyWith(perCustomerUsageLimit: value as int?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'usageLimit',
         (entity) => entity.usageLimit,
         (entity, value) => entity.copyWith(usageLimit: value as int?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'enabled',
         (entity) => entity.enabled,
         (entity, value) => entity.copyWith(enabled: value as bool),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'conditions',
         (entity) => entity.conditions,
         (entity, value) => entity.copyWith(
@@ -46596,7 +55214,10 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsDescriptor
                   >,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'actions',
         (entity) => entity.actions,
         (entity, value) => entity.copyWith(
@@ -46607,7 +55228,10 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsDescriptor
                   >,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotions,
+        Object?
+      >(
         'translations',
         (entity) => entity.translations,
         (entity, value) => entity.copyWith(
@@ -46637,14 +55261,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodePromotions, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePromotions,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePromotions,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -46658,19 +55298,71 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsConditions,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsConditions,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsConditions,
+      Object?
+    >(
+      'args',
+      (entity) => entity.args,
+      (entity, value) => entity.copyWith(
+        args:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodePromotionsConditions.codePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsConditions.argsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodePromotionsConditions.codePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsConditions.argsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodePromotionsConditions';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodePromotionsConditions, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsConditions,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotionsConditions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotionsConditions,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotionsConditions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotionsConditions,
+        Object?
+      >(
         'args',
         (entity) => entity.args,
         (entity, value) => entity.copyWith(
@@ -46701,13 +55393,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodePromotionsConditions, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePromotionsConditions,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePromotionsConditions,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -46721,16 +55430,54 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgsDescrip
         > {
   const _RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs.valuePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs.valuePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs';
   }
 
   List<
-    Field<RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs, Object?>
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs,
         Object?
       >(
@@ -46738,7 +55485,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgsDescrip
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs,
         Object?
       >(
@@ -46768,13 +55515,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgsDescrip
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePromotionsConditionsArgs,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -46788,19 +55552,71 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsActionsDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodePromotionsActionsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsActions,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsActions,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsActions,
+      Object?
+    >(
+      'args',
+      (entity) => entity.args,
+      (entity, value) => entity.copyWith(
+        args:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodePromotionsActions.codePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsActions.argsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodePromotionsActions.codePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsActions.argsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodePromotionsActions';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodePromotionsActions, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsActions,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotionsActions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotionsActions,
+        Object?
+      >(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotionsActions, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotionsActions,
+        Object?
+      >(
         'args',
         (entity) => entity.args,
         (entity, value) => entity.copyWith(
@@ -46831,13 +55647,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsActionsDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodePromotionsActions, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePromotionsActions,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePromotionsActions,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -46851,21 +55684,65 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgsDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs.valuePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs.valuePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs';
   }
 
   List<
-    Field<RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs, Object?>
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs,
+        Object?
+      >(
         'name',
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs,
+        Object?
+      >(
         'value',
         (entity) => entity.value,
         (entity, value) => entity.copyWith(value: value as String),
@@ -46892,13 +55769,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgsDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePromotionsActionsArgs,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -46912,16 +55806,98 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsTranslationsDescripto
         > {
   const _RemoveCouponCodeDataRemoveCouponCodePromotionsTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations.updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations
+        .descriptionPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations.updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations
+        .descriptionPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations';
   }
 
   List<
-    Field<RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations, Object?>
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
         Object?
       >(
@@ -46929,7 +55905,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsTranslationsDescripto
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
         Object?
       >(
@@ -46937,7 +55913,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsTranslationsDescripto
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
         Object?
       >(
@@ -46945,7 +55921,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsTranslationsDescripto
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
         Object?
       >(
@@ -46953,7 +55929,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsTranslationsDescripto
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
         Object?
       >(
@@ -46961,7 +55937,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsTranslationsDescripto
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
         Object?
       >(
@@ -46991,13 +55967,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodePromotionsTranslationsDescripto
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePromotionsTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -47009,59 +56002,206 @@ final class _RemoveCouponCodeDataRemoveCouponCodePaymentsDescriptor
         ZorphyValueDescriptor<RemoveCouponCodeDataRemoveCouponCodePayments> {
   const _RemoveCouponCodeDataRemoveCouponCodePaymentsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePayments,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePayments,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePayments,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePayments,
+      Object?
+    >(
+      'method',
+      (entity) => entity.method,
+      (entity, value) => entity.copyWith(method: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePayments,
+      Object?
+    >(
+      'amount',
+      (entity) => entity.amount,
+      (entity, value) => entity.copyWith(amount: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePayments,
+      Object?
+    >(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePayments,
+      Object?
+    >(
+      'transactionId',
+      (entity) => entity.transactionId,
+      (entity, value) => entity.copyWith(transactionId: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePayments,
+      Object?
+    >(
+      'errorMessage',
+      (entity) => entity.errorMessage,
+      (entity, value) => entity.copyWith(errorMessage: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePayments,
+      Object?
+    >(
+      'metadata',
+      (entity) => entity.metadata,
+      (entity, value) => entity.copyWith(metadata: value),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePayments,
+      Object?
+    >(
+      'refunds',
+      (entity) => entity.refunds,
+      (entity, value) => entity.copyWith(
+        refunds:
+            value as List<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds>,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodePayments.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.methodPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.amountPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.statePointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.transactionIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.errorMessagePointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.metadataPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.refundsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodePayments.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.methodPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.amountPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.statePointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.transactionIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.errorMessagePointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.metadataPointer,
+    RemoveCouponCodeDataRemoveCouponCodePayments.refundsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodePayments';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>>
+  List<
+    ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePayments,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePayments,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePayments,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePayments,
+        Object?
+      >(
         'method',
         (entity) => entity.method,
         (entity, value) => entity.copyWith(method: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePayments,
+        Object?
+      >(
         'amount',
         (entity) => entity.amount,
         (entity, value) => entity.copyWith(amount: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePayments,
+        Object?
+      >(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePayments,
+        Object?
+      >(
         'transactionId',
         (entity) => entity.transactionId,
         (entity, value) => entity.copyWith(transactionId: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePayments,
+        Object?
+      >(
         'errorMessage',
         (entity) => entity.errorMessage,
         (entity, value) => entity.copyWith(errorMessage: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePayments,
+        Object?
+      >(
         'metadata',
         (entity) => entity.metadata,
         (entity, value) => entity.copyWith(metadata: value),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePayments,
+        Object?
+      >(
         'refunds',
         (entity) => entity.refunds,
         (entity, value) => entity.copyWith(
@@ -47089,14 +56229,27 @@ final class _RemoveCouponCodeDataRemoveCouponCodePaymentsDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodePayments, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePayments,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -47110,69 +56263,271 @@ final class _RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'items',
+      (entity) => entity.items,
+      (entity, value) => entity.copyWith(items: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'shipping',
+      (entity) => entity.shipping,
+      (entity, value) => entity.copyWith(shipping: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'adjustment',
+      (entity) => entity.adjustment,
+      (entity, value) => entity.copyWith(adjustment: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'total',
+      (entity) => entity.total,
+      (entity, value) => entity.copyWith(total: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'method',
+      (entity) => entity.method,
+      (entity, value) => entity.copyWith(method: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'transactionId',
+      (entity) => entity.transactionId,
+      (entity, value) => entity.copyWith(transactionId: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'reason',
+      (entity) => entity.reason,
+      (entity, value) => entity.copyWith(reason: value as String?),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'lines',
+      (entity) => entity.lines,
+      (entity, value) => entity.copyWith(
+        lines:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines
+                >,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'paymentId',
+      (entity) => entity.paymentId,
+      (entity, value) => entity.copyWith(paymentId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >(
+      'metadata',
+      (entity) => entity.metadata,
+      (entity, value) => entity.copyWith(metadata: value),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.itemsPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.shippingPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.adjustmentPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.totalPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.methodPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.statePointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.transactionIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.reasonPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.linesPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.paymentIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.metadataPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.itemsPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.shippingPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.adjustmentPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.totalPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.methodPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.statePointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.transactionIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.reasonPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.linesPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.paymentIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds.metadataPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'items',
         (entity) => entity.items,
         (entity, value) => entity.copyWith(items: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'shipping',
         (entity) => entity.shipping,
         (entity, value) => entity.copyWith(shipping: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'adjustment',
         (entity) => entity.adjustment,
         (entity, value) => entity.copyWith(adjustment: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'total',
         (entity) => entity.total,
         (entity, value) => entity.copyWith(total: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'method',
         (entity) => entity.method,
         (entity, value) => entity.copyWith(method: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'transactionId',
         (entity) => entity.transactionId,
         (entity, value) => entity.copyWith(transactionId: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'reason',
         (entity) => entity.reason,
         (entity, value) => entity.copyWith(reason: value as String?),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'lines',
         (entity) => entity.lines,
         (entity, value) => entity.copyWith(
@@ -47183,12 +56538,18 @@ final class _RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsDescriptor
                   >,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'paymentId',
         (entity) => entity.paymentId,
         (entity, value) => entity.copyWith(paymentId: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+        Object?
+      >(
         'metadata',
         (entity) => entity.metadata,
         (entity, value) => entity.copyWith(metadata: value),
@@ -47213,13 +56574,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefunds,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -47233,24 +56611,83 @@ final class _RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLinesDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines,
+      Object?
+    >(
+      'orderLineId',
+      (entity) => entity.orderLineId,
+      (entity, value) => entity.copyWith(orderLineId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines,
+      Object?
+    >(
+      'quantity',
+      (entity) => entity.quantity,
+      (entity, value) => entity.copyWith(quantity: value as int),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines,
+      Object?
+    >(
+      'refundId',
+      (entity) => entity.refundId,
+      (entity, value) => entity.copyWith(refundId: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines.orderLineIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines.quantityPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines.refundIdPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines.orderLineIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines.quantityPointer,
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines.refundIdPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines,
+        Object?
+      >(
         'orderLineId',
         (entity) => entity.orderLineId,
         (entity, value) => entity.copyWith(orderLineId: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines,
+        Object?
+      >(
         'quantity',
         (entity) => entity.quantity,
         (entity, value) => entity.copyWith(quantity: value as int),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines,
+        Object?
+      >(
         'refundId',
         (entity) => entity.refundId,
         (entity, value) => entity.copyWith(refundId: value as String),
@@ -47275,13 +56712,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLinesDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodePaymentsRefundsLines,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -47295,19 +56749,99 @@ final class _RemoveCouponCodeDataRemoveCouponCodeFulfillmentsDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeFulfillmentsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+      Object?
+    >(
+      'lines',
+      (entity) => entity.lines,
+      (entity, value) => entity.copyWith(
+        lines:
+            value
+                as List<RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines>,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+      Object?
+    >(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+      Object?
+    >(
+      'method',
+      (entity) => entity.method,
+      (entity, value) => entity.copyWith(method: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+      Object?
+    >(
+      'trackingCode',
+      (entity) => entity.trackingCode,
+      (entity, value) => entity.copyWith(trackingCode: value as String?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeFulfillments.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeFulfillments.linesPointer,
+    RemoveCouponCodeDataRemoveCouponCodeFulfillments.statePointer,
+    RemoveCouponCodeDataRemoveCouponCodeFulfillments.methodPointer,
+    RemoveCouponCodeDataRemoveCouponCodeFulfillments.trackingCodePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeFulfillments.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeFulfillments.linesPointer,
+    RemoveCouponCodeDataRemoveCouponCodeFulfillments.statePointer,
+    RemoveCouponCodeDataRemoveCouponCodeFulfillments.methodPointer,
+    RemoveCouponCodeDataRemoveCouponCodeFulfillments.trackingCodePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeFulfillments';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeFulfillments, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeFulfillments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeFulfillments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+        Object?
+      >(
         'lines',
         (entity) => entity.lines,
         (entity, value) => entity.copyWith(
@@ -47318,17 +56852,26 @@ final class _RemoveCouponCodeDataRemoveCouponCodeFulfillmentsDescriptor
                   >,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeFulfillments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+        Object?
+      >(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeFulfillments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+        Object?
+      >(
         'method',
         (entity) => entity.method,
         (entity, value) => entity.copyWith(method: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeFulfillments, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+        Object?
+      >(
         'trackingCode',
         (entity) => entity.trackingCode,
         (entity, value) => entity.copyWith(trackingCode: value as String?),
@@ -47353,14 +56896,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeFulfillmentsDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeFulfillments, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeFulfillments,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -47374,24 +56933,83 @@ final class _RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLinesDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines,
+      Object?
+    >(
+      'fulfillmentId',
+      (entity) => entity.fulfillmentId,
+      (entity, value) => entity.copyWith(fulfillmentId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines,
+      Object?
+    >(
+      'orderLineId',
+      (entity) => entity.orderLineId,
+      (entity, value) => entity.copyWith(orderLineId: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines,
+      Object?
+    >(
+      'quantity',
+      (entity) => entity.quantity,
+      (entity, value) => entity.copyWith(quantity: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines.fulfillmentIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines.orderLineIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines.quantityPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines.fulfillmentIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines.orderLineIdPointer,
+    RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines.quantityPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines,
+        Object?
+      >(
         'fulfillmentId',
         (entity) => entity.fulfillmentId,
         (entity, value) => entity.copyWith(fulfillmentId: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines,
+        Object?
+      >(
         'orderLineId',
         (entity) => entity.orderLineId,
         (entity, value) => entity.copyWith(orderLineId: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines,
+        Object?
+      >(
         'quantity',
         (entity) => entity.quantity,
         (entity, value) => entity.copyWith(quantity: value as int),
@@ -47416,13 +57034,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLinesDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeFulfillmentsLines,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -47434,13 +57069,53 @@ final class _RemoveCouponCodeDataRemoveCouponCodeHistoryDescriptor
         ZorphyValueDescriptor<RemoveCouponCodeDataRemoveCouponCodeHistory> {
   const _RemoveCouponCodeDataRemoveCouponCodeHistoryDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeHistory, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeHistory,
+      Object?
+    >(
+      'items',
+      (entity) => entity.items,
+      (entity, value) => entity.copyWith(
+        items: value as List<RemoveCouponCodeDataRemoveCouponCodeHistoryItems>,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeHistory,
+      Object?
+    >(
+      'totalItems',
+      (entity) => entity.totalItems,
+      (entity, value) => entity.copyWith(totalItems: value as int),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeHistory.itemsPointer,
+    RemoveCouponCodeDataRemoveCouponCodeHistory.totalItemsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeHistory.itemsPointer,
+    RemoveCouponCodeDataRemoveCouponCodeHistory.totalItemsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeHistory';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeHistory, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeHistory, Object?>
+  >
+  get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeHistory, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeHistory,
+        Object?
+      >(
         'items',
         (entity) => entity.items,
         (entity, value) => entity.copyWith(
@@ -47448,7 +57123,10 @@ final class _RemoveCouponCodeDataRemoveCouponCodeHistoryDescriptor
               value as List<RemoveCouponCodeDataRemoveCouponCodeHistoryItems>,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeHistory, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeHistory,
+        Object?
+      >(
         'totalItems',
         (entity) => entity.totalItems,
         (entity, value) => entity.copyWith(totalItems: value as int),
@@ -47472,14 +57150,27 @@ final class _RemoveCouponCodeDataRemoveCouponCodeHistoryDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeHistory, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<RemoveCouponCodeDataRemoveCouponCodeHistory, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeHistory,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -47493,34 +57184,119 @@ final class _RemoveCouponCodeDataRemoveCouponCodeHistoryItemsDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeHistoryItemsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as HistoryEntryType),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+      Object?
+    >(
+      'data',
+      (entity) => entity.data,
+      (entity, value) => entity.copyWith(data: value as Object),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeHistoryItems.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeHistoryItems.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeHistoryItems.updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeHistoryItems.typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeHistoryItems.dataPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeHistoryItems.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeHistoryItems.createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeHistoryItems.updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeHistoryItems.typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeHistoryItems.dataPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeHistoryItems';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeHistoryItems, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeHistoryItems, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeHistoryItems, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+        Object?
+      >(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeHistoryItems, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+        Object?
+      >(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeHistoryItems, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+        Object?
+      >(
         'type',
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as HistoryEntryType),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeHistoryItems, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+        Object?
+      >(
         'data',
         (entity) => entity.data,
         (entity, value) => entity.copyWith(data: value as Object),
@@ -47545,14 +57321,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeHistoryItemsDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeHistoryItems, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeHistoryItems,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -47566,40 +57358,343 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesDescriptor
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeShippingLinesDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'price',
+      (entity) => entity.price,
+      (entity, value) => entity.copyWith(price: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'priceWithTax',
+      (entity) => entity.priceWithTax,
+      (entity, value) => entity.copyWith(priceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'discountedPrice',
+      (entity) => entity.discountedPrice,
+      (entity, value) => entity.copyWith(discountedPrice: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'discountedPriceWithTax',
+      (entity) => entity.discountedPriceWithTax,
+      (entity, value) =>
+          entity.copyWith(discountedPriceWithTax: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'discounts',
+      (entity) => entity.discounts,
+      (entity, value) => entity.copyWith(
+        discounts:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts
+                >,
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'id',
+      (entity) => entity.shippingMethod.id,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(id: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.shippingMethod.createdAt,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          createdAt: value as DateTime,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.shippingMethod.updatedAt,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          updatedAt: value as DateTime,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.shippingMethod.languageCode,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          languageCode: value as LanguageCode,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'code',
+      (entity) => entity.shippingMethod.code,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(code: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'name',
+      (entity) => entity.shippingMethod.name,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(name: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'description',
+      (entity) => entity.shippingMethod.description,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          description: value as String,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'fulfillmentHandlerCode',
+      (entity) => entity.shippingMethod.fulfillmentHandlerCode,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          fulfillmentHandlerCode: value as String,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'code',
+      (entity) => entity.shippingMethod.checker.code,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          checker: entity.shippingMethod.checker.copyWith(
+            code: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'args',
+      (entity) => entity.shippingMethod.checker.args,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          checker: entity.shippingMethod.checker.copyWith(
+            args:
+                value
+                    as List<
+                      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs
+                    >,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'code',
+      (entity) => entity.shippingMethod.calculator.code,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          calculator: entity.shippingMethod.calculator.copyWith(
+            code: value as String,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'args',
+      (entity) => entity.shippingMethod.calculator.args,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          calculator: entity.shippingMethod.calculator.copyWith(
+            args:
+                value
+                    as List<
+                      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs
+                    >,
+          ),
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.shippingMethod.translations,
+      (entity, value) => entity.copyWith(
+        shippingMethod: entity.shippingMethod.copyWith(
+          translations:
+              value
+                  as List<
+                    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+                  >,
+        ),
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines.pricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines.priceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines.discountedPricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines
+        .discountedPriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines.discountsPointer,
+    '/shippingMethod/id',
+    '/shippingMethod/createdAt',
+    '/shippingMethod/updatedAt',
+    '/shippingMethod/languageCode',
+    '/shippingMethod/code',
+    '/shippingMethod/name',
+    '/shippingMethod/description',
+    '/shippingMethod/fulfillmentHandlerCode',
+    '/shippingMethod/checker/code',
+    '/shippingMethod/checker/args',
+    '/shippingMethod/calculator/code',
+    '/shippingMethod/calculator/args',
+    '/shippingMethod/translations',
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines.pricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines.priceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines.discountedPricePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines
+        .discountedPriceWithTaxPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines.discountsPointer,
+    '/shippingMethod/id',
+    '/shippingMethod/createdAt',
+    '/shippingMethod/updatedAt',
+    '/shippingMethod/languageCode',
+    '/shippingMethod/code',
+    '/shippingMethod/name',
+    '/shippingMethod/description',
+    '/shippingMethod/fulfillmentHandlerCode',
+    '/shippingMethod/checker/code',
+    '/shippingMethod/checker/args',
+    '/shippingMethod/calculator/code',
+    '/shippingMethod/calculator/args',
+    '/shippingMethod/translations',
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeShippingLines';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeShippingLines, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+        Object?
+      >(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+        Object?
+      >(
         'price',
         (entity) => entity.price,
         (entity, value) => entity.copyWith(price: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+        Object?
+      >(
         'priceWithTax',
         (entity) => entity.priceWithTax,
         (entity, value) => entity.copyWith(priceWithTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+        Object?
+      >(
         'discountedPrice',
         (entity) => entity.discountedPrice,
         (entity, value) => entity.copyWith(discountedPrice: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+        Object?
+      >(
         'discountedPriceWithTax',
         (entity) => entity.discountedPriceWithTax,
         (entity, value) =>
             entity.copyWith(discountedPriceWithTax: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+        Object?
+      >(
         'discounts',
         (entity) => entity.discounts,
         (entity, value) => entity.copyWith(
@@ -47610,7 +57705,10 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesDescriptor
                   >,
         ),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeShippingLines, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+        Object?
+      >(
         'shippingMethod',
         (entity) => entity.shippingMethod,
         (entity, value) => entity.copyWith(
@@ -47639,13 +57737,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeShippingLines, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeShippingLines,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -47659,16 +57774,90 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscountsDescripto
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscountsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
+      Object?
+    >(
+      'adjustmentSource',
+      (entity) => entity.adjustmentSource,
+      (entity, value) => entity.copyWith(adjustmentSource: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
+      Object?
+    >(
+      'type',
+      (entity) => entity.type,
+      (entity, value) => entity.copyWith(type: value as AdjustmentType),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
+      Object?
+    >(
+      'amount',
+      (entity) => entity.amount,
+      (entity, value) => entity.copyWith(amount: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
+      Object?
+    >(
+      'amountWithTax',
+      (entity) => entity.amountWithTax,
+      (entity, value) => entity.copyWith(amountWithTax: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts
+        .adjustmentSourcePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts.typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts
+        .descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts.amountPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts
+        .amountWithTaxPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts
+        .adjustmentSourcePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts.typePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts
+        .descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts.amountPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts
+        .amountWithTaxPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts';
   }
 
   List<
-    Field<RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts, Object?>
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
+      Object?
+    >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
         Object?
       >(
@@ -47676,7 +57865,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscountsDescripto
         (entity) => entity.adjustmentSource,
         (entity, value) => entity.copyWith(adjustmentSource: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
         Object?
       >(
@@ -47684,7 +57873,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscountsDescripto
         (entity) => entity.type,
         (entity, value) => entity.copyWith(type: value as AdjustmentType),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
         Object?
       >(
@@ -47692,7 +57881,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscountsDescripto
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
         Object?
       >(
@@ -47700,7 +57889,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscountsDescripto
         (entity) => entity.amount,
         (entity, value) => entity.copyWith(amount: value as double),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
         Object?
       >(
@@ -47730,13 +57919,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscountsDescripto
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts, Object?>?
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
+    Object?
+  >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesDiscounts,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -47750,19 +57956,203 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodDesc
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'fulfillmentHandlerCode',
+      (entity) => entity.fulfillmentHandlerCode,
+      (entity, value) =>
+          entity.copyWith(fulfillmentHandlerCode: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'code',
+      (entity) => entity.checker.code,
+      (entity, value) => entity.copyWith(
+        checker: entity.checker.copyWith(code: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'args',
+      (entity) => entity.checker.args,
+      (entity, value) => entity.copyWith(
+        checker: entity.checker.copyWith(
+          args:
+              value
+                  as List<
+                    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs
+                  >,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'code',
+      (entity) => entity.calculator.code,
+      (entity, value) => entity.copyWith(
+        calculator: entity.calculator.copyWith(code: value as String),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'args',
+      (entity) => entity.calculator.args,
+      (entity, value) => entity.copyWith(
+        calculator: entity.calculator.copyWith(
+          args:
+              value
+                  as List<
+                    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs
+                  >,
+        ),
+      ),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+      Object?
+    >(
+      'translations',
+      (entity) => entity.translations,
+      (entity, value) => entity.copyWith(
+        translations:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod.codePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
+        .descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
+        .fulfillmentHandlerCodePointer,
+    '/checker/code',
+    '/checker/args',
+    '/calculator/code',
+    '/calculator/args',
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
+        .translationsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod.idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
+        .updatedAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod.codePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod.namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
+        .descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
+        .fulfillmentHandlerCodePointer,
+    '/checker/code',
+    '/checker/args',
+    '/calculator/code',
+    '/calculator/args',
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod
+        .translationsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
         Object?
       >(
@@ -47770,7 +58160,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodDesc
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
         Object?
       >(
@@ -47778,7 +58168,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodDesc
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
         Object?
       >(
@@ -47786,7 +58176,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodDesc
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
         Object?
       >(
@@ -47794,7 +58184,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodDesc
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
         Object?
       >(
@@ -47802,7 +58192,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodDesc
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
         Object?
       >(
@@ -47810,7 +58200,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodDesc
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
         Object?
       >(
@@ -47818,7 +58208,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodDesc
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
         Object?
       >(
@@ -47827,7 +58217,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodDesc
         (entity, value) =>
             entity.copyWith(fulfillmentHandlerCode: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
         Object?
       >(
@@ -47839,7 +58229,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodDesc
                   as RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker,
         ),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
         Object?
       >(
@@ -47851,7 +58241,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodDesc
                   as RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator,
         ),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
         Object?
       >(
@@ -47887,16 +58277,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodDesc
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethod,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -47910,19 +58314,64 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChec
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker,
+      Object?
+    >(
+      'args',
+      (entity) => entity.args,
+      (entity, value) => entity.copyWith(
+        args:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker
+        .codePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker
+        .argsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker
+        .codePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker
+        .argsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker,
         Object?
       >(
@@ -47930,7 +58379,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChec
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker,
         Object?
       >(
@@ -47967,16 +58416,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChec
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChecker,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -47990,19 +58453,58 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChec
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs
+        .valuePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs
+        .valuePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs,
         Object?
       >(
@@ -48010,7 +58512,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChec
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs,
         Object?
       >(
@@ -48041,16 +58543,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodChec
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCheckerArgs,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -48064,19 +58580,64 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalc
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator,
+      Object?
+    >(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator,
+      Object?
+    >(
+      'args',
+      (entity) => entity.args,
+      (entity, value) => entity.copyWith(
+        args:
+            value
+                as List<
+                  RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs
+                >,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator
+        .codePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator
+        .argsPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator
+        .codePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator
+        .argsPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator,
         Object?
       >(
@@ -48084,7 +58645,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalc
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator,
         Object?
       >(
@@ -48121,16 +58682,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalc
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculator,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -48144,19 +58719,58 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalc
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs,
+      Object?
+    >(
+      'value',
+      (entity) => entity.value,
+      (entity, value) => entity.copyWith(value: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs
+        .valuePointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs
+        .valuePointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs,
         Object?
       >(
@@ -48164,7 +58778,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalc
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs,
         Object?
       >(
@@ -48195,16 +58809,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalc
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodCalculatorArgs,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -48218,19 +58846,106 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTran
         > {
   const _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslationsDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >(
+      'languageCode',
+      (entity) => entity.languageCode,
+      (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >(
+      'name',
+      (entity) => entity.name,
+      (entity, value) => entity.copyWith(name: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
+      Object?
+    >(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+        .descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+        .updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+        .idPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+        .languageCodePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+        .namePointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+        .descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+        .createdAtPointer,
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations
+        .updatedAtPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations';
   }
 
   List<
-    Field<
+    ZorphyDescriptorField<
       RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
       Object?
     >
   >
   get fields {
     return [
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
         Object?
       >(
@@ -48238,7 +58953,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTran
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
         Object?
       >(
@@ -48246,7 +58961,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTran
         (entity) => entity.languageCode,
         (entity, value) => entity.copyWith(languageCode: value as LanguageCode),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
         Object?
       >(
@@ -48254,7 +58969,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTran
         (entity) => entity.name,
         (entity, value) => entity.copyWith(name: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
         Object?
       >(
@@ -48262,7 +58977,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTran
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
         Object?
       >(
@@ -48270,7 +58985,7 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTran
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<
+      ZorphyDescriptorField<
         RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
         Object?
       >(
@@ -48301,16 +59016,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTran
     );
   }
 
-  Field<
+  ZorphyDescriptorField<
     RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
     Object?
   >?
   fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeShippingLinesShippingMethodTranslations,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -48322,29 +59051,101 @@ final class _RemoveCouponCodeDataRemoveCouponCodeTaxSummaryDescriptor
         ZorphyValueDescriptor<RemoveCouponCodeDataRemoveCouponCodeTaxSummary> {
   const _RemoveCouponCodeDataRemoveCouponCodeTaxSummaryDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeTaxSummary,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeTaxSummary,
+      Object?
+    >(
+      'description',
+      (entity) => entity.description,
+      (entity, value) => entity.copyWith(description: value as String),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeTaxSummary,
+      Object?
+    >(
+      'taxRate',
+      (entity) => entity.taxRate,
+      (entity, value) => entity.copyWith(taxRate: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeTaxSummary,
+      Object?
+    >(
+      'taxBase',
+      (entity) => entity.taxBase,
+      (entity, value) => entity.copyWith(taxBase: value as double),
+    )),
+    (ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeTaxSummary,
+      Object?
+    >(
+      'taxTotal',
+      (entity) => entity.taxTotal,
+      (entity, value) => entity.copyWith(taxTotal: value as double),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    RemoveCouponCodeDataRemoveCouponCodeTaxSummary.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeTaxSummary.taxRatePointer,
+    RemoveCouponCodeDataRemoveCouponCodeTaxSummary.taxBasePointer,
+    RemoveCouponCodeDataRemoveCouponCodeTaxSummary.taxTotalPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    RemoveCouponCodeDataRemoveCouponCodeTaxSummary.descriptionPointer,
+    RemoveCouponCodeDataRemoveCouponCodeTaxSummary.taxRatePointer,
+    RemoveCouponCodeDataRemoveCouponCodeTaxSummary.taxBasePointer,
+    RemoveCouponCodeDataRemoveCouponCodeTaxSummary.taxTotalPointer,
+  ];
+
   String get typeName {
     return 'RemoveCouponCodeDataRemoveCouponCodeTaxSummary';
   }
 
-  List<Field<RemoveCouponCodeDataRemoveCouponCodeTaxSummary, Object?>>
+  List<
+    ZorphyDescriptorField<
+      RemoveCouponCodeDataRemoveCouponCodeTaxSummary,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<RemoveCouponCodeDataRemoveCouponCodeTaxSummary, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeTaxSummary,
+        Object?
+      >(
         'description',
         (entity) => entity.description,
         (entity, value) => entity.copyWith(description: value as String),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeTaxSummary, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeTaxSummary,
+        Object?
+      >(
         'taxRate',
         (entity) => entity.taxRate,
         (entity, value) => entity.copyWith(taxRate: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeTaxSummary, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeTaxSummary,
+        Object?
+      >(
         'taxBase',
         (entity) => entity.taxBase,
         (entity, value) => entity.copyWith(taxBase: value as double),
       ),
-      Field<RemoveCouponCodeDataRemoveCouponCodeTaxSummary, Object?>(
+      ZorphyDescriptorField<
+        RemoveCouponCodeDataRemoveCouponCodeTaxSummary,
+        Object?
+      >(
         'taxTotal',
         (entity) => entity.taxTotal,
         (entity, value) => entity.copyWith(taxTotal: value as double),
@@ -48368,14 +59169,30 @@ final class _RemoveCouponCodeDataRemoveCouponCodeTaxSummaryDescriptor
     );
   }
 
-  Field<RemoveCouponCodeDataRemoveCouponCodeTaxSummary, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeTaxSummary,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    RemoveCouponCodeDataRemoveCouponCodeTaxSummary,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

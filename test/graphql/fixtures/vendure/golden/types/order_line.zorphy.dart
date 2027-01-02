@@ -1032,28 +1032,6 @@ final class OrderLine
   ///
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<OrderLine, Object?>? resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/order/')) {
-        final nested = Order.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<OrderLine, Order>(
-          path: orderPointer,
-          get: (root) => root.order,
-          set: (root, value) => root.copyWith(order: value),
-        ).then(nested);
-      }
-      if (pointer.startsWith('/productVariant/')) {
-        final nested = ProductVariant.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<OrderLine, ProductVariant>(
-          path: productVariantPointer,
-          get: (root) => root.productVariant,
-          set: (root, value) => root.copyWith(productVariant: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       createdAtPointer => ZorphyLens<OrderLine, Object?>(
         path: createdAtPointer,
@@ -3127,8 +3105,11 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
   }
 
   static ZorphyBoundaryResult<OrderLinePatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -3185,16 +3166,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/discountedLinePrice',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/discountedLinePrice',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return discountedLinePriceDecoded == null
             ? null
@@ -3217,16 +3202,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/discountedLinePriceWithTax',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/discountedLinePriceWithTax',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return discountedLinePriceWithTaxDecoded == null
             ? null
@@ -3249,16 +3238,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/discountedUnitPrice',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/discountedUnitPrice',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return discountedUnitPriceDecoded == null
             ? null
@@ -3281,16 +3274,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/discountedUnitPriceWithTax',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/discountedUnitPriceWithTax',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return discountedUnitPriceWithTaxDecoded == null
             ? null
@@ -3317,13 +3314,17 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
             );
             return map == null
                 ? null
-                : Discount.fromWire(map)
-                      .fold<Discount?>((decoded) => decoded, (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      });
+                : Discount.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<Discount?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
           })(),
         );
         return discountsDecoded == null
@@ -3348,7 +3349,12 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : Asset.fromWire(map).fold<Asset?>((decoded) => decoded, (error) {
+              : Asset.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Asset?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(
                       error.violations,
@@ -3388,6 +3394,9 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
                     ? null
                     : FulfillmentLine.fromWire(
                         map,
+                        mode: mode,
+                        maxDepth: maxDepth,
+                        depth: (depth) + 1,
                       ).fold<FulfillmentLine?>((decoded) => decoded, (error) {
                         violations.addAll(
                           ZorphyPatchWire.prefix(error.violations, elementPath),
@@ -3433,16 +3442,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/linePrice',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/linePrice',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return linePriceDecoded == null
             ? null
@@ -3465,16 +3478,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/linePriceWithTax',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/linePriceWithTax',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return linePriceWithTaxDecoded == null
             ? null
@@ -3497,9 +3514,12 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map).fold<ZfaMoney?>((decoded) => decoded, (
-                  error,
-                ) {
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(error.violations, '$prefix/lineTax'),
                   );
@@ -3527,7 +3547,12 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : Order.fromWire(map).fold<Order?>((decoded) => decoded, (error) {
+              : Order.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<Order?>((decoded) => decoded, (error) {
                   violations.addAll(
                     ZorphyPatchWire.prefix(error.violations, '$prefix/order'),
                   );
@@ -3573,16 +3598,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ProductVariant.fromWire(map)
-                    .fold<ProductVariant?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/productVariant',
-                        ),
-                      );
-                      return null;
-                    });
+              : ProductVariant.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ProductVariant?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/productVariant',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return productVariantDecoded == null
             ? null
@@ -3605,16 +3634,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/proratedLinePrice',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/proratedLinePrice',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return proratedLinePriceDecoded == null
             ? null
@@ -3637,16 +3670,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/proratedLinePriceWithTax',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/proratedLinePriceWithTax',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return proratedLinePriceWithTaxDecoded == null
             ? null
@@ -3669,16 +3706,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/proratedUnitPrice',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/proratedUnitPrice',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return proratedUnitPriceDecoded == null
             ? null
@@ -3701,16 +3742,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/proratedUnitPriceWithTax',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/proratedUnitPriceWithTax',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return proratedUnitPriceWithTaxDecoded == null
             ? null
@@ -3755,13 +3800,17 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
             );
             return map == null
                 ? null
-                : TaxLine.fromWire(map)
-                      .fold<TaxLine?>((decoded) => decoded, (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      });
+                : TaxLine.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<TaxLine?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
           })(),
         );
         return taxLinesDecoded == null
@@ -3803,16 +3852,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/unitPrice',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/unitPrice',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return unitPriceDecoded == null
             ? null
@@ -3835,16 +3888,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/unitPriceChangeSinceAdded',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/unitPriceChangeSinceAdded',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return unitPriceChangeSinceAddedDecoded == null
             ? null
@@ -3867,16 +3924,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/unitPriceWithTax',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/unitPriceWithTax',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return unitPriceWithTaxDecoded == null
             ? null
@@ -3899,16 +3960,20 @@ final class OrderLinePatch implements ZorphyPatch<OrderLine> {
           );
           return map == null
               ? null
-              : ZfaMoney.fromWire(map)
-                    .fold<ZfaMoney?>((decoded) => decoded, (error) {
-                      violations.addAll(
-                        ZorphyPatchWire.prefix(
-                          error.violations,
-                          '$prefix/unitPriceWithTaxChangeSinceAdded',
-                        ),
-                      );
-                      return null;
-                    });
+              : ZfaMoney.fromWire(
+                  map,
+                  mode: mode,
+                  maxDepth: maxDepth,
+                  depth: (depth) + 1,
+                ).fold<ZfaMoney?>((decoded) => decoded, (error) {
+                  violations.addAll(
+                    ZorphyPatchWire.prefix(
+                      error.violations,
+                      '$prefix/unitPriceWithTaxChangeSinceAdded',
+                    ),
+                  );
+                  return null;
+                });
         })();
         return unitPriceWithTaxChangeSinceAddedDecoded == null
             ? null
@@ -5154,6 +5219,222 @@ final class _OrderLineDescriptor
         ZorphySingleKeyDigestible<OrderLine> {
   const _OrderLineDescriptor._();
 
+  static final List<ZorphyDescriptorField<OrderLine, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'customFields',
+      (entity) => entity.customFields,
+      (entity, value) => entity.copyWith(customFields: value),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'discountedLinePrice',
+      (entity) => entity.discountedLinePrice,
+      (entity, value) =>
+          entity.copyWith(discountedLinePrice: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'discountedLinePriceWithTax',
+      (entity) => entity.discountedLinePriceWithTax,
+      (entity, value) =>
+          entity.copyWith(discountedLinePriceWithTax: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'discountedUnitPrice',
+      (entity) => entity.discountedUnitPrice,
+      (entity, value) =>
+          entity.copyWith(discountedUnitPrice: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'discountedUnitPriceWithTax',
+      (entity) => entity.discountedUnitPriceWithTax,
+      (entity, value) =>
+          entity.copyWith(discountedUnitPriceWithTax: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'discounts',
+      (entity) => entity.discounts,
+      (entity, value) => entity.copyWith(discounts: value as List<Discount>),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'featuredAsset',
+      (entity) => entity.featuredAsset,
+      (entity, value) => entity.copyWith(featuredAsset: value as Asset?),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'fulfillmentLines',
+      (entity) => entity.fulfillmentLines,
+      (entity, value) =>
+          entity.copyWith(fulfillmentLines: value as List<FulfillmentLine>?),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'linePrice',
+      (entity) => entity.linePrice,
+      (entity, value) => entity.copyWith(linePrice: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'linePriceWithTax',
+      (entity) => entity.linePriceWithTax,
+      (entity, value) => entity.copyWith(linePriceWithTax: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'lineTax',
+      (entity) => entity.lineTax,
+      (entity, value) => entity.copyWith(lineTax: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'order',
+      (entity) => entity.order,
+      (entity, value) => entity.copyWith(order: value as Order),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'orderPlacedQuantity',
+      (entity) => entity.orderPlacedQuantity,
+      (entity, value) => entity.copyWith(orderPlacedQuantity: value as int),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'productVariant',
+      (entity) => entity.productVariant,
+      (entity, value) =>
+          entity.copyWith(productVariant: value as ProductVariant),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'proratedLinePrice',
+      (entity) => entity.proratedLinePrice,
+      (entity, value) => entity.copyWith(proratedLinePrice: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'proratedLinePriceWithTax',
+      (entity) => entity.proratedLinePriceWithTax,
+      (entity, value) =>
+          entity.copyWith(proratedLinePriceWithTax: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'proratedUnitPrice',
+      (entity) => entity.proratedUnitPrice,
+      (entity, value) => entity.copyWith(proratedUnitPrice: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'proratedUnitPriceWithTax',
+      (entity) => entity.proratedUnitPriceWithTax,
+      (entity, value) =>
+          entity.copyWith(proratedUnitPriceWithTax: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'quantity',
+      (entity) => entity.quantity,
+      (entity, value) => entity.copyWith(quantity: value as int),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'taxLines',
+      (entity) => entity.taxLines,
+      (entity, value) => entity.copyWith(taxLines: value as List<TaxLine>),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'taxRate',
+      (entity) => entity.taxRate,
+      (entity, value) => entity.copyWith(taxRate: value as double),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'unitPrice',
+      (entity) => entity.unitPrice,
+      (entity, value) => entity.copyWith(unitPrice: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'unitPriceChangeSinceAdded',
+      (entity) => entity.unitPriceChangeSinceAdded,
+      (entity, value) =>
+          entity.copyWith(unitPriceChangeSinceAdded: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'unitPriceWithTax',
+      (entity) => entity.unitPriceWithTax,
+      (entity, value) => entity.copyWith(unitPriceWithTax: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'unitPriceWithTaxChangeSinceAdded',
+      (entity) => entity.unitPriceWithTaxChangeSinceAdded,
+      (entity, value) =>
+          entity.copyWith(unitPriceWithTaxChangeSinceAdded: value as ZfaMoney),
+    )),
+    (ZorphyDescriptorField<OrderLine, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    OrderLine.createdAtPointer,
+    OrderLine.customFieldsPointer,
+    OrderLine.discountedLinePricePointer,
+    OrderLine.discountedLinePriceWithTaxPointer,
+    OrderLine.discountedUnitPricePointer,
+    OrderLine.discountedUnitPriceWithTaxPointer,
+    OrderLine.discountsPointer,
+    OrderLine.featuredAssetPointer,
+    OrderLine.fulfillmentLinesPointer,
+    OrderLine.idPointer,
+    OrderLine.linePricePointer,
+    OrderLine.linePriceWithTaxPointer,
+    OrderLine.lineTaxPointer,
+    OrderLine.orderPointer,
+    OrderLine.orderPlacedQuantityPointer,
+    OrderLine.productVariantPointer,
+    OrderLine.proratedLinePricePointer,
+    OrderLine.proratedLinePriceWithTaxPointer,
+    OrderLine.proratedUnitPricePointer,
+    OrderLine.proratedUnitPriceWithTaxPointer,
+    OrderLine.quantityPointer,
+    OrderLine.taxLinesPointer,
+    OrderLine.taxRatePointer,
+    OrderLine.unitPricePointer,
+    OrderLine.unitPriceChangeSinceAddedPointer,
+    OrderLine.unitPriceWithTaxPointer,
+    OrderLine.unitPriceWithTaxChangeSinceAddedPointer,
+    OrderLine.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    OrderLine.createdAtPointer,
+    OrderLine.customFieldsPointer,
+    OrderLine.discountedLinePricePointer,
+    OrderLine.discountedLinePriceWithTaxPointer,
+    OrderLine.discountedUnitPricePointer,
+    OrderLine.discountedUnitPriceWithTaxPointer,
+    OrderLine.discountsPointer,
+    OrderLine.featuredAssetPointer,
+    OrderLine.fulfillmentLinesPointer,
+    OrderLine.idPointer,
+    OrderLine.linePricePointer,
+    OrderLine.linePriceWithTaxPointer,
+    OrderLine.lineTaxPointer,
+    OrderLine.orderPointer,
+    OrderLine.orderPlacedQuantityPointer,
+    OrderLine.productVariantPointer,
+    OrderLine.proratedLinePricePointer,
+    OrderLine.proratedLinePriceWithTaxPointer,
+    OrderLine.proratedUnitPricePointer,
+    OrderLine.proratedUnitPriceWithTaxPointer,
+    OrderLine.quantityPointer,
+    OrderLine.taxLinesPointer,
+    OrderLine.taxRatePointer,
+    OrderLine.unitPricePointer,
+    OrderLine.unitPriceChangeSinceAddedPointer,
+    OrderLine.unitPriceWithTaxPointer,
+    OrderLine.unitPriceWithTaxChangeSinceAddedPointer,
+    OrderLine.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'OrderLine';
   }
@@ -5167,9 +5448,9 @@ final class _OrderLineDescriptor
     return null;
   }
 
-  List<Field<OrderLine, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<OrderLine, Object?>> get principalKeyFields {
     return [
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -5177,7 +5458,7 @@ final class _OrderLineDescriptor
     ];
   }
 
-  Field<OrderLine, Object?> get principalKeyField {
+  ZorphyDescriptorField<OrderLine, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -5241,157 +5522,157 @@ final class _OrderLineDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<OrderLine, Object?>> get fields {
+  List<ZorphyDescriptorField<OrderLine, Object?>> get fields {
     return [
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'customFields',
         (entity) => entity.customFields,
         (entity, value) => entity.copyWith(customFields: value),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'discountedLinePrice',
         (entity) => entity.discountedLinePrice,
         (entity, value) =>
             entity.copyWith(discountedLinePrice: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'discountedLinePriceWithTax',
         (entity) => entity.discountedLinePriceWithTax,
         (entity, value) =>
             entity.copyWith(discountedLinePriceWithTax: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'discountedUnitPrice',
         (entity) => entity.discountedUnitPrice,
         (entity, value) =>
             entity.copyWith(discountedUnitPrice: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'discountedUnitPriceWithTax',
         (entity) => entity.discountedUnitPriceWithTax,
         (entity, value) =>
             entity.copyWith(discountedUnitPriceWithTax: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'discounts',
         (entity) => entity.discounts,
         (entity, value) => entity.copyWith(discounts: value as List<Discount>),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'featuredAsset',
         (entity) => entity.featuredAsset,
         (entity, value) => entity.copyWith(featuredAsset: value as Asset?),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'fulfillmentLines',
         (entity) => entity.fulfillmentLines,
         (entity, value) =>
             entity.copyWith(fulfillmentLines: value as List<FulfillmentLine>?),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'linePrice',
         (entity) => entity.linePrice,
         (entity, value) => entity.copyWith(linePrice: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'linePriceWithTax',
         (entity) => entity.linePriceWithTax,
         (entity, value) => entity.copyWith(linePriceWithTax: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'lineTax',
         (entity) => entity.lineTax,
         (entity, value) => entity.copyWith(lineTax: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'order',
         (entity) => entity.order,
         (entity, value) => entity.copyWith(order: value as Order),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'orderPlacedQuantity',
         (entity) => entity.orderPlacedQuantity,
         (entity, value) => entity.copyWith(orderPlacedQuantity: value as int),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'productVariant',
         (entity) => entity.productVariant,
         (entity, value) =>
             entity.copyWith(productVariant: value as ProductVariant),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'proratedLinePrice',
         (entity) => entity.proratedLinePrice,
         (entity, value) =>
             entity.copyWith(proratedLinePrice: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'proratedLinePriceWithTax',
         (entity) => entity.proratedLinePriceWithTax,
         (entity, value) =>
             entity.copyWith(proratedLinePriceWithTax: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'proratedUnitPrice',
         (entity) => entity.proratedUnitPrice,
         (entity, value) =>
             entity.copyWith(proratedUnitPrice: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'proratedUnitPriceWithTax',
         (entity) => entity.proratedUnitPriceWithTax,
         (entity, value) =>
             entity.copyWith(proratedUnitPriceWithTax: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'quantity',
         (entity) => entity.quantity,
         (entity, value) => entity.copyWith(quantity: value as int),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'taxLines',
         (entity) => entity.taxLines,
         (entity, value) => entity.copyWith(taxLines: value as List<TaxLine>),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'taxRate',
         (entity) => entity.taxRate,
         (entity, value) => entity.copyWith(taxRate: value as double),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'unitPrice',
         (entity) => entity.unitPrice,
         (entity, value) => entity.copyWith(unitPrice: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'unitPriceChangeSinceAdded',
         (entity) => entity.unitPriceChangeSinceAdded,
         (entity, value) =>
             entity.copyWith(unitPriceChangeSinceAdded: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'unitPriceWithTax',
         (entity) => entity.unitPriceWithTax,
         (entity, value) => entity.copyWith(unitPriceWithTax: value as ZfaMoney),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'unitPriceWithTaxChangeSinceAdded',
         (entity) => entity.unitPriceWithTaxChangeSinceAdded,
         (entity, value) => entity.copyWith(
           unitPriceWithTaxChangeSinceAdded: value as ZfaMoney,
         ),
       ),
-      Field<OrderLine, Object?>(
+      ZorphyDescriptorField<OrderLine, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -5450,23 +5731,15 @@ final class _OrderLineDescriptor
     return entity.id;
   }
 
-  Field<OrderLine, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<OrderLine, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(
     ZorphyPatch<OrderLine> a,
     ZorphyPatch<OrderLine> b,
   ) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<OrderLine> composePatches(
@@ -5474,5 +5747,23 @@ final class _OrderLineDescriptor
     ZorphyPatch<OrderLine> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<OrderLine, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

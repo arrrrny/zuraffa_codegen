@@ -226,7 +226,7 @@ final class ProofDiagnostic
     }
     final map = <String, Object?>{};
     map['code'] = this.code;
-    map['severity'] = this.severity.name;
+    map['severity'] = EnumName(this.severity).name;
     map['filePath'] = this.filePath;
     map['line'] = this.line;
     map['column'] = this.column;
@@ -361,6 +361,33 @@ class ProofDiagnosticMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class ProofDiagnosticWireFixtures {
+  ProofDiagnosticWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ProofDiagnosticMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('code'));
+    maps.add(Map<String, Object?>.of(base)..['code'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('severity'));
+    maps.add(Map<String, Object?>.of(base)..remove('filePath'));
+    maps.add(Map<String, Object?>.of(base)..['filePath'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('line'));
+    maps.add(Map<String, Object?>.of(base)..['line'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('column'));
+    maps.add(Map<String, Object?>.of(base)..['column'] = 'not-an-int');
+    maps.add(Map<String, Object?>.of(base)..remove('message'));
+    maps.add(Map<String, Object?>.of(base)..['message'] = 12345);
+    maps.add(Map<String, Object?>.of(base)..remove('fixHint'));
+    maps.add(Map<String, Object?>.of(base)..['fixHint'] = 12345);
+    return maps;
   }
 }
 
@@ -606,43 +633,102 @@ final class _ProofDiagnosticDescriptor
     implements ZorphyValueDescriptor<ProofDiagnostic> {
   const _ProofDiagnosticDescriptor._();
 
+  static final List<ZorphyDescriptorField<ProofDiagnostic, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ProofDiagnostic, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as String),
+    )),
+    (ZorphyDescriptorField<ProofDiagnostic, Object?>(
+      'severity',
+      (entity) => entity.severity,
+      (entity, value) => entity.copyWith(severity: value as ProofSeverity),
+    )),
+    (ZorphyDescriptorField<ProofDiagnostic, Object?>(
+      'filePath',
+      (entity) => entity.filePath,
+      (entity, value) => entity.copyWith(filePath: value as String),
+    )),
+    (ZorphyDescriptorField<ProofDiagnostic, Object?>(
+      'line',
+      (entity) => entity.line,
+      (entity, value) => entity.copyWith(line: value as int),
+    )),
+    (ZorphyDescriptorField<ProofDiagnostic, Object?>(
+      'column',
+      (entity) => entity.column,
+      (entity, value) => entity.copyWith(column: value as int),
+    )),
+    (ZorphyDescriptorField<ProofDiagnostic, Object?>(
+      'message',
+      (entity) => entity.message,
+      (entity, value) => entity.copyWith(message: value as String),
+    )),
+    (ZorphyDescriptorField<ProofDiagnostic, Object?>(
+      'fixHint',
+      (entity) => entity.fixHint,
+      (entity, value) => entity.copyWith(fixHint: value as String),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ProofDiagnostic.codePointer,
+    ProofDiagnostic.severityPointer,
+    ProofDiagnostic.filePathPointer,
+    ProofDiagnostic.linePointer,
+    ProofDiagnostic.columnPointer,
+    ProofDiagnostic.messagePointer,
+    ProofDiagnostic.fixHintPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ProofDiagnostic.codePointer,
+    ProofDiagnostic.severityPointer,
+    ProofDiagnostic.filePathPointer,
+    ProofDiagnostic.linePointer,
+    ProofDiagnostic.columnPointer,
+    ProofDiagnostic.messagePointer,
+    ProofDiagnostic.fixHintPointer,
+  ];
+
   String get typeName {
     return 'ProofDiagnostic';
   }
 
-  List<Field<ProofDiagnostic, Object?>> get fields {
+  List<ZorphyDescriptorField<ProofDiagnostic, Object?>> get fields {
     return [
-      Field<ProofDiagnostic, Object?>(
+      ZorphyDescriptorField<ProofDiagnostic, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as String),
       ),
-      Field<ProofDiagnostic, Object?>(
+      ZorphyDescriptorField<ProofDiagnostic, Object?>(
         'severity',
         (entity) => entity.severity,
         (entity, value) => entity.copyWith(severity: value as ProofSeverity),
       ),
-      Field<ProofDiagnostic, Object?>(
+      ZorphyDescriptorField<ProofDiagnostic, Object?>(
         'filePath',
         (entity) => entity.filePath,
         (entity, value) => entity.copyWith(filePath: value as String),
       ),
-      Field<ProofDiagnostic, Object?>(
+      ZorphyDescriptorField<ProofDiagnostic, Object?>(
         'line',
         (entity) => entity.line,
         (entity, value) => entity.copyWith(line: value as int),
       ),
-      Field<ProofDiagnostic, Object?>(
+      ZorphyDescriptorField<ProofDiagnostic, Object?>(
         'column',
         (entity) => entity.column,
         (entity, value) => entity.copyWith(column: value as int),
       ),
-      Field<ProofDiagnostic, Object?>(
+      ZorphyDescriptorField<ProofDiagnostic, Object?>(
         'message',
         (entity) => entity.message,
         (entity, value) => entity.copyWith(message: value as String),
       ),
-      Field<ProofDiagnostic, Object?>(
+      ZorphyDescriptorField<ProofDiagnostic, Object?>(
         'fixHint',
         (entity) => entity.fixHint,
         (entity, value) => entity.copyWith(fixHint: value as String),
@@ -661,12 +747,26 @@ final class _ProofDiagnosticDescriptor
     return ProofDiagnostic.fromWire(raw, mode: mode);
   }
 
-  Field<ProofDiagnostic, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ProofDiagnostic, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ProofDiagnostic, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }

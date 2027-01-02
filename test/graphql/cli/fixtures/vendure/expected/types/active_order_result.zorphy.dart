@@ -9,6 +9,9 @@ sealed class ActiveOrderResult
         ActiveOrderResultGraphqlWire {
   const ActiveOrderResult();
 
+  static const ZorphyValueDescriptor<ActiveOrderResult> descriptor =
+      _ActiveOrderResultDescriptor._();
+
   static const String noActiveOrderErrorPointer = '/noActiveOrderError';
 
   static const String orderPointer = '/order';
@@ -271,23 +274,6 @@ final class ActiveOrderResultNoActiveOrderError extends ActiveOrderResult
   static ZorphyLens<ActiveOrderResultNoActiveOrderError, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/noActiveOrderError/')) {
-        final nested = NoActiveOrderError.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              ActiveOrderResultNoActiveOrderError,
-              NoActiveOrderError
-            >(
-              path: noActiveOrderErrorPointer,
-              get: (root) => root.noActiveOrderError,
-              set: (root, value) => root.copyWith(noActiveOrderError: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       noActiveOrderErrorPointer =>
         ZorphyLens<ActiveOrderResultNoActiveOrderError, Object?>(
@@ -469,19 +455,6 @@ final class ActiveOrderResultOrder extends ActiveOrderResult
   static ZorphyLens<ActiveOrderResultOrder, Object?>? resolvePath(
     String pointer,
   ) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/order/')) {
-        final nested = Order.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<ActiveOrderResultOrder, Order>(
-          path: orderPointer,
-          get: (root) => root.order,
-          set: (root, value) => root.copyWith(order: value),
-        ).then(nested);
-      }
-    }
     return switch (pointer) {
       orderPointer => ZorphyLens<ActiveOrderResultOrder, Object?>(
         path: orderPointer,
@@ -542,6 +515,29 @@ class ActiveOrderResultMockData {
   }
 }
 
+class ActiveOrderResultWireFixtures {
+  ActiveOrderResultWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ActiveOrderResultMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(Map<String, Object?>.of(base)..remove('noActiveOrderError'));
+    final base1 = validMap(seed: 1);
+    maps.add(Map<String, Object?>.of(base1)..remove('order'));
+    return maps;
+  }
+}
+
 class ActiveOrderResultNoActiveOrderErrorMockData {
   ActiveOrderResultNoActiveOrderErrorMockData._();
 
@@ -581,6 +577,22 @@ class ActiveOrderResultNoActiveOrderErrorMockData {
   }
 }
 
+class ActiveOrderResultNoActiveOrderErrorWireFixtures {
+  ActiveOrderResultNoActiveOrderErrorWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ActiveOrderResultNoActiveOrderErrorMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('noActiveOrderError'));
+    return maps;
+  }
+}
+
 class ActiveOrderResultOrderMockData {
   ActiveOrderResultOrderMockData._();
 
@@ -608,6 +620,21 @@ class ActiveOrderResultOrderMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class ActiveOrderResultOrderWireFixtures {
+  ActiveOrderResultOrderWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return ActiveOrderResultOrderMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('order'));
+    return maps;
   }
 }
 
@@ -768,13 +795,34 @@ final class _ActiveOrderResultNoActiveOrderErrorDescriptor
     implements ZorphyValueDescriptor<ActiveOrderResultNoActiveOrderError> {
   const _ActiveOrderResultNoActiveOrderErrorDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<ActiveOrderResultNoActiveOrderError, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ActiveOrderResultNoActiveOrderError, Object?>(
+      'noActiveOrderError',
+      (entity) => entity.noActiveOrderError,
+      (entity, value) =>
+          entity.copyWith(noActiveOrderError: value as NoActiveOrderError),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ActiveOrderResultNoActiveOrderError.noActiveOrderErrorPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ActiveOrderResultNoActiveOrderError.noActiveOrderErrorPointer,
+  ];
+
   String get typeName {
     return 'ActiveOrderResultNoActiveOrderError';
   }
 
-  List<Field<ActiveOrderResultNoActiveOrderError, Object?>> get fields {
+  List<ZorphyDescriptorField<ActiveOrderResultNoActiveOrderError, Object?>>
+  get fields {
     return [
-      Field<ActiveOrderResultNoActiveOrderError, Object?>(
+      ZorphyDescriptorField<ActiveOrderResultNoActiveOrderError, Object?>(
         'noActiveOrderError',
         (entity) => entity.noActiveOrderError,
         (entity, value) =>
@@ -794,14 +842,24 @@ final class _ActiveOrderResultNoActiveOrderErrorDescriptor
     return ActiveOrderResultNoActiveOrderError.fromWire(raw, mode: mode);
   }
 
-  Field<ActiveOrderResultNoActiveOrderError, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ActiveOrderResultNoActiveOrderError, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ActiveOrderResultNoActiveOrderError, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -812,13 +870,30 @@ final class _ActiveOrderResultOrderDescriptor
     implements ZorphyValueDescriptor<ActiveOrderResultOrder> {
   const _ActiveOrderResultOrderDescriptor._();
 
+  static final List<ZorphyDescriptorField<ActiveOrderResultOrder, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<ActiveOrderResultOrder, Object?>(
+      'order',
+      (entity) => entity.order,
+      (entity, value) => entity.copyWith(order: value as Order),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    ActiveOrderResultOrder.orderPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    ActiveOrderResultOrder.orderPointer,
+  ];
+
   String get typeName {
     return 'ActiveOrderResultOrder';
   }
 
-  List<Field<ActiveOrderResultOrder, Object?>> get fields {
+  List<ZorphyDescriptorField<ActiveOrderResultOrder, Object?>> get fields {
     return [
-      Field<ActiveOrderResultOrder, Object?>(
+      ZorphyDescriptorField<ActiveOrderResultOrder, Object?>(
         'order',
         (entity) => entity.order,
         (entity, value) => entity.copyWith(order: value as Order),
@@ -837,12 +912,80 @@ final class _ActiveOrderResultOrderDescriptor
     return ActiveOrderResultOrder.fromWire(raw, mode: mode);
   }
 
-  Field<ActiveOrderResultOrder, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<ActiveOrderResultOrder, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ActiveOrderResultOrder, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ActiveOrderResult] (arrrrny/zorphy#1167).
+final class _ActiveOrderResultDescriptor
+    implements ZorphyValueDescriptor<ActiveOrderResult> {
+  const _ActiveOrderResultDescriptor._();
+
+  static final List<ZorphyDescriptorField<ActiveOrderResult, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'ActiveOrderResult';
+  }
+
+  List<ZorphyDescriptorField<ActiveOrderResult, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(ActiveOrderResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ActiveOrderResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ActiveOrderResult.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<ActiveOrderResult, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<ActiveOrderResult, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -913,6 +1056,16 @@ final class ActiveOrderResultWireCodecs {
             encode: (ActiveOrderResult value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 ActiveOrderResultNoActiveOrderError.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => ActiveOrderResultNoActiveOrderError.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
           ZorphyWireCodecEntry<ActiveOrderResult>(
             typeName: 'active_order_result_order',
@@ -920,6 +1073,16 @@ final class ActiveOrderResultWireCodecs {
             encode: (ActiveOrderResult value) => value.toWire(),
             decode: (Map<String, Object?> wire) =>
                 ActiveOrderResultOrder.fromWire(wire).valueOrNull,
+            decodeResult:
+                (
+                  Map<String, Object?> wire, {
+                  ZorphyWireMode? mode,
+                  int? maxDepth,
+                }) => ActiveOrderResultOrder.fromWire(
+                  wire,
+                  mode: mode ?? ZorphyWireMode.tolerant,
+                  maxDepth: maxDepth ?? 64,
+                ),
           ),
         ],
       );

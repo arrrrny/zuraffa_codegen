@@ -9,6 +9,9 @@ sealed class CustomFieldConfig
         CustomFieldConfigGraphqlWire {
   const CustomFieldConfig();
 
+  static const ZorphyValueDescriptor<CustomFieldConfig> descriptor =
+      _CustomFieldConfigDescriptor._();
+
   static const String booleanCustomFieldConfigPointer =
       '/booleanCustomFieldConfig';
 
@@ -493,24 +496,6 @@ final class CustomFieldConfigBooleanCustomFieldConfig extends CustomFieldConfig
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CustomFieldConfigBooleanCustomFieldConfig, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/booleanCustomFieldConfig/')) {
-        final nested = BooleanCustomFieldConfig.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              CustomFieldConfigBooleanCustomFieldConfig,
-              BooleanCustomFieldConfig
-            >(
-              path: booleanCustomFieldConfigPointer,
-              get: (root) => root.booleanCustomFieldConfig,
-              set: (root, value) =>
-                  root.copyWith(booleanCustomFieldConfig: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       booleanCustomFieldConfigPointer =>
         ZorphyLens<CustomFieldConfigBooleanCustomFieldConfig, Object?>(
@@ -712,24 +697,6 @@ final class CustomFieldConfigDateTimeCustomFieldConfig extends CustomFieldConfig
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CustomFieldConfigDateTimeCustomFieldConfig, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/dateTimeCustomFieldConfig/')) {
-        final nested = DateTimeCustomFieldConfig.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              CustomFieldConfigDateTimeCustomFieldConfig,
-              DateTimeCustomFieldConfig
-            >(
-              path: dateTimeCustomFieldConfigPointer,
-              get: (root) => root.dateTimeCustomFieldConfig,
-              set: (root, value) =>
-                  root.copyWith(dateTimeCustomFieldConfig: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       dateTimeCustomFieldConfigPointer =>
         ZorphyLens<CustomFieldConfigDateTimeCustomFieldConfig, Object?>(
@@ -929,24 +896,6 @@ final class CustomFieldConfigFloatCustomFieldConfig extends CustomFieldConfig
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CustomFieldConfigFloatCustomFieldConfig, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/floatCustomFieldConfig/')) {
-        final nested = FloatCustomFieldConfig.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              CustomFieldConfigFloatCustomFieldConfig,
-              FloatCustomFieldConfig
-            >(
-              path: floatCustomFieldConfigPointer,
-              get: (root) => root.floatCustomFieldConfig,
-              set: (root, value) =>
-                  root.copyWith(floatCustomFieldConfig: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       floatCustomFieldConfigPointer =>
         ZorphyLens<CustomFieldConfigFloatCustomFieldConfig, Object?>(
@@ -1146,23 +1095,6 @@ final class CustomFieldConfigIntCustomFieldConfig extends CustomFieldConfig
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CustomFieldConfigIntCustomFieldConfig, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/intCustomFieldConfig/')) {
-        final nested = IntCustomFieldConfig.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              CustomFieldConfigIntCustomFieldConfig,
-              IntCustomFieldConfig
-            >(
-              path: intCustomFieldConfigPointer,
-              get: (root) => root.intCustomFieldConfig,
-              set: (root, value) => root.copyWith(intCustomFieldConfig: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       intCustomFieldConfigPointer =>
         ZorphyLens<CustomFieldConfigIntCustomFieldConfig, Object?>(
@@ -1367,24 +1299,6 @@ final class CustomFieldConfigLocaleStringCustomFieldConfig
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CustomFieldConfigLocaleStringCustomFieldConfig, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/localeStringCustomFieldConfig/')) {
-        final nested = LocaleStringCustomFieldConfig.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              CustomFieldConfigLocaleStringCustomFieldConfig,
-              LocaleStringCustomFieldConfig
-            >(
-              path: localeStringCustomFieldConfigPointer,
-              get: (root) => root.localeStringCustomFieldConfig,
-              set: (root, value) =>
-                  root.copyWith(localeStringCustomFieldConfig: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       localeStringCustomFieldConfigPointer =>
         ZorphyLens<CustomFieldConfigLocaleStringCustomFieldConfig, Object?>(
@@ -1588,24 +1502,6 @@ final class CustomFieldConfigLocaleTextCustomFieldConfig
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CustomFieldConfigLocaleTextCustomFieldConfig, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/localeTextCustomFieldConfig/')) {
-        final nested = LocaleTextCustomFieldConfig.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              CustomFieldConfigLocaleTextCustomFieldConfig,
-              LocaleTextCustomFieldConfig
-            >(
-              path: localeTextCustomFieldConfigPointer,
-              get: (root) => root.localeTextCustomFieldConfig,
-              set: (root, value) =>
-                  root.copyWith(localeTextCustomFieldConfig: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       localeTextCustomFieldConfigPointer =>
         ZorphyLens<CustomFieldConfigLocaleTextCustomFieldConfig, Object?>(
@@ -1807,24 +1703,6 @@ final class CustomFieldConfigRelationCustomFieldConfig extends CustomFieldConfig
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CustomFieldConfigRelationCustomFieldConfig, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/relationCustomFieldConfig/')) {
-        final nested = RelationCustomFieldConfig.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              CustomFieldConfigRelationCustomFieldConfig,
-              RelationCustomFieldConfig
-            >(
-              path: relationCustomFieldConfigPointer,
-              get: (root) => root.relationCustomFieldConfig,
-              set: (root, value) =>
-                  root.copyWith(relationCustomFieldConfig: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       relationCustomFieldConfigPointer =>
         ZorphyLens<CustomFieldConfigRelationCustomFieldConfig, Object?>(
@@ -2026,24 +1904,6 @@ final class CustomFieldConfigStringCustomFieldConfig extends CustomFieldConfig
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CustomFieldConfigStringCustomFieldConfig, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/stringCustomFieldConfig/')) {
-        final nested = StringCustomFieldConfig.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              CustomFieldConfigStringCustomFieldConfig,
-              StringCustomFieldConfig
-            >(
-              path: stringCustomFieldConfigPointer,
-              get: (root) => root.stringCustomFieldConfig,
-              set: (root, value) =>
-                  root.copyWith(stringCustomFieldConfig: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       stringCustomFieldConfigPointer =>
         ZorphyLens<CustomFieldConfigStringCustomFieldConfig, Object?>(
@@ -2243,23 +2103,6 @@ final class CustomFieldConfigTextCustomFieldConfig extends CustomFieldConfig
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CustomFieldConfigTextCustomFieldConfig, Object?>?
   resolvePath(String pointer) {
-    final separator = pointer.indexOf('/', 1);
-    if (separator > 0) {
-      final remainder = pointer.substring(separator);
-      if (pointer.startsWith('/textCustomFieldConfig/')) {
-        final nested = TextCustomFieldConfig.resolvePath(remainder);
-        if (nested == null) return null;
-        return ZorphyLens<
-              CustomFieldConfigTextCustomFieldConfig,
-              TextCustomFieldConfig
-            >(
-              path: textCustomFieldConfigPointer,
-              get: (root) => root.textCustomFieldConfig,
-              set: (root, value) => root.copyWith(textCustomFieldConfig: value),
-            )
-            .then(nested);
-      }
-    }
     return switch (pointer) {
       textCustomFieldConfigPointer =>
         ZorphyLens<CustomFieldConfigTextCustomFieldConfig, Object?>(
@@ -2358,6 +2201,51 @@ class CustomFieldConfigMockData {
   }
 }
 
+class CustomFieldConfigWireFixtures {
+  CustomFieldConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CustomFieldConfigMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('kind'),
+    ); // missing discriminator
+    maps.add(
+      Map<String, Object?>.of(base)..['kind'] = '__unknown_discriminator__',
+    ); // unknown discriminator
+    maps.add(Map<String, Object?>.of(base)..remove('booleanCustomFieldConfig'));
+    final base1 = validMap(seed: 1);
+    maps.add(
+      Map<String, Object?>.of(base1)..remove('dateTimeCustomFieldConfig'),
+    );
+    final base2 = validMap(seed: 2);
+    maps.add(Map<String, Object?>.of(base2)..remove('floatCustomFieldConfig'));
+    final base3 = validMap(seed: 3);
+    maps.add(Map<String, Object?>.of(base3)..remove('intCustomFieldConfig'));
+    final base4 = validMap(seed: 4);
+    maps.add(
+      Map<String, Object?>.of(base4)..remove('localeStringCustomFieldConfig'),
+    );
+    final base5 = validMap(seed: 5);
+    maps.add(
+      Map<String, Object?>.of(base5)..remove('localeTextCustomFieldConfig'),
+    );
+    final base6 = validMap(seed: 6);
+    maps.add(
+      Map<String, Object?>.of(base6)..remove('relationCustomFieldConfig'),
+    );
+    final base7 = validMap(seed: 7);
+    maps.add(Map<String, Object?>.of(base7)..remove('stringCustomFieldConfig'));
+    final base8 = validMap(seed: 8);
+    maps.add(Map<String, Object?>.of(base8)..remove('textCustomFieldConfig'));
+    return maps;
+  }
+}
+
 class CustomFieldConfigBooleanCustomFieldConfigMockData {
   CustomFieldConfigBooleanCustomFieldConfigMockData._();
 
@@ -2396,6 +2284,22 @@ class CustomFieldConfigBooleanCustomFieldConfigMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class CustomFieldConfigBooleanCustomFieldConfigWireFixtures {
+  CustomFieldConfigBooleanCustomFieldConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CustomFieldConfigBooleanCustomFieldConfigMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('booleanCustomFieldConfig'));
+    return maps;
   }
 }
 
@@ -2440,6 +2344,24 @@ class CustomFieldConfigDateTimeCustomFieldConfigMockData {
   }
 }
 
+class CustomFieldConfigDateTimeCustomFieldConfigWireFixtures {
+  CustomFieldConfigDateTimeCustomFieldConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CustomFieldConfigDateTimeCustomFieldConfigMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('dateTimeCustomFieldConfig'),
+    );
+    return maps;
+  }
+}
+
 class CustomFieldConfigFloatCustomFieldConfigMockData {
   CustomFieldConfigFloatCustomFieldConfigMockData._();
 
@@ -2479,6 +2401,22 @@ class CustomFieldConfigFloatCustomFieldConfigMockData {
   }
 }
 
+class CustomFieldConfigFloatCustomFieldConfigWireFixtures {
+  CustomFieldConfigFloatCustomFieldConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CustomFieldConfigFloatCustomFieldConfigMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('floatCustomFieldConfig'));
+    return maps;
+  }
+}
+
 class CustomFieldConfigIntCustomFieldConfigMockData {
   CustomFieldConfigIntCustomFieldConfigMockData._();
 
@@ -2515,6 +2453,22 @@ class CustomFieldConfigIntCustomFieldConfigMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class CustomFieldConfigIntCustomFieldConfigWireFixtures {
+  CustomFieldConfigIntCustomFieldConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CustomFieldConfigIntCustomFieldConfigMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('intCustomFieldConfig'));
+    return maps;
   }
 }
 
@@ -2560,6 +2514,25 @@ class CustomFieldConfigLocaleStringCustomFieldConfigMockData {
   }
 }
 
+class CustomFieldConfigLocaleStringCustomFieldConfigWireFixtures {
+  CustomFieldConfigLocaleStringCustomFieldConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CustomFieldConfigLocaleStringCustomFieldConfigMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('localeStringCustomFieldConfig'),
+    );
+    return maps;
+  }
+}
+
 class CustomFieldConfigLocaleTextCustomFieldConfigMockData {
   CustomFieldConfigLocaleTextCustomFieldConfigMockData._();
 
@@ -2598,6 +2571,25 @@ class CustomFieldConfigLocaleTextCustomFieldConfigMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class CustomFieldConfigLocaleTextCustomFieldConfigWireFixtures {
+  CustomFieldConfigLocaleTextCustomFieldConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CustomFieldConfigLocaleTextCustomFieldConfigMockData.single(
+      seed: seed,
+    ).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('localeTextCustomFieldConfig'),
+    );
+    return maps;
   }
 }
 
@@ -2642,6 +2634,24 @@ class CustomFieldConfigRelationCustomFieldConfigMockData {
   }
 }
 
+class CustomFieldConfigRelationCustomFieldConfigWireFixtures {
+  CustomFieldConfigRelationCustomFieldConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CustomFieldConfigRelationCustomFieldConfigMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(
+      Map<String, Object?>.of(base)..remove('relationCustomFieldConfig'),
+    );
+    return maps;
+  }
+}
+
 class CustomFieldConfigStringCustomFieldConfigMockData {
   CustomFieldConfigStringCustomFieldConfigMockData._();
 
@@ -2681,6 +2691,22 @@ class CustomFieldConfigStringCustomFieldConfigMockData {
   }
 }
 
+class CustomFieldConfigStringCustomFieldConfigWireFixtures {
+  CustomFieldConfigStringCustomFieldConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CustomFieldConfigStringCustomFieldConfigMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('stringCustomFieldConfig'));
+    return maps;
+  }
+}
+
 class CustomFieldConfigTextCustomFieldConfigMockData {
   CustomFieldConfigTextCustomFieldConfigMockData._();
 
@@ -2717,6 +2743,22 @@ class CustomFieldConfigTextCustomFieldConfigMockData {
       count,
       (index) => single(seed: index),
     );
+  }
+}
+
+class CustomFieldConfigTextCustomFieldConfigWireFixtures {
+  CustomFieldConfigTextCustomFieldConfigWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return CustomFieldConfigTextCustomFieldConfigMockData.single(seed: seed)
+        .toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final base = validMap();
+    final maps = <Map<String, Object?>>[];
+    maps.add(Map<String, Object?>.of(base)..remove('textCustomFieldConfig'));
+    return maps;
   }
 }
 
@@ -3407,13 +3449,37 @@ final class _CustomFieldConfigBooleanCustomFieldConfigDescriptor
         ZorphyValueDescriptor<CustomFieldConfigBooleanCustomFieldConfig> {
   const _CustomFieldConfigBooleanCustomFieldConfigDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<CustomFieldConfigBooleanCustomFieldConfig, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CustomFieldConfigBooleanCustomFieldConfig, Object?>(
+      'booleanCustomFieldConfig',
+      (entity) => entity.booleanCustomFieldConfig,
+      (entity, value) => entity.copyWith(
+        booleanCustomFieldConfig: value as BooleanCustomFieldConfig,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CustomFieldConfigBooleanCustomFieldConfig.booleanCustomFieldConfigPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CustomFieldConfigBooleanCustomFieldConfig.booleanCustomFieldConfigPointer,
+  ];
+
   String get typeName {
     return 'CustomFieldConfigBooleanCustomFieldConfig';
   }
 
-  List<Field<CustomFieldConfigBooleanCustomFieldConfig, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<CustomFieldConfigBooleanCustomFieldConfig, Object?>
+  >
+  get fields {
     return [
-      Field<CustomFieldConfigBooleanCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<CustomFieldConfigBooleanCustomFieldConfig, Object?>(
         'booleanCustomFieldConfig',
         (entity) => entity.booleanCustomFieldConfig,
         (entity, value) => entity.copyWith(
@@ -3436,14 +3502,27 @@ final class _CustomFieldConfigBooleanCustomFieldConfigDescriptor
     return CustomFieldConfigBooleanCustomFieldConfig.fromWire(raw, mode: mode);
   }
 
-  Field<CustomFieldConfigBooleanCustomFieldConfig, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CustomFieldConfigBooleanCustomFieldConfig, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    CustomFieldConfigBooleanCustomFieldConfig,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -3455,13 +3534,40 @@ final class _CustomFieldConfigDateTimeCustomFieldConfigDescriptor
         ZorphyValueDescriptor<CustomFieldConfigDateTimeCustomFieldConfig> {
   const _CustomFieldConfigDateTimeCustomFieldConfigDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<CustomFieldConfigDateTimeCustomFieldConfig, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CustomFieldConfigDateTimeCustomFieldConfig, Object?>(
+      'dateTimeCustomFieldConfig',
+      (entity) => entity.dateTimeCustomFieldConfig,
+      (entity, value) => entity.copyWith(
+        dateTimeCustomFieldConfig: value as DateTimeCustomFieldConfig,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CustomFieldConfigDateTimeCustomFieldConfig.dateTimeCustomFieldConfigPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CustomFieldConfigDateTimeCustomFieldConfig.dateTimeCustomFieldConfigPointer,
+  ];
+
   String get typeName {
     return 'CustomFieldConfigDateTimeCustomFieldConfig';
   }
 
-  List<Field<CustomFieldConfigDateTimeCustomFieldConfig, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<CustomFieldConfigDateTimeCustomFieldConfig, Object?>
+  >
+  get fields {
     return [
-      Field<CustomFieldConfigDateTimeCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<
+        CustomFieldConfigDateTimeCustomFieldConfig,
+        Object?
+      >(
         'dateTimeCustomFieldConfig',
         (entity) => entity.dateTimeCustomFieldConfig,
         (entity, value) => entity.copyWith(
@@ -3484,14 +3590,27 @@ final class _CustomFieldConfigDateTimeCustomFieldConfigDescriptor
     return CustomFieldConfigDateTimeCustomFieldConfig.fromWire(raw, mode: mode);
   }
 
-  Field<CustomFieldConfigDateTimeCustomFieldConfig, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CustomFieldConfigDateTimeCustomFieldConfig, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    CustomFieldConfigDateTimeCustomFieldConfig,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -3502,13 +3621,35 @@ final class _CustomFieldConfigFloatCustomFieldConfigDescriptor
     implements ZorphyValueDescriptor<CustomFieldConfigFloatCustomFieldConfig> {
   const _CustomFieldConfigFloatCustomFieldConfigDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<CustomFieldConfigFloatCustomFieldConfig, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CustomFieldConfigFloatCustomFieldConfig, Object?>(
+      'floatCustomFieldConfig',
+      (entity) => entity.floatCustomFieldConfig,
+      (entity, value) => entity.copyWith(
+        floatCustomFieldConfig: value as FloatCustomFieldConfig,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CustomFieldConfigFloatCustomFieldConfig.floatCustomFieldConfigPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CustomFieldConfigFloatCustomFieldConfig.floatCustomFieldConfigPointer,
+  ];
+
   String get typeName {
     return 'CustomFieldConfigFloatCustomFieldConfig';
   }
 
-  List<Field<CustomFieldConfigFloatCustomFieldConfig, Object?>> get fields {
+  List<ZorphyDescriptorField<CustomFieldConfigFloatCustomFieldConfig, Object?>>
+  get fields {
     return [
-      Field<CustomFieldConfigFloatCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<CustomFieldConfigFloatCustomFieldConfig, Object?>(
         'floatCustomFieldConfig',
         (entity) => entity.floatCustomFieldConfig,
         (entity, value) => entity.copyWith(
@@ -3529,14 +3670,27 @@ final class _CustomFieldConfigFloatCustomFieldConfigDescriptor
     return CustomFieldConfigFloatCustomFieldConfig.fromWire(raw, mode: mode);
   }
 
-  Field<CustomFieldConfigFloatCustomFieldConfig, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CustomFieldConfigFloatCustomFieldConfig, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    CustomFieldConfigFloatCustomFieldConfig,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -3547,13 +3701,34 @@ final class _CustomFieldConfigIntCustomFieldConfigDescriptor
     implements ZorphyValueDescriptor<CustomFieldConfigIntCustomFieldConfig> {
   const _CustomFieldConfigIntCustomFieldConfigDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<CustomFieldConfigIntCustomFieldConfig, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CustomFieldConfigIntCustomFieldConfig, Object?>(
+      'intCustomFieldConfig',
+      (entity) => entity.intCustomFieldConfig,
+      (entity, value) =>
+          entity.copyWith(intCustomFieldConfig: value as IntCustomFieldConfig),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CustomFieldConfigIntCustomFieldConfig.intCustomFieldConfigPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CustomFieldConfigIntCustomFieldConfig.intCustomFieldConfigPointer,
+  ];
+
   String get typeName {
     return 'CustomFieldConfigIntCustomFieldConfig';
   }
 
-  List<Field<CustomFieldConfigIntCustomFieldConfig, Object?>> get fields {
+  List<ZorphyDescriptorField<CustomFieldConfigIntCustomFieldConfig, Object?>>
+  get fields {
     return [
-      Field<CustomFieldConfigIntCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<CustomFieldConfigIntCustomFieldConfig, Object?>(
         'intCustomFieldConfig',
         (entity) => entity.intCustomFieldConfig,
         (entity, value) => entity.copyWith(
@@ -3574,14 +3749,24 @@ final class _CustomFieldConfigIntCustomFieldConfigDescriptor
     return CustomFieldConfigIntCustomFieldConfig.fromWire(raw, mode: mode);
   }
 
-  Field<CustomFieldConfigIntCustomFieldConfig, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CustomFieldConfigIntCustomFieldConfig, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CustomFieldConfigIntCustomFieldConfig, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -3593,14 +3778,51 @@ final class _CustomFieldConfigLocaleStringCustomFieldConfigDescriptor
         ZorphyValueDescriptor<CustomFieldConfigLocaleStringCustomFieldConfig> {
   const _CustomFieldConfigLocaleStringCustomFieldConfigDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<
+      CustomFieldConfigLocaleStringCustomFieldConfig,
+      Object?
+    >
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      CustomFieldConfigLocaleStringCustomFieldConfig,
+      Object?
+    >(
+      'localeStringCustomFieldConfig',
+      (entity) => entity.localeStringCustomFieldConfig,
+      (entity, value) => entity.copyWith(
+        localeStringCustomFieldConfig: value as LocaleStringCustomFieldConfig,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CustomFieldConfigLocaleStringCustomFieldConfig
+        .localeStringCustomFieldConfigPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CustomFieldConfigLocaleStringCustomFieldConfig
+        .localeStringCustomFieldConfigPointer,
+  ];
+
   String get typeName {
     return 'CustomFieldConfigLocaleStringCustomFieldConfig';
   }
 
-  List<Field<CustomFieldConfigLocaleStringCustomFieldConfig, Object?>>
+  List<
+    ZorphyDescriptorField<
+      CustomFieldConfigLocaleStringCustomFieldConfig,
+      Object?
+    >
+  >
   get fields {
     return [
-      Field<CustomFieldConfigLocaleStringCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<
+        CustomFieldConfigLocaleStringCustomFieldConfig,
+        Object?
+      >(
         'localeStringCustomFieldConfig',
         (entity) => entity.localeStringCustomFieldConfig,
         (entity, value) => entity.copyWith(
@@ -3626,14 +3848,30 @@ final class _CustomFieldConfigLocaleStringCustomFieldConfigDescriptor
     );
   }
 
-  Field<CustomFieldConfigLocaleStringCustomFieldConfig, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<
+    CustomFieldConfigLocaleStringCustomFieldConfig,
+    Object?
+  >?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    CustomFieldConfigLocaleStringCustomFieldConfig,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -3645,14 +3883,45 @@ final class _CustomFieldConfigLocaleTextCustomFieldConfigDescriptor
         ZorphyValueDescriptor<CustomFieldConfigLocaleTextCustomFieldConfig> {
   const _CustomFieldConfigLocaleTextCustomFieldConfigDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<CustomFieldConfigLocaleTextCustomFieldConfig, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<
+      CustomFieldConfigLocaleTextCustomFieldConfig,
+      Object?
+    >(
+      'localeTextCustomFieldConfig',
+      (entity) => entity.localeTextCustomFieldConfig,
+      (entity, value) => entity.copyWith(
+        localeTextCustomFieldConfig: value as LocaleTextCustomFieldConfig,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CustomFieldConfigLocaleTextCustomFieldConfig
+        .localeTextCustomFieldConfigPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CustomFieldConfigLocaleTextCustomFieldConfig
+        .localeTextCustomFieldConfigPointer,
+  ];
+
   String get typeName {
     return 'CustomFieldConfigLocaleTextCustomFieldConfig';
   }
 
-  List<Field<CustomFieldConfigLocaleTextCustomFieldConfig, Object?>>
+  List<
+    ZorphyDescriptorField<CustomFieldConfigLocaleTextCustomFieldConfig, Object?>
+  >
   get fields {
     return [
-      Field<CustomFieldConfigLocaleTextCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<
+        CustomFieldConfigLocaleTextCustomFieldConfig,
+        Object?
+      >(
         'localeTextCustomFieldConfig',
         (entity) => entity.localeTextCustomFieldConfig,
         (entity, value) => entity.copyWith(
@@ -3678,14 +3947,27 @@ final class _CustomFieldConfigLocaleTextCustomFieldConfigDescriptor
     );
   }
 
-  Field<CustomFieldConfigLocaleTextCustomFieldConfig, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CustomFieldConfigLocaleTextCustomFieldConfig, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    CustomFieldConfigLocaleTextCustomFieldConfig,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -3697,13 +3979,40 @@ final class _CustomFieldConfigRelationCustomFieldConfigDescriptor
         ZorphyValueDescriptor<CustomFieldConfigRelationCustomFieldConfig> {
   const _CustomFieldConfigRelationCustomFieldConfigDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<CustomFieldConfigRelationCustomFieldConfig, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CustomFieldConfigRelationCustomFieldConfig, Object?>(
+      'relationCustomFieldConfig',
+      (entity) => entity.relationCustomFieldConfig,
+      (entity, value) => entity.copyWith(
+        relationCustomFieldConfig: value as RelationCustomFieldConfig,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CustomFieldConfigRelationCustomFieldConfig.relationCustomFieldConfigPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CustomFieldConfigRelationCustomFieldConfig.relationCustomFieldConfigPointer,
+  ];
+
   String get typeName {
     return 'CustomFieldConfigRelationCustomFieldConfig';
   }
 
-  List<Field<CustomFieldConfigRelationCustomFieldConfig, Object?>> get fields {
+  List<
+    ZorphyDescriptorField<CustomFieldConfigRelationCustomFieldConfig, Object?>
+  >
+  get fields {
     return [
-      Field<CustomFieldConfigRelationCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<
+        CustomFieldConfigRelationCustomFieldConfig,
+        Object?
+      >(
         'relationCustomFieldConfig',
         (entity) => entity.relationCustomFieldConfig,
         (entity, value) => entity.copyWith(
@@ -3726,14 +4035,27 @@ final class _CustomFieldConfigRelationCustomFieldConfigDescriptor
     return CustomFieldConfigRelationCustomFieldConfig.fromWire(raw, mode: mode);
   }
 
-  Field<CustomFieldConfigRelationCustomFieldConfig, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CustomFieldConfigRelationCustomFieldConfig, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    CustomFieldConfigRelationCustomFieldConfig,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -3744,13 +4066,35 @@ final class _CustomFieldConfigStringCustomFieldConfigDescriptor
     implements ZorphyValueDescriptor<CustomFieldConfigStringCustomFieldConfig> {
   const _CustomFieldConfigStringCustomFieldConfigDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<CustomFieldConfigStringCustomFieldConfig, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CustomFieldConfigStringCustomFieldConfig, Object?>(
+      'stringCustomFieldConfig',
+      (entity) => entity.stringCustomFieldConfig,
+      (entity, value) => entity.copyWith(
+        stringCustomFieldConfig: value as StringCustomFieldConfig,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CustomFieldConfigStringCustomFieldConfig.stringCustomFieldConfigPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CustomFieldConfigStringCustomFieldConfig.stringCustomFieldConfigPointer,
+  ];
+
   String get typeName {
     return 'CustomFieldConfigStringCustomFieldConfig';
   }
 
-  List<Field<CustomFieldConfigStringCustomFieldConfig, Object?>> get fields {
+  List<ZorphyDescriptorField<CustomFieldConfigStringCustomFieldConfig, Object?>>
+  get fields {
     return [
-      Field<CustomFieldConfigStringCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<CustomFieldConfigStringCustomFieldConfig, Object?>(
         'stringCustomFieldConfig',
         (entity) => entity.stringCustomFieldConfig,
         (entity, value) => entity.copyWith(
@@ -3771,14 +4115,27 @@ final class _CustomFieldConfigStringCustomFieldConfigDescriptor
     return CustomFieldConfigStringCustomFieldConfig.fromWire(raw, mode: mode);
   }
 
-  Field<CustomFieldConfigStringCustomFieldConfig, Object?>? fieldByPath(
-    String jsonPointer,
-  ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<CustomFieldConfigStringCustomFieldConfig, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<
+    CustomFieldConfigStringCustomFieldConfig,
+    Object?
+  >?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -3789,13 +4146,35 @@ final class _CustomFieldConfigTextCustomFieldConfigDescriptor
     implements ZorphyValueDescriptor<CustomFieldConfigTextCustomFieldConfig> {
   const _CustomFieldConfigTextCustomFieldConfigDescriptor._();
 
+  static final List<
+    ZorphyDescriptorField<CustomFieldConfigTextCustomFieldConfig, Object?>
+  >
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<CustomFieldConfigTextCustomFieldConfig, Object?>(
+      'textCustomFieldConfig',
+      (entity) => entity.textCustomFieldConfig,
+      (entity, value) => entity.copyWith(
+        textCustomFieldConfig: value as TextCustomFieldConfig,
+      ),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    CustomFieldConfigTextCustomFieldConfig.textCustomFieldConfigPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    CustomFieldConfigTextCustomFieldConfig.textCustomFieldConfigPointer,
+  ];
+
   String get typeName {
     return 'CustomFieldConfigTextCustomFieldConfig';
   }
 
-  List<Field<CustomFieldConfigTextCustomFieldConfig, Object?>> get fields {
+  List<ZorphyDescriptorField<CustomFieldConfigTextCustomFieldConfig, Object?>>
+  get fields {
     return [
-      Field<CustomFieldConfigTextCustomFieldConfig, Object?>(
+      ZorphyDescriptorField<CustomFieldConfigTextCustomFieldConfig, Object?>(
         'textCustomFieldConfig',
         (entity) => entity.textCustomFieldConfig,
         (entity, value) => entity.copyWith(
@@ -3816,14 +4195,79 @@ final class _CustomFieldConfigTextCustomFieldConfigDescriptor
     return CustomFieldConfigTextCustomFieldConfig.fromWire(raw, mode: mode);
   }
 
-  Field<CustomFieldConfigTextCustomFieldConfig, Object?>? fieldByPath(
+  ZorphyDescriptorField<CustomFieldConfigTextCustomFieldConfig, Object?>?
+  fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CustomFieldConfigTextCustomFieldConfig, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [CustomFieldConfig] (arrrrny/zorphy#1167).
+final class _CustomFieldConfigDescriptor
+    implements ZorphyValueDescriptor<CustomFieldConfig> {
+  const _CustomFieldConfigDescriptor._();
+
+  static final List<ZorphyDescriptorField<CustomFieldConfig, Object?>>
+  _descriptorAllFields = [];
+
+  static final List<String> _descriptorPointers = [];
+
+  static final List<String> _descriptorWirePointers = [];
+
+  String get typeName {
+    return 'CustomFieldConfig';
+  }
+
+  List<ZorphyDescriptorField<CustomFieldConfig, Object?>> get fields {
+    return [];
+  }
+
+  Map<String, Object?> toWire(CustomFieldConfig entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<CustomFieldConfig> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return CustomFieldConfig.fromWire(raw, mode: mode);
+  }
+
+  ZorphyDescriptorField<CustomFieldConfig, Object?>? fieldByPath(
     String jsonPointer,
   ) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<CustomFieldConfig, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
@@ -4612,90 +5056,146 @@ extension CustomFieldConfigTextCustomFieldConfigMorphing
 final class CustomFieldConfigWireCodecs {
   CustomFieldConfigWireCodecs._();
 
-  static final ZorphyWireCodecTable<CustomFieldConfig> table =
-      ZorphyWireCodecTable<CustomFieldConfig>(
-        <ZorphyWireCodecEntry<CustomFieldConfig>>[
-          ZorphyWireCodecEntry<CustomFieldConfig>(
-            typeName: 'custom_field_config_boolean_custom_field_config',
-            matches: (Object? value) =>
-                value is CustomFieldConfigBooleanCustomFieldConfig,
-            encode: (CustomFieldConfig value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                CustomFieldConfigBooleanCustomFieldConfig.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<CustomFieldConfig>(
-            typeName: 'custom_field_config_date_time_custom_field_config',
-            matches: (Object? value) =>
-                value is CustomFieldConfigDateTimeCustomFieldConfig,
-            encode: (CustomFieldConfig value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                CustomFieldConfigDateTimeCustomFieldConfig.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<CustomFieldConfig>(
-            typeName: 'custom_field_config_float_custom_field_config',
-            matches: (Object? value) =>
-                value is CustomFieldConfigFloatCustomFieldConfig,
-            encode: (CustomFieldConfig value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                CustomFieldConfigFloatCustomFieldConfig.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<CustomFieldConfig>(
-            typeName: 'custom_field_config_int_custom_field_config',
-            matches: (Object? value) =>
-                value is CustomFieldConfigIntCustomFieldConfig,
-            encode: (CustomFieldConfig value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                CustomFieldConfigIntCustomFieldConfig.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<CustomFieldConfig>(
-            typeName: 'custom_field_config_locale_string_custom_field_config',
-            matches: (Object? value) =>
-                value is CustomFieldConfigLocaleStringCustomFieldConfig,
-            encode: (CustomFieldConfig value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                CustomFieldConfigLocaleStringCustomFieldConfig.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<CustomFieldConfig>(
-            typeName: 'custom_field_config_locale_text_custom_field_config',
-            matches: (Object? value) =>
-                value is CustomFieldConfigLocaleTextCustomFieldConfig,
-            encode: (CustomFieldConfig value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                CustomFieldConfigLocaleTextCustomFieldConfig.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<CustomFieldConfig>(
-            typeName: 'custom_field_config_relation_custom_field_config',
-            matches: (Object? value) =>
-                value is CustomFieldConfigRelationCustomFieldConfig,
-            encode: (CustomFieldConfig value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                CustomFieldConfigRelationCustomFieldConfig.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<CustomFieldConfig>(
-            typeName: 'custom_field_config_string_custom_field_config',
-            matches: (Object? value) =>
-                value is CustomFieldConfigStringCustomFieldConfig,
-            encode: (CustomFieldConfig value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                CustomFieldConfigStringCustomFieldConfig.fromWire(wire)
-                    .valueOrNull,
-          ),
-          ZorphyWireCodecEntry<CustomFieldConfig>(
-            typeName: 'custom_field_config_text_custom_field_config',
-            matches: (Object? value) =>
-                value is CustomFieldConfigTextCustomFieldConfig,
-            encode: (CustomFieldConfig value) => value.toWire(),
-            decode: (Map<String, Object?> wire) =>
-                CustomFieldConfigTextCustomFieldConfig.fromWire(wire)
-                    .valueOrNull,
-          ),
-        ],
-      );
+  static final ZorphyWireCodecTable<CustomFieldConfig>
+  table = ZorphyWireCodecTable<CustomFieldConfig>(<
+    ZorphyWireCodecEntry<CustomFieldConfig>
+  >[
+    ZorphyWireCodecEntry<CustomFieldConfig>(
+      typeName: 'custom_field_config_boolean_custom_field_config',
+      matches: (Object? value) =>
+          value is CustomFieldConfigBooleanCustomFieldConfig,
+      encode: (CustomFieldConfig value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          CustomFieldConfigBooleanCustomFieldConfig.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              CustomFieldConfigBooleanCustomFieldConfig.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<CustomFieldConfig>(
+      typeName: 'custom_field_config_date_time_custom_field_config',
+      matches: (Object? value) =>
+          value is CustomFieldConfigDateTimeCustomFieldConfig,
+      encode: (CustomFieldConfig value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          CustomFieldConfigDateTimeCustomFieldConfig.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              CustomFieldConfigDateTimeCustomFieldConfig.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<CustomFieldConfig>(
+      typeName: 'custom_field_config_float_custom_field_config',
+      matches: (Object? value) =>
+          value is CustomFieldConfigFloatCustomFieldConfig,
+      encode: (CustomFieldConfig value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          CustomFieldConfigFloatCustomFieldConfig.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              CustomFieldConfigFloatCustomFieldConfig.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<CustomFieldConfig>(
+      typeName: 'custom_field_config_int_custom_field_config',
+      matches: (Object? value) =>
+          value is CustomFieldConfigIntCustomFieldConfig,
+      encode: (CustomFieldConfig value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          CustomFieldConfigIntCustomFieldConfig.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              CustomFieldConfigIntCustomFieldConfig.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<CustomFieldConfig>(
+      typeName: 'custom_field_config_locale_string_custom_field_config',
+      matches: (Object? value) =>
+          value is CustomFieldConfigLocaleStringCustomFieldConfig,
+      encode: (CustomFieldConfig value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          CustomFieldConfigLocaleStringCustomFieldConfig.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              CustomFieldConfigLocaleStringCustomFieldConfig.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<CustomFieldConfig>(
+      typeName: 'custom_field_config_locale_text_custom_field_config',
+      matches: (Object? value) =>
+          value is CustomFieldConfigLocaleTextCustomFieldConfig,
+      encode: (CustomFieldConfig value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          CustomFieldConfigLocaleTextCustomFieldConfig.fromWire(wire)
+              .valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              CustomFieldConfigLocaleTextCustomFieldConfig.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<CustomFieldConfig>(
+      typeName: 'custom_field_config_relation_custom_field_config',
+      matches: (Object? value) =>
+          value is CustomFieldConfigRelationCustomFieldConfig,
+      encode: (CustomFieldConfig value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          CustomFieldConfigRelationCustomFieldConfig.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              CustomFieldConfigRelationCustomFieldConfig.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<CustomFieldConfig>(
+      typeName: 'custom_field_config_string_custom_field_config',
+      matches: (Object? value) =>
+          value is CustomFieldConfigStringCustomFieldConfig,
+      encode: (CustomFieldConfig value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          CustomFieldConfigStringCustomFieldConfig.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              CustomFieldConfigStringCustomFieldConfig.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+    ZorphyWireCodecEntry<CustomFieldConfig>(
+      typeName: 'custom_field_config_text_custom_field_config',
+      matches: (Object? value) =>
+          value is CustomFieldConfigTextCustomFieldConfig,
+      encode: (CustomFieldConfig value) => value.toWire(),
+      decode: (Map<String, Object?> wire) =>
+          CustomFieldConfigTextCustomFieldConfig.fromWire(wire).valueOrNull,
+      decodeResult:
+          (Map<String, Object?> wire, {ZorphyWireMode? mode, int? maxDepth}) =>
+              CustomFieldConfigTextCustomFieldConfig.fromWire(
+                wire,
+                mode: mode ?? ZorphyWireMode.tolerant,
+                maxDepth: maxDepth ?? 64,
+              ),
+    ),
+  ]);
 }

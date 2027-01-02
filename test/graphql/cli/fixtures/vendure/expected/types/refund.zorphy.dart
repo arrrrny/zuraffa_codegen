@@ -1192,7 +1192,12 @@ final class RefundPatch implements ZorphyPatch<Refund> {
     );
   }
 
-  static ZorphyBoundaryResult<RefundPatch> fromWire(Map<String, Object?> raw) {
+  static ZorphyBoundaryResult<RefundPatch> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);
@@ -1286,13 +1291,17 @@ final class RefundPatch implements ZorphyPatch<Refund> {
             );
             return map == null
                 ? null
-                : RefundLine.fromWire(map)
-                      .fold<RefundLine?>((decoded) => decoded, (error) {
-                        violations.addAll(
-                          ZorphyPatchWire.prefix(error.violations, elementPath),
-                        );
-                        return null;
-                      });
+                : RefundLine.fromWire(
+                    map,
+                    mode: mode,
+                    maxDepth: maxDepth,
+                    depth: (depth) + 1,
+                  ).fold<RefundLine?>((decoded) => decoded, (error) {
+                    violations.addAll(
+                      ZorphyPatchWire.prefix(error.violations, elementPath),
+                    );
+                    return null;
+                  });
           })(),
         );
         return linesDecoded == null
@@ -2105,6 +2114,114 @@ final class _RefundDescriptor
         ZorphySingleKeyDigestible<Refund> {
   const _RefundDescriptor._();
 
+  static final List<ZorphyDescriptorField<Refund, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<Refund, Object?>(
+      'adjustment',
+      (entity) => entity.adjustment,
+      (entity, value) => entity.copyWith(adjustment: value as double),
+    )),
+    (ZorphyDescriptorField<Refund, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as DateTime),
+    )),
+    (ZorphyDescriptorField<Refund, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as String),
+    )),
+    (ZorphyDescriptorField<Refund, Object?>(
+      'items',
+      (entity) => entity.items,
+      (entity, value) => entity.copyWith(items: value as double),
+    )),
+    (ZorphyDescriptorField<Refund, Object?>(
+      'lines',
+      (entity) => entity.lines,
+      (entity, value) => entity.copyWith(lines: value as List<RefundLine>),
+    )),
+    (ZorphyDescriptorField<Refund, Object?>(
+      'metadata',
+      (entity) => entity.metadata,
+      (entity, value) => entity.copyWith(metadata: value),
+    )),
+    (ZorphyDescriptorField<Refund, Object?>(
+      'method',
+      (entity) => entity.method,
+      (entity, value) => entity.copyWith(method: value as String?),
+    )),
+    (ZorphyDescriptorField<Refund, Object?>(
+      'paymentId',
+      (entity) => entity.paymentId,
+      (entity, value) => entity.copyWith(paymentId: value as String),
+    )),
+    (ZorphyDescriptorField<Refund, Object?>(
+      'reason',
+      (entity) => entity.reason,
+      (entity, value) => entity.copyWith(reason: value as String?),
+    )),
+    (ZorphyDescriptorField<Refund, Object?>(
+      'shipping',
+      (entity) => entity.shipping,
+      (entity, value) => entity.copyWith(shipping: value as double),
+    )),
+    (ZorphyDescriptorField<Refund, Object?>(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as String),
+    )),
+    (ZorphyDescriptorField<Refund, Object?>(
+      'total',
+      (entity) => entity.total,
+      (entity, value) => entity.copyWith(total: value as double),
+    )),
+    (ZorphyDescriptorField<Refund, Object?>(
+      'transactionId',
+      (entity) => entity.transactionId,
+      (entity, value) => entity.copyWith(transactionId: value as String?),
+    )),
+    (ZorphyDescriptorField<Refund, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as DateTime),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    Refund.adjustmentPointer,
+    Refund.createdAtPointer,
+    Refund.idPointer,
+    Refund.itemsPointer,
+    Refund.linesPointer,
+    Refund.metadataPointer,
+    Refund.methodPointer,
+    Refund.paymentIdPointer,
+    Refund.reasonPointer,
+    Refund.shippingPointer,
+    Refund.statePointer,
+    Refund.totalPointer,
+    Refund.transactionIdPointer,
+    Refund.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    Refund.adjustmentPointer,
+    Refund.createdAtPointer,
+    Refund.idPointer,
+    Refund.itemsPointer,
+    Refund.linesPointer,
+    Refund.metadataPointer,
+    Refund.methodPointer,
+    Refund.paymentIdPointer,
+    Refund.reasonPointer,
+    Refund.shippingPointer,
+    Refund.statePointer,
+    Refund.totalPointer,
+    Refund.transactionIdPointer,
+    Refund.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'Refund';
   }
@@ -2118,9 +2235,9 @@ final class _RefundDescriptor
     return null;
   }
 
-  List<Field<Refund, Object?>> get principalKeyFields {
+  List<ZorphyDescriptorField<Refund, Object?>> get principalKeyFields {
     return [
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
@@ -2128,7 +2245,7 @@ final class _RefundDescriptor
     ];
   }
 
-  Field<Refund, Object?> get principalKeyField {
+  ZorphyDescriptorField<Refund, Object?> get principalKeyField {
     return principalKeyFields.single;
   }
 
@@ -2192,74 +2309,74 @@ final class _RefundDescriptor
     return BoundaryOk(c0 as String);
   }
 
-  List<Field<Refund, Object?>> get fields {
+  List<ZorphyDescriptorField<Refund, Object?>> get fields {
     return [
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'adjustment',
         (entity) => entity.adjustment,
         (entity, value) => entity.copyWith(adjustment: value as double),
       ),
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as DateTime),
       ),
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as String),
       ),
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'items',
         (entity) => entity.items,
         (entity, value) => entity.copyWith(items: value as double),
       ),
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'lines',
         (entity) => entity.lines,
         (entity, value) => entity.copyWith(lines: value as List<RefundLine>),
       ),
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'metadata',
         (entity) => entity.metadata,
         (entity, value) => entity.copyWith(metadata: value),
       ),
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'method',
         (entity) => entity.method,
         (entity, value) => entity.copyWith(method: value as String?),
       ),
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'paymentId',
         (entity) => entity.paymentId,
         (entity, value) => entity.copyWith(paymentId: value as String),
       ),
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'reason',
         (entity) => entity.reason,
         (entity, value) => entity.copyWith(reason: value as String?),
       ),
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'shipping',
         (entity) => entity.shipping,
         (entity, value) => entity.copyWith(shipping: value as double),
       ),
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as String),
       ),
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'total',
         (entity) => entity.total,
         (entity, value) => entity.copyWith(total: value as double),
       ),
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'transactionId',
         (entity) => entity.transactionId,
         (entity, value) => entity.copyWith(transactionId: value as String?),
       ),
-      Field<Refund, Object?>(
+      ZorphyDescriptorField<Refund, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as DateTime),
@@ -2318,20 +2435,12 @@ final class _RefundDescriptor
     return entity.id;
   }
 
-  Field<Refund, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
-    }
-    return null;
+  ZorphyDescriptorField<Refund, Object?>? fieldByPath(String jsonPointer) {
+    return _descriptorByPointer(jsonPointer);
   }
 
   Set<String> conflictingPaths(ZorphyPatch<Refund> a, ZorphyPatch<Refund> b) {
-    final mine = a.toWire().keys.toSet();
-    final theirs = b.toWire().keys.toSet();
-    return <String>{for (final key in mine.intersection(theirs)) '/$key'};
+    return a.conflictingPaths(b);
   }
 
   ZorphyPatch<Refund> composePatches(
@@ -2339,5 +2448,23 @@ final class _RefundDescriptor
     ZorphyPatch<Refund> next,
   ) {
     return base.compose(next);
+  }
+
+  static ZorphyDescriptorField<Refund, Object?>? _descriptorByPointer(
+    String pointer,
+  ) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
+    }
+    return null;
   }
 }

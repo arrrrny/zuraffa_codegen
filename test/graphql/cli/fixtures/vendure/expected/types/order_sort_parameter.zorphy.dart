@@ -203,131 +203,157 @@ final class OrderSortParameter
     final Object? raw_code = rawMap['code'];
     SortOrder? _code;
     if (raw_code != null) {
-      _code = ZorphyPatchWire.enumByName<SortOrder>(
+      _code = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_code,
+        (v) => SortOrder.fromWire(v),
         codePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_createdAt = rawMap['createdAt'];
     SortOrder? _createdAt;
     if (raw_createdAt != null) {
-      _createdAt = ZorphyPatchWire.enumByName<SortOrder>(
+      _createdAt = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_createdAt,
+        (v) => SortOrder.fromWire(v),
         createdAtPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_id = rawMap['id'];
     SortOrder? _id;
     if (raw_id != null) {
-      _id = ZorphyPatchWire.enumByName<SortOrder>(
+      _id = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_id,
+        (v) => SortOrder.fromWire(v),
         idPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_orderPlacedAt = rawMap['orderPlacedAt'];
     SortOrder? _orderPlacedAt;
     if (raw_orderPlacedAt != null) {
-      _orderPlacedAt = ZorphyPatchWire.enumByName<SortOrder>(
+      _orderPlacedAt = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_orderPlacedAt,
+        (v) => SortOrder.fromWire(v),
         orderPlacedAtPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_shipping = rawMap['shipping'];
     SortOrder? _shipping;
     if (raw_shipping != null) {
-      _shipping = ZorphyPatchWire.enumByName<SortOrder>(
+      _shipping = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_shipping,
+        (v) => SortOrder.fromWire(v),
         shippingPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_shippingWithTax = rawMap['shippingWithTax'];
     SortOrder? _shippingWithTax;
     if (raw_shippingWithTax != null) {
-      _shippingWithTax = ZorphyPatchWire.enumByName<SortOrder>(
+      _shippingWithTax = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_shippingWithTax,
+        (v) => SortOrder.fromWire(v),
         shippingWithTaxPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_state = rawMap['state'];
     SortOrder? _state;
     if (raw_state != null) {
-      _state = ZorphyPatchWire.enumByName<SortOrder>(
+      _state = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_state,
+        (v) => SortOrder.fromWire(v),
         statePointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_subTotal = rawMap['subTotal'];
     SortOrder? _subTotal;
     if (raw_subTotal != null) {
-      _subTotal = ZorphyPatchWire.enumByName<SortOrder>(
+      _subTotal = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_subTotal,
+        (v) => SortOrder.fromWire(v),
         subTotalPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_subTotalWithTax = rawMap['subTotalWithTax'];
     SortOrder? _subTotalWithTax;
     if (raw_subTotalWithTax != null) {
-      _subTotalWithTax = ZorphyPatchWire.enumByName<SortOrder>(
+      _subTotalWithTax = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_subTotalWithTax,
+        (v) => SortOrder.fromWire(v),
         subTotalWithTaxPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_total = rawMap['total'];
     SortOrder? _total;
     if (raw_total != null) {
-      _total = ZorphyPatchWire.enumByName<SortOrder>(
+      _total = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_total,
+        (v) => SortOrder.fromWire(v),
         totalPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_totalQuantity = rawMap['totalQuantity'];
     SortOrder? _totalQuantity;
     if (raw_totalQuantity != null) {
-      _totalQuantity = ZorphyPatchWire.enumByName<SortOrder>(
+      _totalQuantity = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_totalQuantity,
+        (v) => SortOrder.fromWire(v),
         totalQuantityPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_totalWithTax = rawMap['totalWithTax'];
     SortOrder? _totalWithTax;
     if (raw_totalWithTax != null) {
-      _totalWithTax = ZorphyPatchWire.enumByName<SortOrder>(
+      _totalWithTax = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_totalWithTax,
+        (v) => SortOrder.fromWire(v),
         totalWithTaxPointer,
         violations,
+        mode: mode,
       );
     }
     final Object? raw_updatedAt = rawMap['updatedAt'];
     SortOrder? _updatedAt;
     if (raw_updatedAt != null) {
-      _updatedAt = ZorphyPatchWire.enumByName<SortOrder>(
+      _updatedAt = _boundaryEnumFromWire<SortOrder>(
         SortOrder.values,
         raw_updatedAt,
+        (v) => SortOrder.fromWire(v),
         updatedAtPointer,
         violations,
+        mode: mode,
       );
     }
     if (violations.isNotEmpty) {
@@ -364,55 +390,55 @@ final class OrderSortParameter
     final map = <String, Object?>{};
     final _code = this.code;
     if (_code != null) {
-      map['code'] = _code.name;
+      map['code'] = _code.toWire();
     }
     final _createdAt = this.createdAt;
     if (_createdAt != null) {
-      map['createdAt'] = _createdAt.name;
+      map['createdAt'] = _createdAt.toWire();
     }
     final _id = this.id;
     if (_id != null) {
-      map['id'] = _id.name;
+      map['id'] = _id.toWire();
     }
     final _orderPlacedAt = this.orderPlacedAt;
     if (_orderPlacedAt != null) {
-      map['orderPlacedAt'] = _orderPlacedAt.name;
+      map['orderPlacedAt'] = _orderPlacedAt.toWire();
     }
     final _shipping = this.shipping;
     if (_shipping != null) {
-      map['shipping'] = _shipping.name;
+      map['shipping'] = _shipping.toWire();
     }
     final _shippingWithTax = this.shippingWithTax;
     if (_shippingWithTax != null) {
-      map['shippingWithTax'] = _shippingWithTax.name;
+      map['shippingWithTax'] = _shippingWithTax.toWire();
     }
     final _state = this.state;
     if (_state != null) {
-      map['state'] = _state.name;
+      map['state'] = _state.toWire();
     }
     final _subTotal = this.subTotal;
     if (_subTotal != null) {
-      map['subTotal'] = _subTotal.name;
+      map['subTotal'] = _subTotal.toWire();
     }
     final _subTotalWithTax = this.subTotalWithTax;
     if (_subTotalWithTax != null) {
-      map['subTotalWithTax'] = _subTotalWithTax.name;
+      map['subTotalWithTax'] = _subTotalWithTax.toWire();
     }
     final _total = this.total;
     if (_total != null) {
-      map['total'] = _total.name;
+      map['total'] = _total.toWire();
     }
     final _totalQuantity = this.totalQuantity;
     if (_totalQuantity != null) {
-      map['totalQuantity'] = _totalQuantity.name;
+      map['totalQuantity'] = _totalQuantity.toWire();
     }
     final _totalWithTax = this.totalWithTax;
     if (_totalWithTax != null) {
-      map['totalWithTax'] = _totalWithTax.name;
+      map['totalWithTax'] = _totalWithTax.toWire();
     }
     final _updatedAt = this.updatedAt;
     if (_updatedAt != null) {
-      map['updatedAt'] = _updatedAt.name;
+      map['updatedAt'] = _updatedAt.toWire();
     }
     return map;
   }
@@ -628,6 +654,19 @@ class OrderSortParameterMockData {
   }
 }
 
+class OrderSortParameterWireFixtures {
+  OrderSortParameterWireFixtures._();
+
+  static Map<String, Object?> validMap({int seed = 0}) {
+    return OrderSortParameterMockData.single(seed: seed).toWire();
+  }
+
+  static List<Map<String, Object?>> corruptMaps() {
+    final maps = <Map<String, Object?>>[];
+    return maps;
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) {
     return 'null';
@@ -635,6 +674,42 @@ String _boundaryDescribe(Object? value) {
   final text = value.toString();
   final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
   return '${value.runtimeType} ("$clipped")';
+}
+
+T? _boundaryEnumFromWire<T extends Enum>(
+  List<T> values,
+  Object? raw,
+  T? Function(String) parse,
+  String path,
+  List<FieldViolation> violations, {
+  T? unknownValue = null,
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+}) {
+  if (raw is String) {
+    try {
+      final parsed = parse(raw);
+      if (parsed != null) {
+        return parsed;
+      }
+    } on Object {
+      return ZorphyPatchWire.enumByName<T>(
+        values,
+        raw,
+        path,
+        violations,
+        unknownValue: unknownValue,
+        mode: mode,
+      );
+    }
+  }
+  return ZorphyPatchWire.enumByName<T>(
+    values,
+    raw,
+    path,
+    violations,
+    unknownValue: unknownValue,
+    mode: mode,
+  );
 }
 
 /// Typed lenses over [OrderSortParameter] — one per writable field.
@@ -1072,75 +1147,176 @@ final class _OrderSortParameterDescriptor
     implements ZorphyValueDescriptor<OrderSortParameter> {
   const _OrderSortParameterDescriptor._();
 
+  static final List<ZorphyDescriptorField<OrderSortParameter, Object?>>
+  _descriptorAllFields = [
+    (ZorphyDescriptorField<OrderSortParameter, Object?>(
+      'code',
+      (entity) => entity.code,
+      (entity, value) => entity.copyWith(code: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<OrderSortParameter, Object?>(
+      'createdAt',
+      (entity) => entity.createdAt,
+      (entity, value) => entity.copyWith(createdAt: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<OrderSortParameter, Object?>(
+      'id',
+      (entity) => entity.id,
+      (entity, value) => entity.copyWith(id: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<OrderSortParameter, Object?>(
+      'orderPlacedAt',
+      (entity) => entity.orderPlacedAt,
+      (entity, value) => entity.copyWith(orderPlacedAt: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<OrderSortParameter, Object?>(
+      'shipping',
+      (entity) => entity.shipping,
+      (entity, value) => entity.copyWith(shipping: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<OrderSortParameter, Object?>(
+      'shippingWithTax',
+      (entity) => entity.shippingWithTax,
+      (entity, value) => entity.copyWith(shippingWithTax: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<OrderSortParameter, Object?>(
+      'state',
+      (entity) => entity.state,
+      (entity, value) => entity.copyWith(state: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<OrderSortParameter, Object?>(
+      'subTotal',
+      (entity) => entity.subTotal,
+      (entity, value) => entity.copyWith(subTotal: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<OrderSortParameter, Object?>(
+      'subTotalWithTax',
+      (entity) => entity.subTotalWithTax,
+      (entity, value) => entity.copyWith(subTotalWithTax: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<OrderSortParameter, Object?>(
+      'total',
+      (entity) => entity.total,
+      (entity, value) => entity.copyWith(total: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<OrderSortParameter, Object?>(
+      'totalQuantity',
+      (entity) => entity.totalQuantity,
+      (entity, value) => entity.copyWith(totalQuantity: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<OrderSortParameter, Object?>(
+      'totalWithTax',
+      (entity) => entity.totalWithTax,
+      (entity, value) => entity.copyWith(totalWithTax: value as SortOrder?),
+    )),
+    (ZorphyDescriptorField<OrderSortParameter, Object?>(
+      'updatedAt',
+      (entity) => entity.updatedAt,
+      (entity, value) => entity.copyWith(updatedAt: value as SortOrder?),
+    )),
+  ];
+
+  static final List<String> _descriptorPointers = [
+    OrderSortParameter.codePointer,
+    OrderSortParameter.createdAtPointer,
+    OrderSortParameter.idPointer,
+    OrderSortParameter.orderPlacedAtPointer,
+    OrderSortParameter.shippingPointer,
+    OrderSortParameter.shippingWithTaxPointer,
+    OrderSortParameter.statePointer,
+    OrderSortParameter.subTotalPointer,
+    OrderSortParameter.subTotalWithTaxPointer,
+    OrderSortParameter.totalPointer,
+    OrderSortParameter.totalQuantityPointer,
+    OrderSortParameter.totalWithTaxPointer,
+    OrderSortParameter.updatedAtPointer,
+  ];
+
+  static final List<String> _descriptorWirePointers = [
+    OrderSortParameter.codePointer,
+    OrderSortParameter.createdAtPointer,
+    OrderSortParameter.idPointer,
+    OrderSortParameter.orderPlacedAtPointer,
+    OrderSortParameter.shippingPointer,
+    OrderSortParameter.shippingWithTaxPointer,
+    OrderSortParameter.statePointer,
+    OrderSortParameter.subTotalPointer,
+    OrderSortParameter.subTotalWithTaxPointer,
+    OrderSortParameter.totalPointer,
+    OrderSortParameter.totalQuantityPointer,
+    OrderSortParameter.totalWithTaxPointer,
+    OrderSortParameter.updatedAtPointer,
+  ];
+
   String get typeName {
     return 'OrderSortParameter';
   }
 
-  List<Field<OrderSortParameter, Object?>> get fields {
+  List<ZorphyDescriptorField<OrderSortParameter, Object?>> get fields {
     return [
-      Field<OrderSortParameter, Object?>(
+      ZorphyDescriptorField<OrderSortParameter, Object?>(
         'code',
         (entity) => entity.code,
         (entity, value) => entity.copyWith(code: value as SortOrder?),
       ),
-      Field<OrderSortParameter, Object?>(
+      ZorphyDescriptorField<OrderSortParameter, Object?>(
         'createdAt',
         (entity) => entity.createdAt,
         (entity, value) => entity.copyWith(createdAt: value as SortOrder?),
       ),
-      Field<OrderSortParameter, Object?>(
+      ZorphyDescriptorField<OrderSortParameter, Object?>(
         'id',
         (entity) => entity.id,
         (entity, value) => entity.copyWith(id: value as SortOrder?),
       ),
-      Field<OrderSortParameter, Object?>(
+      ZorphyDescriptorField<OrderSortParameter, Object?>(
         'orderPlacedAt',
         (entity) => entity.orderPlacedAt,
         (entity, value) => entity.copyWith(orderPlacedAt: value as SortOrder?),
       ),
-      Field<OrderSortParameter, Object?>(
+      ZorphyDescriptorField<OrderSortParameter, Object?>(
         'shipping',
         (entity) => entity.shipping,
         (entity, value) => entity.copyWith(shipping: value as SortOrder?),
       ),
-      Field<OrderSortParameter, Object?>(
+      ZorphyDescriptorField<OrderSortParameter, Object?>(
         'shippingWithTax',
         (entity) => entity.shippingWithTax,
         (entity, value) =>
             entity.copyWith(shippingWithTax: value as SortOrder?),
       ),
-      Field<OrderSortParameter, Object?>(
+      ZorphyDescriptorField<OrderSortParameter, Object?>(
         'state',
         (entity) => entity.state,
         (entity, value) => entity.copyWith(state: value as SortOrder?),
       ),
-      Field<OrderSortParameter, Object?>(
+      ZorphyDescriptorField<OrderSortParameter, Object?>(
         'subTotal',
         (entity) => entity.subTotal,
         (entity, value) => entity.copyWith(subTotal: value as SortOrder?),
       ),
-      Field<OrderSortParameter, Object?>(
+      ZorphyDescriptorField<OrderSortParameter, Object?>(
         'subTotalWithTax',
         (entity) => entity.subTotalWithTax,
         (entity, value) =>
             entity.copyWith(subTotalWithTax: value as SortOrder?),
       ),
-      Field<OrderSortParameter, Object?>(
+      ZorphyDescriptorField<OrderSortParameter, Object?>(
         'total',
         (entity) => entity.total,
         (entity, value) => entity.copyWith(total: value as SortOrder?),
       ),
-      Field<OrderSortParameter, Object?>(
+      ZorphyDescriptorField<OrderSortParameter, Object?>(
         'totalQuantity',
         (entity) => entity.totalQuantity,
         (entity, value) => entity.copyWith(totalQuantity: value as SortOrder?),
       ),
-      Field<OrderSortParameter, Object?>(
+      ZorphyDescriptorField<OrderSortParameter, Object?>(
         'totalWithTax',
         (entity) => entity.totalWithTax,
         (entity, value) => entity.copyWith(totalWithTax: value as SortOrder?),
       ),
-      Field<OrderSortParameter, Object?>(
+      ZorphyDescriptorField<OrderSortParameter, Object?>(
         'updatedAt',
         (entity) => entity.updatedAt,
         (entity, value) => entity.copyWith(updatedAt: value as SortOrder?),
@@ -1159,12 +1335,25 @@ final class _OrderSortParameterDescriptor
     return OrderSortParameter.fromWire(raw, mode: mode);
   }
 
-  Field<OrderSortParameter, Object?>? fieldByPath(String jsonPointer) {
-    final name = jsonPointer.startsWith('/')
-        ? jsonPointer.substring(1)
-        : jsonPointer;
-    for (final field in fields) {
-      if (field.name == name) return field;
+  ZorphyDescriptorField<OrderSortParameter, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    return _descriptorByPointer(jsonPointer);
+  }
+
+  static ZorphyDescriptorField<OrderSortParameter, Object?>?
+  _descriptorByPointer(String pointer) {
+    final trimmed = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+    final tokens = trimmed
+        .split('/')
+        .map((t) => t.replaceAll('~1', '/').replaceAll('~0', '~'))
+        .toList();
+    final canonical = '/${tokens.join('/')}';
+    for (var i = 0; i < _descriptorAllFields.length; i++) {
+      if (_descriptorPointers[i] == canonical ||
+          _descriptorWirePointers[i] == canonical) {
+        return _descriptorAllFields[i];
+      }
     }
     return null;
   }
