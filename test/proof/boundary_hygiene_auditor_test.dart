@@ -1403,4 +1403,94 @@ void main() {
       expect(audit().where((v) => v.code == 'ZFA013'), isEmpty);
     });
   });
+
+  group('issue #2781 — presentation @ZorphyState value models', () {
+    // A presentation @ZorphyState value model builds itself from trusted,
+    // in-memory data via a fromTrusted factory that decodes a nested value
+    // model — legitimate value construction, not pure-layer decoding (#2781).
+    test(
+      'ZFA004: a presentation value model factory fromTrusted is not flagged',
+      () {
+        write('lib/src/presentation/browser_state.dart', '''
+@ZorphyState()
+class BrowserDomainState {
+  const BrowserDomainState({required this.tabId, required this.phase});
+
+  factory BrowserDomainState.fromTrusted(Map<String, Object?> json) =>
+      BrowserDomainState(
+        tabId: json['tabId']! as String,
+        phase: BrowserLoadPhase.fromTrusted(json['phase']! as Map<String, Object?>),
+      );
+
+  final String tabId;
+  final BrowserLoadPhase phase;
+}
+
+@ZorphyState()
+class BrowserLoadPhase {
+  const BrowserLoadPhase(this.name);
+
+  factory BrowserLoadPhase.fromTrusted(Map<String, Object?> json) =>
+      BrowserLoadPhase(json['name']! as String);
+
+  final String name;
+}
+''');
+        expect(audit().where((v) => v.code == 'ZFA004'), isEmpty);
+      },
+    );
+
+    test(
+      'ZFA004: a fromTrusted call in a presentation method is still flagged',
+      () {
+        // The exemption is constructors/factories, not methods: a real decode
+        // helper in a presentation method stays a purity violation (#2781).
+        write('lib/src/presentation/mapper.dart', '''
+@ZorphyState()
+class BrowserDomainState {
+  const BrowserDomainState(this.tabId);
+  final String tabId;
+
+  static BrowserDomainState decodeTrusted(Map<String, Object?> json) =>
+      BrowserDomainState.fromTrusted(json);
+}
+''');
+        expect(audit().where((v) => v.code == 'ZFA004'), isNotEmpty);
+      },
+    );
+
+    test(
+      'ZFA004: a fromTrusted in a domain value model factory is still flagged',
+      () {
+        // The exemption is presentation-scoped: domain stays a pure layer, so a
+        // fromTrusted factory there is still a decoding violation (#2781).
+        write('lib/src/domain/state/browser_state.dart', '''
+@ZorphyState()
+class BrowserDomainState {
+  const BrowserDomainState({required this.tabId, required this.phase});
+
+  factory BrowserDomainState.fromTrusted(Map<String, Object?> json) =>
+      BrowserDomainState(
+        tabId: json['tabId']! as String,
+        phase: BrowserLoadPhase.fromTrusted(json['phase']! as Map<String, Object?>),
+      );
+
+  final String tabId;
+  final BrowserLoadPhase phase;
+}
+
+@ZorphyState()
+class BrowserLoadPhase {
+  const BrowserLoadPhase(this.name);
+
+  factory BrowserLoadPhase.fromTrusted(Map<String, Object?> json) =>
+      BrowserLoadPhase(json['name']! as String);
+
+  final String name;
+}
+''');
+        expect(audit().where((v) => v.code == 'ZFA004'), isNotEmpty);
+      },
+    );
+  });
 }

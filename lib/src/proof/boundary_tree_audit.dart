@@ -155,6 +155,7 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
           inServices: inServices,
           inDatasources: inDatasources,
           inProviders: inProviders,
+          inPresentation: inPresentation,
           kernel: kernel,
           lineInfo: unit.lineInfo,
           out: out,
@@ -207,8 +208,19 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
     // exempt via the early return above (its wire plumbing is builder output,
     // not a hand-written decode — the durable plugin colocated under a
     // `domain/` path is the canonical case); this guard is redundant with it.
+    //
+    // Issue #2781: on a presentation path, the constructors/factories of a
+    // @ZorphyState value model build the value from trusted, in-memory data
+    // via fromTrusted/fromWire — legitimate value construction, not
+    // pure-layer decoding — so those uses are exempt. The exemption is
+    // constructor/factory-scoped and presentation-scoped: a fromTrusted in a
+    // regular method (real decoding) or in a domain path stays a violation.
+    bool Function(int offset)? skipValueModelWire;
+    if (inPresentation) {
+      skipValueModelWire = _zorphyStateCtorSkip(unit);
+    }
     if (inDomain || inPresentation) {
-      final visitor = _FromWireVisitor();
+      final visitor = _FromWireVisitor(skipWireUse: skipValueModelWire);
       unit.accept(visitor);
       for (final name in visitor.names) {
         out.add(
@@ -487,4 +499,25 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
     }
     return functions;
   }
+}
+
+/// A predicate that is true for offsets inside a constructor/factory body of a
+/// `@ZorphyState` class — a presentation value model building itself from
+/// trusted, in-memory data (#2781), so its `fromTrusted`/`fromWire` uses are
+/// value construction, not pure-layer decoding. The caller scopes it to a
+/// presentation path; the constructor/factory scope and the annotation (not
+/// the `*State`-name fallback) stay exact: a `fromTrusted` in a regular method
+/// or in a domain path stays graded.
+bool Function(int offset)? _zorphyStateCtorSkip(CompilationUnit unit) {
+  final ranges = <(int, int)>[];
+  for (final declaration in unit.declarations.whereType<ClassDeclaration>()) {
+    if (!_hasZorphyStateAnnotation(declaration)) continue;
+    for (final member in declaration.body.members) {
+      if (member is ConstructorDeclaration) {
+        ranges.add((member.offset, member.end));
+      }
+    }
+  }
+  if (ranges.isEmpty) return null;
+  return (offset) => ranges.any((r) => offset >= r.$1 && offset < r.$2);
 }
