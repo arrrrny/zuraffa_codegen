@@ -78,6 +78,18 @@ extension ZuraffaPackageSmokeTestEmitter on ZuraffaPackageEmitter {
     final clockInTesting = !virtualClockLivesInRuntime(manifest.coreVersion);
     final hasTestingAxis = axes.contains(SelfHostAxis.testing);
     final emitDurableAcceptance = !clockInTesting || hasTestingAxis;
+    // The kill-resume assertion follows the target kernel's runtime conversion:
+    // dev.73+ returns a typed AppFailure Err, older kernels propagate the
+    // StateError (issue #2743).
+    final typedRuntime =
+        Version.parse(manifest.coreVersion) >= Version.parse('8.0.0-dev.73');
+    final durableAcceptance = typedRuntime
+        ? _kDurableTests.replaceFirst(
+            _kKillResumeAssertionLegacy,
+            _kKillResumeAssertionModern,
+          )
+        : _kDurableTests;
+
     final lines = <String>[
       _header(manifest.coreVersion),
       '',
@@ -104,7 +116,7 @@ extension ZuraffaPackageSmokeTestEmitter on ZuraffaPackageEmitter {
         '  });',
       ],
       if (emitDurableAcceptance) ...[
-        _kDurableTests,
+        durableAcceptance,
         '}',
         _kDurableSupport,
       ] else
@@ -283,6 +295,44 @@ const String _kDurableTests = r'''
     expect(clock.elapsed, Duration.zero, reason: 'nothing ever moves real time');
   });
 ''';
+
+/// The dev.73+ kill-resume assertion: the runner returns a typed, non-retryable
+/// `UnexpectedFailure` Err instead of throwing the `StateError` the injected
+/// kill throws, so the emitted test awaits the result and asserts the Err.
+const String _kKillResumeAssertionModern =
+    r'''      final killed = await ZfaTaskRunner(
+        storage: storage,
+        registry: registry,
+        ownerId: 'lane-a',
+      ).runOrResume(
+        _task(executed: executed, compensated: compensated),
+        ZfaContext.root(clock: clock),
+      );
+      expect(killed.isErr, isTrue);
+      expect(
+        killed.errorOrNull,
+        isA<UnexpectedFailure>(),
+        reason:
+            'dev.73+ wraps the injected checkpoint kill in a typed, '
+            'non-retryable failure instead of letting the StateError escape',
+      );
+      expect(
+        killed.errorOrNull!.message,
+        contains('simulated process kill'),
+        reason: 'the typed failure carries the injected kill message',
+      );''';
+
+/// The pre-dev.73 kill-resume assertion: the public runner let the boundary
+/// throw escape, so the kill surfaced as a `StateError`. Byte-identical to the
+/// assertion inside [_kDurableTests] that the dev.73+ replacement swaps in.
+const String _kKillResumeAssertionLegacy = r'''      await expectLater(
+        ZfaTaskRunner(storage: storage, registry: registry, ownerId: 'lane-a')
+            .runOrResume(
+              _task(executed: executed, compensated: compensated),
+              ZfaContext.root(clock: clock),
+            ),
+        throwsA(isA<StateError>()),
+      );''';
 
 /// The durable fixtures [_kDurableTests] keeps outside `main()`: the
 /// fault-injecting storage double and the two-phase task builder.
