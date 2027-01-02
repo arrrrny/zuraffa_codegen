@@ -301,16 +301,9 @@ void main() {
       expect(kernelZorphyAnnotationHidesField('8.0.0-dev.71'), isFalse);
     });
 
-    test('is true in the dev.72–dev.73 hide window', () {
+    test('is true from dev.72 on', () {
       expect(kernelZorphyAnnotationHidesField('8.0.0-dev.72'), isTrue);
       expect(kernelZorphyAnnotationHidesField('8.0.0-dev.73'), isTrue);
-    });
-
-    test('is false from dev.74 on (#881 re-exports Field on the umbrella)', () {
-      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.74'), isFalse);
-      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.75'), isFalse);
-      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.76'), isFalse);
-      expect(kernelZorphyAnnotationHidesField('8.0.0-dev.77'), isFalse);
     });
 
     test('an absent or unparsable target answers false', () {
@@ -350,13 +343,13 @@ void main() {
       );
     });
 
-    test('uses the annotation package before dev.68 and in the dev.72–dev.73 hide window', () {
+    test('uses the annotation package before dev.68 and from dev.72 on', () {
       expect(
         zorphyRootAnnotationUri('8.0.0-dev.67'),
         'package:zorphy_annotation/zorphy_annotation.dart',
       );
-      // In the hide window the umbrella withholds `Field`, which a generated
-      // `.zorphy.dart` part names, so the root imports the annotation package.
+      // From dev.72 the umbrella hides `Field`, which a generated `.zorphy.dart`
+      // part names, so the root imports the annotation package directly.
       expect(
         zorphyRootAnnotationUri('8.0.0-dev.72'),
         'package:zorphy_annotation/zorphy_annotation.dart',
@@ -364,19 +357,6 @@ void main() {
       expect(
         zorphyRootAnnotationUri('8.0.0-dev.73'),
         'package:zorphy_annotation/zorphy_annotation.dart',
-      );
-    });
-
-    test('uses the umbrella barrel from dev.74 on (#881 re-exports Field)', () {
-      // From dev.74 the umbrella re-exports the whole zorphy surface
-      // unqualified, so the umbrella import covers a part naming `Field` too.
-      expect(
-        zorphyRootAnnotationUri('8.0.0-dev.74'),
-        'package:zuraffa_core/zuraffa_core.dart',
-      );
-      expect(
-        zorphyRootAnnotationUri('8.0.0-dev.75'),
-        'package:zuraffa_core/zuraffa_core.dart',
       );
     });
 
