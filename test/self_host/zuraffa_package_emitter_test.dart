@@ -226,7 +226,7 @@ void main() {
     });
 
     test(
-      'the facade pubspec declares zuraffa_ci: ^1.5.9 in dev_dependencies',
+      'the facade pubspec declares zuraffa_ci: ^1.5.16 in dev_dependencies',
       () {
         final doc = loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
         final dev = doc['dev_dependencies'] as YamlMap;
@@ -236,13 +236,40 @@ void main() {
         // self-host emit and byte-diffs as drift (issue #1880).
         expect(
           dev['zuraffa_ci'],
-          '^1.5.9',
+          '^1.5.16',
           reason:
               'the facade must declare zuraffa_ci in dev_dependencies so a '
               'consumer re-emits without drift (issue #1880)',
         );
       },
     );
+
+    test('dev.77+ emits conditional lib/zuraffa.dart + lib/io.dart + web-safe lib/zuraffa_web.dart (#2760)', () {
+      final files = emitMap(
+        Manifest(
+          coreVersion: '8.0.0-dev.80',
+          publicSurface: manifest.publicSurface,
+          capabilities: manifest.capabilities,
+          bridges: manifest.bridges,
+        ),
+      );
+      expect(files, contains('lib/io.dart'));
+      expect(files, contains('lib/zuraffa_web.dart'));
+      expect(
+        files['lib/zuraffa.dart'],
+        contains(
+          "export 'io.dart' if (dart.library.js_interop) 'zuraffa_web.dart';",
+        ),
+      );
+      expect(files['lib/io.dart'], contains('package:zuraffa_core/io.dart'));
+      expect(files['lib/zuraffa_web.dart'], isNot(contains('dart:ffi')));
+      expect(files['lib/zuraffa_web.dart'], isNot(contains('dart:io')));
+      expect(files['lib/zuraffa_web.dart'], isNot(contains('sqlite3')));
+      expect(
+        files['lib/zuraffa_web.dart'],
+        isNot(contains('package:zuraffa_core/io.dart')),
+      );
+    });
 
     test('the pubspec declares the canonical repository url', () {
       final doc = loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
@@ -1209,10 +1236,11 @@ void _durableSmokeAcceptance(Manifest manifest) {
       expect(modern, contains('isA<UnexpectedFailure>'));
       expect(modern, contains('simulated process kill'));
 
-      // Negative control: below the conversion boundary the runner still
-      // propagates the StateError, so the old expectation stays correct there.
+      // Negative control: below dev.73 the smoke template follows PR #2763
+      // (`firstRun.isErr`), matching `full_emission.smoke_test.txt`.
       final legacy = smokeFor('8.0.0-dev.72');
-      expect(legacy, contains('throwsA(isA<StateError>())'));
+      expect(legacy, contains('expect(firstRun.isErr, isTrue);'));
+      expect(legacy, isNot(contains('isA<UnexpectedFailure>')));
     });
 
     test(

@@ -369,5 +369,35 @@ export 'package:zuraffa_core/runtime.dart'
         second.map((o) => '${o.path}:${o.content}'),
       );
     });
+
+    test('emits conditional platform umbrella barrel and excludes dart:ffi and core/io.dart (#2760)', () {
+      final umbrella = const BarrelFactory()
+          .emitPlatformUmbrellaBarrel(coreVersion: '8.0.0-dev.80')
+          .single;
+      expect(umbrella.path, 'lib/zuraffa.dart');
+      expect(
+        umbrella.content,
+        contains(
+          "export 'io.dart' if (dart.library.js_interop) 'zuraffa_web.dart';",
+        ),
+      );
+
+      final web = const BarrelFactory()
+          .emitWebBarrel(
+            emittedFiles: {
+              ...syntheticFiles(),
+              'lib/io.dart': "export 'src/a.dart';\n",
+              'lib/src/ffi_mod.dart': "import 'dart:ffi';\nclass FfiMod {}\n",
+              'lib/src/core_io_mod.dart':
+                  "import 'package:zuraffa_core/io.dart';\nclass IoMod {}\n",
+            },
+            coreVersion: '8.0.0-dev.80',
+          )
+          .single
+          .content!;
+      expect(web, isNot(contains("export 'io.dart';")));
+      expect(web, isNot(contains("export 'src/ffi_mod.dart';")));
+      expect(web, isNot(contains("export 'src/core_io_mod.dart';")));
+    });
   });
 }

@@ -109,4 +109,19 @@ void main() {
   test('output is deterministic', () {
     expect(emit(product), emit(product));
   });
+
+  test('emits @ZorphyField(wireName: ...) for renamed fields (#2194)', () {
+    final code = emit(
+      product,
+      fields: const {'gift_wrapping': 'bool', 'note': 'String?'},
+    );
+    expect(code, contains("@ZorphyField(wireName: 'gift_wrapping')"));
+    expect(code, contains('bool? get giftWrapping;'));
+    expect(
+      code,
+      contains('String? get note;'),
+      reason: 'already-nullable types must not emit double ?? (#2194)',
+    );
+    expect(code, isNot(contains('String??')));
+  });
 }

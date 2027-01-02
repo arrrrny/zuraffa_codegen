@@ -333,6 +333,7 @@ lib/src/self_host/zuraffa_flutter_testing_xray.dart 0
 lib/src/self_host/zuraffa_package_emitter.dart 23
 lib/src/self_host/zuraffa_package_pubspec.dart 1
 lib/src/self_host/zuraffa_package_smoke_emitter.dart 7
+lib/src/self_host/zuraffa_package_smoke_templates.dart 0
 lib/src/skew/pubspec_reader.dart 8
 lib/src/version.dart 2
 lib/tdd_verify_models.dart 8

@@ -116,6 +116,32 @@ final class BarrelFactory {
     ];
   }
 
+  /// Plans the platform-switching facade umbrella barrel, `lib/zuraffa.dart`
+  /// (issue #2760).
+  ///
+  /// Exports the native barrel (`io.dart`) by default and swaps to the
+  /// web-safe barrel (`zuraffa_web.dart`) on JS-interop targets so dart2js
+  /// builds never pull `dart:ffi`, `dart:io`, or native `sqlite3` into the web
+  /// graph.
+  List<FileOperation> emitPlatformUmbrellaBarrel({
+    required String coreVersion,
+  }) {
+    final library = CodeBuilderFactory.buildLibrary(
+      directives: [
+        Directive.export(
+          "io.dart' if (dart.library.js_interop) 'zuraffa_web.dart",
+        ),
+      ],
+    );
+    return [
+      FileOperation.create(
+        path: 'lib/zuraffa.dart',
+        content:
+            '${_header(coreVersion)}\n\n${CodeBuilderFactory.emit(library)}',
+      ),
+    ];
+  }
+
   /// The relative modules the web barrel may export: the runtime modules of
   /// [emittedFiles] minus the barrels, the test harness, `part of` files, and
   /// every module that is not pure Dart ([_isWebSafe]). Sorted, so the output
@@ -131,6 +157,7 @@ final class BarrelFactory {
             .where(
               (rel) =>
                   rel != 'zuraffa.dart' &&
+                  rel != 'io.dart' &&
                   rel != 'zuraffa_web.dart' &&
                   rel != 'zuraffa_testing.dart' &&
                   // Test-only harnesses leave the runtime barrel (#553).
@@ -185,8 +212,10 @@ final class BarrelFactory {
 
   /// Whether [uri] names a VM-only or sqlite import.
   bool _isForbiddenUri(String uri) =>
+      uri == 'dart:ffi' ||
       uri == 'dart:io' ||
       uri == 'dart:isolate' ||
+      uri == 'package:zuraffa_core/io.dart' ||
       uri.startsWith('package:sqlite3/');
 
   /// Resolves a relative URI [uri] against [from] (a `lib/…` path), or null
