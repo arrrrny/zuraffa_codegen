@@ -17,10 +17,10 @@ void main() {
       .singleWhere((op) => op.path == 'test/smoke_test.dart')
       .content!;
 
-  test('pre-dev.73 smoke template retains the legacy StateError assertion', () {
+  test('pre-dev.73 smoke template checks firstRun.isErr (PR #2763)', () {
     final smoke = smokeFor('8.0.0-dev.72');
     expect(smoke, contains('ZfaVirtualClock(0)'));
-    expect(smoke, contains('throwsA(isA<StateError>())'));
+    expect(smoke, contains('expect(firstRun.isErr, isTrue);'));
     expect(smoke, contains('final class _KillOnceStorage'));
   });
 

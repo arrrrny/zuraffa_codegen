@@ -30,14 +30,15 @@ const String _kDurableTests = r'''
       final clock = ZfaVirtualClock(0);
       final taskId = _task(executed: executed, compensated: compensated).taskId;
 
-      await expectLater(
-        ZfaTaskRunner(storage: storage, registry: registry, ownerId: 'lane-a')
-            .runOrResume(
-              _task(executed: executed, compensated: compensated),
-              ZfaContext.root(clock: clock),
-            ),
-        throwsA(isA<StateError>()),
+      final firstRun = await ZfaTaskRunner(
+        storage: storage,
+        registry: registry,
+        ownerId: 'lane-a',
+      ).runOrResume(
+        _task(executed: executed, compensated: compensated),
+        ZfaContext.root(clock: clock),
       );
+      expect(firstRun.isErr, isTrue);
 
       // The kill left the journal intact: `reserve` committed, `commit` never ran.
       expect((await storage.loadTask(taskId))!.status, ZfaTaskStatus.running);
@@ -198,14 +199,15 @@ const String _kKillResumeAssertionModern =
 /// The pre-dev.73 kill-resume assertion: the public runner let the boundary
 /// throw escape, so the kill surfaced as a `StateError`. Byte-identical to the
 /// assertion inside [_kDurableTests] that the dev.73+ replacement swaps in.
-const String _kKillResumeAssertionLegacy = r'''      await expectLater(
-        ZfaTaskRunner(storage: storage, registry: registry, ownerId: 'lane-a')
-            .runOrResume(
-              _task(executed: executed, compensated: compensated),
-              ZfaContext.root(clock: clock),
-            ),
-        throwsA(isA<StateError>()),
-      );''';
+const String _kKillResumeAssertionLegacy = r'''      final firstRun = await ZfaTaskRunner(
+        storage: storage,
+        registry: registry,
+        ownerId: 'lane-a',
+      ).runOrResume(
+        _task(executed: executed, compensated: compensated),
+        ZfaContext.root(clock: clock),
+      );
+      expect(firstRun.isErr, isTrue);''';
 
 /// The durable fixtures [_kDurableTests] keeps outside `main()`: the
 /// fault-injecting storage double and the two-phase task builder.

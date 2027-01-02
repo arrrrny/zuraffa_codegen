@@ -1236,10 +1236,11 @@ void _durableSmokeAcceptance(Manifest manifest) {
       expect(modern, contains('isA<UnexpectedFailure>'));
       expect(modern, contains('simulated process kill'));
 
-      // Negative control: below the conversion boundary the runner still
-      // propagates the StateError, so the old expectation stays correct there.
+      // Negative control: below dev.73 the smoke template follows PR #2763
+      // (`firstRun.isErr`), matching `full_emission.smoke_test.txt`.
       final legacy = smokeFor('8.0.0-dev.72');
-      expect(legacy, contains('throwsA(isA<StateError>())'));
+      expect(legacy, contains('expect(firstRun.isErr, isTrue);'));
+      expect(legacy, isNot(contains('isA<UnexpectedFailure>')));
     });
 
     test(
