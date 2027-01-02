@@ -1,6 +1,7 @@
 import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/shared/kernel_barrels.dart';
+import '../../core/builder/shared/spec_library.dart';
 import '../mapping/type_mapper.dart';
 import '../types/graphql_type.dart';
 
@@ -48,39 +49,38 @@ class GraphqlEntityEmitter {
     // as principalKey while its getter is not emitted (the omitted-getter
     // compile error). Filter once and use the active fields for both.
     final activeFields = fields.where((field) => !field.isDeprecated).toList();
-    final hasId = activeFields.any((field) => field.name == 'id');
-    // `ZorphyField` (the per-member wireName annotation) is the one surface the
-    // core umbrella hides from dev.72 (kernelZorphyAnnotationHidesField), so it
-    // is the only reason this library needs the direct zorphy_annotation import.
-    // When no active field renames its wire key, no ZorphyField is emitted and
-    // ZorphyEntity/ZorphyValue are umbrella-re-exported, so the umbrella barrel
-    // suffices and the direct import would be redundant (unnecessary_import
-    // under --fatal-infos). Pick the URI from what is actually emitted.
-    final usesZorphyField = activeFields.any(
-      (field) => TypeMapper.wireName(field.name) != null,
+    final members = [
+      for (final field in activeFields)
+        _Member(
+          name: TypeMapper.fieldName(field.name),
+          wireName: TypeMapper.wireName(field.name),
+          dartType: _dartType(field.type),
+        ),
+    ];
+    final typeMapperUris = typeMapper.packageImportsFor(
+      members.map((member) => member.dartType),
     );
-    final annotationUri = usesZorphyField
-        ? zorphyRootAnnotationUri(coreVersion)
-        : zorphyAnnotationSurfaceUri(coreVersion);
+    final resolved = _resolveAnnotation(
+      members,
+      zorphyRootAnnotationUri(coreVersion),
+      coreVersion,
+      typeMapperUris,
+      imports,
+    );
     return _library(
       typeName: type.name,
       partName: partName,
       imports: imports,
-      annotationUri: annotationUri,
-      annotation: hasId
+      annotationUri: resolved.uri,
+      annotation: activeFields.any((field) => field.name == 'id')
           ? refer(
               'ZorphyEntity',
-              annotationUri,
+              resolved.uri,
             ).call([], {'principalKey': refer('#id')})
-          : refer('ZorphyValue', annotationUri).call([]),
-      members: [
-        for (final field in activeFields)
-          _Member(
-            name: TypeMapper.fieldName(field.name),
-            wireName: TypeMapper.wireName(field.name),
-            dartType: _dartType(field.type),
-          ),
-      ],
+          : refer('ZorphyValue', resolved.uri).call([]),
+      members: members,
+      switched: resolved.switched,
+      typeMapperUris: typeMapperUris,
     );
   }
 
@@ -89,24 +89,36 @@ class GraphqlEntityEmitter {
     GraphQLInputObjectType type, {
     required String partName,
     Map<String, String> imports = const {},
-  }) => _library(
-    typeName: type.name,
-    partName: partName,
-    imports: imports,
-    annotationUri: zorphyRootAnnotationUri(coreVersion),
-    annotation: refer(
-      'ZorphyValue',
-      zorphyRootAnnotationUri(coreVersion),
-    ).call([]),
-    members: [
+  }) {
+    final members = [
       for (final field in type.inputFields)
         _Member(
           name: TypeMapper.fieldName(field.name),
           wireName: TypeMapper.wireName(field.name),
           dartType: _dartType(field.type),
         ),
-    ],
-  );
+    ];
+    final typeMapperUris = typeMapper.packageImportsFor(
+      members.map((member) => member.dartType),
+    );
+    final resolved = _resolveAnnotation(
+      members,
+      zorphyRootAnnotationUri(coreVersion),
+      coreVersion,
+      typeMapperUris,
+      imports,
+    );
+    return _library(
+      typeName: type.name,
+      partName: partName,
+      imports: imports,
+      annotationUri: resolved.uri,
+      annotation: refer('ZorphyValue', resolved.uri).call([]),
+      members: members,
+      switched: resolved.switched,
+      typeMapperUris: typeMapperUris,
+    );
+  }
 
   Library _library({
     required String typeName,
@@ -115,20 +127,24 @@ class GraphqlEntityEmitter {
     required String annotationUri,
     required Expression annotation,
     required List<_Member> members,
+    required bool switched,
+    required List<String> typeMapperUris,
   }) {
     final className = '\$${TypeMapper.className(typeName)}';
+    // When the direct annotation import yielded to the umbrella
+    // ([_resolveAnnotation] switched), the umbrella is the annotation source;
+    // drop its duplicate from the field-type / orchestrator imports so the
+    // file imports it once.
+    final uris = switched
+        ? <String>[
+            annotationUri,
+            ...typeMapperUris.where((uri) => uri != SpecUrls.zuraffaCore),
+            ...imports.values.where((uri) => uri != SpecUrls.zuraffaCore),
+          ]
+        : <String>[annotationUri, ...typeMapperUris, ...imports.values.toSet()];
     return Library(
       (b) => b
-        ..directives.add(Directive.import(annotationUri))
-        ..directives.addAll([
-          for (final uri in typeMapper.packageImportsFor(
-            members.map((member) => member.dartType),
-          ))
-            Directive.import(uri),
-        ])
-        ..directives.addAll([
-          for (final uri in imports.values.toSet()) Directive.import(uri),
-        ])
+        ..directives.addAll([for (final uri in uris) Directive.import(uri)])
         ..directives.add(Directive.part(partName))
         ..body.add(
           Class(
@@ -155,6 +171,39 @@ class GraphqlEntityEmitter {
           ),
         ),
     );
+  }
+
+  /// The annotation URI to import for one contract file, and whether the direct
+  /// annotation import yielded to the umbrella.
+  ///
+  /// A file that carries no `ZorphyField` takes every annotation from the
+  /// umbrella once it re-exports the annotation surface (dev.68+); the kernel
+  /// withholds only `Field` from the umbrella (dev.72, zuraffa_core#2618), so a
+  /// fieldless file that would import the annotation package directly while
+  /// resolving `zuraffa_core` elsewhere emits a redundant import the analyzer
+  /// flags (`unnecessary_import`, failing the compiles-clean gates — the
+  /// vendure slice). Such a file switches to the umbrella. A file with a
+  /// `ZorphyField`, or one on a kernel below the re-export floor, keeps the
+  /// direct import the kernel requires.
+  ({String uri, bool switched}) _resolveAnnotation(
+    List<_Member> members,
+    String rootUri,
+    String? coreVersion,
+    List<String> typeMapperUris,
+    Map<String, String> orchestratorUris,
+  ) {
+    final usesField = members.any((member) => member.wireName != null);
+    final hasUmbrella =
+        typeMapperUris.contains(SpecUrls.zuraffaCore) ||
+        orchestratorUris.containsValue(SpecUrls.zuraffaCore);
+    if (!usesField &&
+        coreVersion != null &&
+        kernelReexportsZorphyAnnotation(coreVersion) &&
+        rootUri == SpecUrls.zorphyAnnotation &&
+        hasUmbrella) {
+      return (uri: SpecUrls.zuraffaCore, switched: true);
+    }
+    return (uri: rootUri, switched: false);
   }
 
   /// The Dart type of a GraphQL type position: scalars through [typeMapper],
@@ -198,7 +247,6 @@ class GraphqlEntityEmitter {
 /// name was rewritten, the GraphQL wire name it must keep.
 class _Member {
   const _Member({required this.name, required this.dartType, this.wireName});
-
   final String name;
   final String dartType;
   final String? wireName;
