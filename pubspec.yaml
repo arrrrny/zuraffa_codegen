@@ -50,7 +50,10 @@ dependencies:
   # ambiguous-Field fix (#2654, PR 2659) pairs with — because zuraffa_core
   # 8.0.0-dev.76 is the first release on the zorphy 5.x line, which cannot
   # resolve alongside this package's enforced zorphy 3.11.9 emitter line (ratcheted per #2719; see
-  # the zorphy gate and AGENTS.md). Documented hold, not drift: see
+  # the zorphy gate and AGENTS.md). .76 is also excluded by the lock: facade
+  # dev.76 is unpublished (#2659) and the zuraffa/zuraffa_graphql facades
+  # stay pinned at dev.72 (zorphy 3); the floor tracks the .75 kernel lock,
+  # not the facade hold. Documented hold, not drift: see
   # test/release/dependency_boundary_test.dart.
   zuraffa_core: ^8.0.0-dev.75
   analyzer: ^14.7.0
