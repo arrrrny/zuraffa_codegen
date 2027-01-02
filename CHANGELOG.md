@@ -1,3 +1,9 @@
+## [8.0.0-dev.81] - 2027-01-02
+
+### Changed
+
+- Track `zuraffa_core ^8.0.0-dev.81` (platform-free `zfa_link_core.dart` export on `runtime.dart` enabling `InProcessZfaLink` on web builds, plus `zuraffa_core#918` composite-key equality fix).
+
 ## [8.0.0-dev.80] - 2027-01-02
 
 ### Changed
