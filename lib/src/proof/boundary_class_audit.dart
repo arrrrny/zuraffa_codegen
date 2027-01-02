@@ -9,6 +9,7 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
     required bool inServices,
     required bool inDatasources,
     required bool inProviders,
+    required bool inPresentation,
     required bool kernel,
     required LineInfo lineInfo,
     required List<BoundaryViolation> out,
@@ -118,6 +119,14 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
         (name.endsWith('Controller') && extendsZuraffaBase);
     final isStateModel = _isStateModel(node);
     final isZorphyValue = _isZorphyValue(node);
+    // Issue #2781: a framework/presentation @ZorphyState value model is an
+    // immutable value projection, not an async behavioral API — its methods
+    // are not forced to return AsyncSlice<T>. Scoped to the annotation (not
+    // the *State-name + Zuraffa-base fallback, which is the behavioral
+    // pattern) and to a presentation path; lifecycle boolean grading is
+    // untouched (field and getter checks below still apply).
+    final isPresentationValueModel =
+        inPresentation && _hasZorphyStateAnnotation(node);
     final extendsDurableUseCase = _extendsDurableUseCase(node);
     final extendsStreamUseCase = _extendsStreamUseCase(node);
 
@@ -280,7 +289,7 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
               ),
             );
           }
-        } else {
+        } else if (!isPresentationValueModel) {
           final hasSlice = returnType.contains('AsyncSlice<');
           if (!hasSlice) {
             out.add(

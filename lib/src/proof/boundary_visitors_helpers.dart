@@ -12,10 +12,23 @@ bool _isPersistenceDescriptorTarget(Expression expression) =>
 final class _FromWireVisitor extends RecursiveAstVisitor<void> {
   final List<String> names = [];
 
+  /// When set, a `fromWire`/`fromTrusted` use whose offset falls inside a
+  /// constructor/factory the predicate accepts is skipped: a presentation
+  /// @ZorphyState value model building itself from trusted, in-memory data is
+  /// value construction, not pure-layer decoding (issue #2781). Every other
+  /// use — real decoding in a method, any domain path — still reports.
+  final bool Function(int offset)? skipWireUse;
+
+  _FromWireVisitor({this.skipWireUse});
+
+  bool _skip(int offset) => skipWireUse?.call(offset) ?? false;
+
   @override
   void visitMethodInvocation(MethodInvocation node) {
     final name = node.methodName.name;
-    if (name == 'fromWire' || name == 'fromTrusted') names.add(name);
+    if ((name == 'fromWire' || name == 'fromTrusted') && !_skip(node.offset)) {
+      names.add(name);
+    }
     super.visitMethodInvocation(node);
   }
 
@@ -29,7 +42,9 @@ final class _FromWireVisitor extends RecursiveAstVisitor<void> {
       return;
     }
     final name = node.identifier.name;
-    if (name == 'fromWire' || name == 'fromTrusted') names.add(name);
+    if ((name == 'fromWire' || name == 'fromTrusted') && !_skip(node.offset)) {
+      names.add(name);
+    }
     super.visitPrefixedIdentifier(node);
   }
 
@@ -42,7 +57,9 @@ final class _FromWireVisitor extends RecursiveAstVisitor<void> {
         _AdditiveHygieneVisitor._namedConstructorFromType(
           node.constructorName.type,
         );
-    if (name == 'fromWire' || name == 'fromTrusted') names.add(name);
+    if ((name == 'fromWire' || name == 'fromTrusted') && !_skip(node.offset)) {
+      names.add(name);
+    }
     super.visitInstanceCreationExpression(node);
   }
 }
@@ -102,6 +119,16 @@ bool _isImplStem(String stem) => _implStem.hasMatch(stem);
 
 bool _isLifecycleBoolean(String name) =>
     name == 'isLoading' || name == 'hasError' || name == 'isSubmitting';
+
+/// Whether [node] carries an explicit `@ZorphyState` annotation — the primary
+/// state-model signal — as opposed to the `*State`-name + Zuraffa-base
+/// fallback in `_isStateModel` (#756), which is the behavioral pattern.
+bool _hasZorphyStateAnnotation(ClassDeclaration node) {
+  for (final annotation in node.metadata) {
+    if (annotation.name.name == 'ZorphyState') return true;
+  }
+  return false;
+}
 
 String _typeString(TypeAnnotation? type) {
   if (type == null) return '';
