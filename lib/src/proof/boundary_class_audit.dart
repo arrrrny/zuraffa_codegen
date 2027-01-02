@@ -117,6 +117,7 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
         name.endsWith('UseCase') ||
         (name.endsWith('Controller') && extendsZuraffaBase);
     final isStateModel = _isStateModel(node);
+    final isZorphyValue = _isZorphyValue(node);
     final extendsDurableUseCase = _extendsDurableUseCase(node);
     final extendsStreamUseCase = _extendsStreamUseCase(node);
 
@@ -164,6 +165,15 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
       // A private member is an implementation detail, never a boundary the
       // author chose to expose: it is not a trusted-boundary contract (#858).
       final isPrivateHelper = methodName.startsWith('_');
+      // A `@ZorphyValue` archetype is a value model, not a trusted boundary:
+      // none of its members is a ZFA006 contract (#2753). The framework-
+      // canonical `Object` overrides are likewise not the author's boundary on
+      // any class — the override exemption only covered Zuraffa-base subclasses
+      // (#2753).
+      final isObjectOverride =
+          methodName == '==' ||
+          methodName == 'hashCode' ||
+          methodName == 'toString';
       final params = member.parameters;
       final paramList = params?.parameters ?? const <FormalParameter>[];
       final returnType = _typeString(member.returnType);
@@ -213,6 +223,8 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
             !isPrivateHelper &&
             !isStreamHelper &&
             !lifecycleRelease &&
+            !isObjectOverride &&
+            !isZorphyValue &&
             (!hasContextLast || !returnsResult);
         if (breaksContract) {
           out.add(
@@ -412,5 +424,19 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
     }
     return node.namePart.typeName.lexeme.endsWith('State') &&
         _extendsZuraffaBase(node);
+  }
+
+  /// Whether [node] is a `@ZorphyValue` archetype: a Zorphy value model, not
+  /// a trusted boundary.
+  ///
+  /// A value model is not a boundary contract — its `Object` overrides, wire
+  /// codec and value helpers are not the author's boundary API — so its members
+  /// are never graded by `ZFA006` (#2753). The annotation is the primary
+  /// signal, mirroring `_isStateModel`'s `@ZorphyState` detection.
+  bool _isZorphyValue(ClassDeclaration node) {
+    for (final annotation in node.metadata) {
+      if (annotation.name.name == 'ZorphyValue') return true;
+    }
+    return false;
   }
 }
