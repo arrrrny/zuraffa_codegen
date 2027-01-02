@@ -92,10 +92,20 @@ void main() {
       isTrue,
       reason: 'the emitted entity must carry its part directive (#121)',
     );
+    // #121 originally pinned a direct `package:zorphy_annotation/...` import on
+    // the entity root. On the default dev.75 kernel the zuraffa_core umbrella
+    // wholesale re-exports zorphy_annotation (incl. Field, zuraffa_core#2654),
+    // so the umbrella import is the correct one and the redundant direct import
+    // is correctly omitted — and `dart analyze --fatal-infos` would flag a
+    // redundant direct import as unnecessary_import (the vendure clean gate).
+    // The direct import is required only on kernels whose umbrella hides
+    // `Field` (dev.72–74, and dev.76+ when the zorphy 5.x line resumes the
+    // hide); that decision is pinned in kernel_barrels_test and the clean gates.
     expect(
-      _importsPackage(entity, 'zorphy_annotation'),
+      _importsPackage(entity, 'package:zuraffa_core'),
       isTrue,
-      reason: 'the entity must import zorphy_annotation (#121)',
+      reason: 'the entity must import the zuraffa_core umbrella, which '
+          're-exports zorphy_annotation on dev.75 (#121)',
     );
     expect(
       _declaresClass(repository, 'ProductRepository'),
