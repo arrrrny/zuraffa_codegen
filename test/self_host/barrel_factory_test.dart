@@ -192,6 +192,11 @@ export 'package:zuraffa_core/runtime.dart'
       'lib/src/isolate_mod.dart': "import 'dart:isolate';\n\nclass Iso {}\n",
       'lib/src/chain_iso.dart':
           "import 'isolate_mod.dart';\n\nclass ChainIso {}\n",
+      // Issue #2760: `dart:ffi` is web-forbidden like dart:io /
+      // dart:isolate / package:sqlite3 — a direct import and a transitive one.
+      'lib/src/ffi_holder.dart': "import 'dart:ffi';\n\nclass FfiHolder {}\n",
+      'lib/src/transitive_ffi.dart':
+          "import 'ffi_holder.dart';\n\nclass TransitiveFfi {}\n",
       'lib/zuraffa_testing.dart': 'class Testing {}\n',
       'lib/src/testing/harness.dart': 'class Harness {}\n',
       'lib/src/part_thing.dart': "part of 'lib/src/pure.dart';\n",
@@ -245,6 +250,8 @@ export 'package:zuraffa_core/runtime.dart'
         'src/sqlite_mod.dart',
         'src/isolate_mod.dart',
         'src/chain_iso.dart',
+        'src/ffi_holder.dart',
+        'src/transitive_ffi.dart',
       ]) {
         expect(
           modules,
@@ -283,6 +290,7 @@ export 'package:zuraffa_core/runtime.dart'
       }
 
       bool isForbidden(String uri) =>
+          uri == 'dart:ffi' ||
           uri == 'dart:io' ||
           uri == 'dart:isolate' ||
           uri.startsWith('package:sqlite3/');
@@ -321,6 +329,31 @@ export 'package:zuraffa_core/runtime.dart'
           }
         }
       }
+    });
+
+    test('excludes a module that imports dart:ffi directly or transitively (issue #2760)', () {
+      // The web barrel must be free of `dart:ffi` like dart:io /
+      // dart:isolate / package:sqlite3 — issue #2760 names all three in the
+      // acceptance criterion. The unfixed classifier omits `dart:ffi`, so this
+      // test is red until the emitter treats it as forbidden.
+      final content = const BarrelFactory()
+          .emitWebBarrel(
+            emittedFiles: syntheticFiles(),
+            coreVersion: '8.0.0-dev.3',
+          )
+          .single
+          .content!;
+      final modules = relativeExports(content);
+      expect(
+        modules,
+        isNot(contains('src/ffi_holder.dart')),
+        reason: 'a module with a direct dart:ffi import must be excluded',
+      );
+      expect(
+        modules,
+        isNot(contains('src/transitive_ffi.dart')),
+        reason: 'a module transitively reaching dart:ffi must be excluded',
+      );
     });
 
     test('shares the header and external allowlist with lib/zuraffa.dart and leaves it unchanged', () {
