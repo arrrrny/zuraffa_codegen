@@ -215,15 +215,27 @@ final class BrowserRpcDispatcher {
         ),
       );
     }
-    final decision = await policy.evaluate(
-      request: request,
-      descriptor: descriptor,
-      ctx: ctx,
-    );
-    if (!decision.allowed) {
+    try {
+      final decision = await policy.evaluate(
+        request: request,
+        descriptor: descriptor,
+        ctx: ctx,
+      );
+      if (!decision.allowed) {
+        return BrowserRpcResponse.failed(
+          BrowserRpcPolicyDeniedError(
+            decision.reason ?? 'denied by policy',
+            details: <String, Object?>{'capability': request.capability},
+          ),
+        );
+      }
+    } on BrowserRpcError catch (error) {
+      return BrowserRpcResponse.failed(error);
+    } on Object catch (error) {
       return BrowserRpcResponse.failed(
-        BrowserRpcPolicyDeniedError(
-          decision.reason ?? 'denied by policy',
+        BrowserRpcExecutionError(
+          'policy evaluation threw',
+          cause: error,
           details: <String, Object?>{'capability': request.capability},
         ),
       );

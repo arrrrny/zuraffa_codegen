@@ -22,106 +22,102 @@ import 'package:zuraffa_codegen/src/plugins/browser_rpc/browser_rpc_plugin.dart'
 import '../../support/zuraffa_core_gate.dart';
 
 void main() {
-  test(
-    'emitted nullable schema uses type arrays and a throwing policy returns '
-    'BrowserRpcExecutionError',
-    () async {
-      final coreRoot = zuraffaCorePackageRoot();
-      final coreVersion = zuraffaCoreVersion();
-      if (coreRoot == null || coreVersion == null) {
-        markTestSkipped('zuraffa_core not resolvable from package_config.json');
-        return;
+  test('emitted nullable schema uses type arrays and a throwing policy returns '
+      'BrowserRpcExecutionError', () async {
+    final coreRoot = zuraffaCorePackageRoot();
+    final coreVersion = zuraffaCoreVersion();
+    if (coreRoot == null || coreVersion == null) {
+      markTestSkipped('zuraffa_core not resolvable from package_config.json');
+      return;
+    }
+
+    const spec = BrowserRpcSpec(
+      capability: 'BrowserRpc',
+      version: '1.2.0',
+      methods: [
+        BrowserRpcMethodSpec(
+          name: 'profile_list',
+          description: 'List profiles.',
+          arguments: [
+            BrowserRpcArgumentSpec(
+              name: 'includeDisabled',
+              type: 'bool?',
+              required: false,
+            ),
+            BrowserRpcArgumentSpec(
+              name: 'profileId',
+              type: 'String?',
+              required: false,
+            ),
+          ],
+          resultContract: 'ProfileList',
+        ),
+        BrowserRpcMethodSpec(
+          name: 'browser_navigate',
+          description: 'Navigate.',
+          arguments: [BrowserRpcArgumentSpec(name: 'url', type: 'String')],
+          mutability: 'mutating',
+          risk: 'medium',
+          requiredCapabilities: [],
+          resultContract: 'String',
+        ),
+      ],
+    );
+
+    final fileSystem = InMemoryFileSystem()
+      ..seed('pubspec.yaml', 'name: browser_rpc_app\n');
+    final operations = (await BrowserRpcPlugin(
+      spec: spec,
+    ).plan(GenerationContext.create(fileSystem: fileSystem))).operations;
+
+    final files = <String, String>{
+      'pubspec.yaml':
+          'name: browser_rpc_app\n'
+          'publish_to: none\n'
+          'environment:\n'
+          '  sdk: ^3.13.0\n'
+          'dependencies:\n'
+          '  zuraffa_core: $coreVersion\n'
+          'dependency_overrides:\n'
+          '  zuraffa_core:\n'
+          '    path: ${coreRoot.path}\n',
+      'tool/harness.dart': _harness,
+    };
+    for (final operation in operations) {
+      if (operation.path.startsWith('lib/')) {
+        files[operation.path] = operation.content!;
       }
+    }
 
-      const spec = BrowserRpcSpec(
-        capability: 'BrowserRpc',
-        version: '1.2.0',
-        methods: [
-          BrowserRpcMethodSpec(
-            name: 'profile_list',
-            description: 'List profiles.',
-            arguments: [
-              BrowserRpcArgumentSpec(
-                name: 'includeDisabled',
-                type: 'bool?',
-                required: false,
-              ),
-              BrowserRpcArgumentSpec(
-                name: 'profileId',
-                type: 'String?',
-                required: false,
-              ),
-            ],
-            resultContract: 'ProfileList',
-          ),
-          BrowserRpcMethodSpec(
-            name: 'browser_navigate',
-            description: 'Navigate.',
-            arguments: [BrowserRpcArgumentSpec(name: 'url', type: 'String')],
-            mutability: 'mutating',
-            risk: 'medium',
-            requiredCapabilities: const [],
-            resultContract: 'String',
-          ),
-        ],
-      );
+    final temp = Directory.systemTemp.createTempSync('zcg_2742_');
+    addTearDown(() => temp.deleteSync(recursive: true));
 
-      final fileSystem = InMemoryFileSystem()
-        ..seed('pubspec.yaml', 'name: browser_rpc_app\n');
-      final operations = (await BrowserRpcPlugin(
-        spec: spec,
-      ).plan(GenerationContext.create(fileSystem: fileSystem))).operations;
+    final project = Directory('${temp.path}/p')..createSync(recursive: true);
+    files.forEach((path, content) {
+      final file = File('${project.path}/$path')..createSync(recursive: true);
+      file.writeAsStringSync(content);
+    });
 
-      final files = <String, String>{
-        'pubspec.yaml':
-            'name: browser_rpc_app\n'
-            'publish_to: none\n'
-            'environment:\n'
-            '  sdk: ^3.13.0\n'
-            'dependencies:\n'
-            '  zuraffa_core: $coreVersion\n'
-            'dependency_overrides:\n'
-            '  zuraffa_core:\n'
-            '    path: ${coreRoot.path}\n',
-        'tool/harness.dart': _harness,
-      };
-      for (final operation in operations) {
-        if (operation.path.startsWith('lib/')) {
-          files[operation.path] = operation.content!;
-        }
-      }
+    final pub = await Process.run(Platform.resolvedExecutable, [
+      'pub',
+      'get',
+    ], workingDirectory: project.path);
+    expect(pub.exitCode, 0, reason: 'pub get failed:\n${pub.stderr}');
 
-      final temp = Directory.systemTemp.createTempSync('zcg_2742_');
-      addTearDown(() => temp.deleteSync(recursive: true));
-
-      final project = Directory('${temp.path}/p')..createSync(recursive: true);
-      files.forEach((path, content) {
-        final file = File('${project.path}/$path')..createSync(recursive: true);
-        file.writeAsStringSync(content);
-      });
-
-      final pub = await Process.run(Platform.resolvedExecutable, [
-        'pub',
-        'get',
-      ], workingDirectory: project.path);
-      expect(pub.exitCode, 0, reason: 'pub get failed:\n${pub.stderr}');
-
-      final result = await Process.run(
-        Platform.resolvedExecutable,
-        ['run', 'tool/harness.dart'],
-        workingDirectory: project.path,
-      );
-      expect(
-        result.exitCode,
-        0,
-        reason: 'harness failed (unfixed emitter?):\n${result.stdout}\n'
-            '${result.stderr}',
-      );
-      expect(result.stdout, contains('DONE'));
-      expect(result.stdout, isNot(contains('FAIL')));
-    },
-    timeout: const Timeout(Duration(minutes: 5)),
-  );
+    final result = await Process.run(Platform.resolvedExecutable, [
+      'run',
+      'tool/harness.dart',
+    ], workingDirectory: project.path);
+    expect(
+      result.exitCode,
+      0,
+      reason:
+          'harness failed (unfixed emitter?):\n${result.stdout}\n'
+          '${result.stderr}',
+    );
+    expect(result.stdout, contains('DONE'));
+    expect(result.stdout, isNot(contains('FAIL')));
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }
 
 /// Emits-checks the two #2742 behaviors against the generated seam.
