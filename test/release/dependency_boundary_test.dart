@@ -48,20 +48,17 @@ void main() {
             'zuraffa_core must resolve from pub.dev (a string constraint), '
             'never git or path — bootstrap-only sources are retired',
       );
-// zuraffa_core is pinned to the resolvable 3.x kernel .75 — see the
-      // committed lock and pubspec.yaml — not the package version .76:
-      // zuraffa_core 8.0.0-dev.76 requires zorphy_annotation ^5.0.0, the first
-      // zorphy-5 release, which cannot resolve alongside this package's
-      // enforced zorphy 3.11.x emitter line and its zuraffa facades pinned at
-      // .72. The .72 hold is retired: this release pins the kernel to .75.
-      // Assert the real pin.
+      // zuraffa_core tracks the zorphy 3.11.9 line and is pinned to .75
+      // (the #2654/#2659 ambiguous-Field pairing, which re-exports `Field`) —
+      // see the committed lock and pubspec.yaml — not the package version .76:
+      // zuraffa_core 8.0.0-dev.76 requires zorphy_annotation ^5.0.0, a line
+      // this generator does not target. Assert the real pin: .75.
       expect(
         core,
         '^8.0.0-dev.75',
         reason:
             'zuraffa_core must be pinned to the resolvable '
             '8.0.0-dev.75 hosted release',
-      );
       );
     },
   );
@@ -80,7 +77,7 @@ void main() {
     expect(description['name'], 'zuraffa_core');
     expect(description['url'], 'https://pub.dev');
     expect(
-core['version'],
+      core['version'],
       '8.0.0-dev.75',
       reason:
           'lock must pin the resolvable zuraffa_core 8.0.0-dev.75 '
