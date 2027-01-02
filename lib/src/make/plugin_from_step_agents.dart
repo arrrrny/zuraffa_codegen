@@ -206,7 +206,6 @@ AgentToolPackSpec _agentToolPack(MakeStep step) {
   );
 }
 
-
 /// A path-shaped use-case option (`outputPath`, `testRoot`), or `null`.
 ///
 /// The value is joined into a filesystem path, so it goes through the shared

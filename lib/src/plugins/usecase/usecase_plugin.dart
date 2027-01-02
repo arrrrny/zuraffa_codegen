@@ -280,7 +280,6 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
     return _durableShell(generated as Library, shell, spec, typeImports);
   }
 
-
   /// The file stem of [path]: `lib/src/usecases/fetch_listing.dart` ->
   /// `fetch_listing`.
   static String _fileStem(String path) {
@@ -296,5 +295,4 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
     final directory = index < 0 ? '' : path.substring(0, index + 1);
     return '$directory${_fileStem(path)}.body.dart';
   }
-
 }

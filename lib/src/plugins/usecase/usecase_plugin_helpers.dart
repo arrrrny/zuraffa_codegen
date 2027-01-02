@@ -90,7 +90,9 @@ extension _UseCasePluginHelpers on UseCasePlugin {
         ])
         ..directives.addAll([
           if (spec.bodyExtension)
-            Directive.part('${UseCasePlugin._fileStem(spec.resolvedOutputPath)}.body.dart'),
+            Directive.part(
+              '${UseCasePlugin._fileStem(spec.resolvedOutputPath)}.body.dart',
+            ),
           for (final part in shell.parts) Directive.part(part),
         ])
         ..body.add(generated),
@@ -192,7 +194,9 @@ extension _UseCasePluginHelpers on UseCasePlugin {
     final library = Library(
       (b) => b
         ..directives.add(
-          Directive.partOf('${UseCasePlugin._fileStem(spec.resolvedOutputPath)}.dart'),
+          Directive.partOf(
+            '${UseCasePlugin._fileStem(spec.resolvedOutputPath)}.dart',
+          ),
         )
         ..body.add(method),
     );
@@ -200,6 +204,7 @@ extension _UseCasePluginHelpers on UseCasePlugin {
         '// zfa make creates this file once and never rewrites it.\n'
         '${CodeBuilderFactory.emit(library)}';
   }
+
   /// Resolves every type the specs name to its library's import URI.
   ///
   /// A name that resolves to no library (or to more than one) is a typed
