@@ -301,10 +301,10 @@ final class HistoryEntryFilterParameter
 
 abstract interface class HistoryEntryFilterParameterCopyWith {
   HistoryEntryFilterParameter call({
-    DateOperators? createdAt,
-    IDOperators? id,
-    StringOperators? type,
-    DateOperators? updatedAt,
+    Object? createdAt = _sentinel,
+    Object? id = _sentinel,
+    Object? type = _sentinel,
+    Object? updatedAt = _sentinel,
   });
 }
 
