@@ -174,7 +174,7 @@ await _append(
   recordId,
   <String, Object?>{'commitMetadata': commitMetadata},
 );
-_commitMetadata[recordId] = commitMetadata;
+_commitMetadata[recordId] = Map.of(commitMetadata);
 _journal[recordId] = committed;
 ''';
 
