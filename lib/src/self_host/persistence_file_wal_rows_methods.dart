@@ -289,14 +289,7 @@ extension PersistenceFileWalRowsMethods on PersistenceFactoryTarget {
           "without a 'key', or one whose 'row' is neither a map nor an "
           'explicit tombstone — raises [WalCorruption] carrying its line '
           'number; the final line is flagged as a torn tail only when the '
-          'segment does not end with a newline.\n'
-          '///\n'
-          '/// A crash-torn final line — a final line the segment does not '
-          'end with a newline that raises [WalCorruption] — is truncated '
-          'back to the last complete record and the fold re-runs, so a '
-          'torn tail recovers instead of bricking a load; non-final corrupt '
-          "lines and complete final lines missing a 'key' still raise "
-          '[WalCorruption].',
+          'segment does not end with a newline.\n',
         )
         ..requiredParameters.add(
           Parameter(
@@ -312,16 +305,18 @@ extension PersistenceFileWalRowsMethods on PersistenceFactoryTarget {
           'var records = 0;\n'
           'var lineNumber = 0;\n'
           'String? pending;\n'
-          'final size = await segment.length();\n'
           'bool endsWithNewline = false;\n'
-          'if (size > 0) {\n'
-          '  final reader = await segment.open();\n'
-          '  try {\n'
-          '    await reader.setPosition(size - 1);\n'
-          '    final last = await reader.read(1);\n'
-          '    endsWithNewline = last.isNotEmpty && last.first == 0x0A;\n'
-          '  } finally {\n'
-          '    await reader.close();\n'
+          '{\n'
+          '  final size = await segment.length();\n'
+          '  if (size > 0) {\n'
+          '    final reader = await segment.open();\n'
+          '    try {\n'
+          '      await reader.setPosition(size - 1);\n'
+          '      final last = await reader.read(1);\n'
+          '      endsWithNewline = last.isNotEmpty && last.first == 0x0A;\n'
+          '    } finally {\n'
+          '      await reader.close();\n'
+          '    }\n'
           '  }\n'
           '}\n'
           'void fold(String line, int number, bool tornTail) {\n'
@@ -391,21 +386,7 @@ extension PersistenceFileWalRowsMethods on PersistenceFactoryTarget {
           '  );\n'
           '}\n'
           'final tail = pending;\n'
-          'if (tail != null) {\n'
-          '  try {\n'
-          '    fold(tail, lineNumber, !endsWithNewline);\n'
-          '  } on WalCorruption {\n'
-          '    if (endsWithNewline) rethrow;\n'
-          '    final tornBytes = utf8.encode(tail);\n'
-          '    final handle = await segment.open(mode: FileMode.append);\n'
-          '    try {\n'
-          '      await handle.truncate(size - tornBytes.length);\n'
-          '    } finally {\n'
-          '      await handle.close();\n'
-          '    }\n'
-          '    return _fold(collection);\n'
-          '  }\n'
-          '}\n'
+          'if (tail != null) fold(tail, lineNumber, !endsWithNewline);\n'
           'return (latest, records);',
         ),
     ),
