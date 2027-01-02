@@ -9,6 +9,13 @@ extension WalLateParts on PersistenceFactoryTarget {
         ..name = '_canonicalJson'
         ..static = true
         ..returns = refer('String')
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'value'
+              ..type = refer('Object?'),
+          ),
+        )
         ..docs.add(
           '/// Canonical JSON: object keys are sorted lexicographically and\n'
           '/// nested containers keep that order, so equal values always\n'
