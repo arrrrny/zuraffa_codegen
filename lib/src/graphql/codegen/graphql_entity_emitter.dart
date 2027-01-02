@@ -49,7 +49,19 @@ class GraphqlEntityEmitter {
     // compile error). Filter once and use the active fields for both.
     final activeFields = fields.where((field) => !field.isDeprecated).toList();
     final hasId = activeFields.any((field) => field.name == 'id');
-    final annotationUri = zorphyRootAnnotationUri(coreVersion);
+    // `ZorphyField` (the per-member wireName annotation) is the one surface the
+    // core umbrella hides from dev.72 (kernelZorphyAnnotationHidesField), so it
+    // is the only reason this library needs the direct zorphy_annotation import.
+    // When no active field renames its wire key, no ZorphyField is emitted and
+    // ZorphyEntity/ZorphyValue are umbrella-re-exported, so the umbrella barrel
+    // suffices and the direct import would be redundant (unnecessary_import
+    // under --fatal-infos). Pick the URI from what is actually emitted.
+    final usesZorphyField = activeFields.any(
+      (field) => TypeMapper.wireName(field.name) != null,
+    );
+    final annotationUri = usesZorphyField
+        ? zorphyRootAnnotationUri(coreVersion)
+        : zorphyAnnotationSurfaceUri(coreVersion);
     return _library(
       typeName: type.name,
       partName: partName,
