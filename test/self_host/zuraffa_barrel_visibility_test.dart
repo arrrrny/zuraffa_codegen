@@ -1,6 +1,7 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/self_host/barrel_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 
@@ -76,11 +77,10 @@ void main() {
   });
 
   test('the annotation export is the curated show allowlist', () {
+    final spec = const ZfaLayerSpec.fromTrusted();
     expect(
       shown(annotations),
-      const ZfaLayerSpec.fromTrusted().publicExports.values
-          .expand((names) => names)
-          .toSet(),
+      spec.publicExports[SpecUrls.zorphyAnnotation]!.toSet(),
     );
   });
 

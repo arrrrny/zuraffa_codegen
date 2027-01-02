@@ -248,6 +248,15 @@ final Version kernelReexportsZorphyAnnotationFrom = Version(
 /// `package:zorphy_annotation/...` import comes back from this release on.
 final Version kernelZorphyFieldHiddenFrom = Version(8, 0, 0, pre: 'dev.72');
 
+/// The first kernel release that re-exports `zorphy_annotation.Field`
+/// unqualified again (zuraffa_core#881).
+///
+/// The `hide Field` was a short-lived regression in dev.72–dev.73; from
+/// dev.74 the umbrella re-exports the full annotation surface including
+/// `Field`, so the direct `package:zorphy_annotation/...` import is redundant
+/// again and the umbrella alone suffices.
+final Version kernelZorphyFieldUnhiddenFrom = Version(8, 0, 0, pre: 'dev.74');
+
 /// Whether [coreVersion]'s kernel re-exports the `zorphy_annotation` surface
 /// from its umbrella barrel, making an explicit annotation import redundant.
 ///
@@ -288,7 +297,8 @@ bool kernelZorphyAnnotationHidesField(String? coreVersion) {
   } on FormatException {
     return false;
   }
-  return parsed >= kernelZorphyFieldHiddenFrom;
+  return parsed >= kernelZorphyFieldHiddenFrom &&
+      parsed < kernelZorphyFieldUnhiddenFrom;
 }
 
 /// The first kernel release that ships the Layer-3 file_wal entity-persistence

@@ -22,6 +22,7 @@ export 'package:zorphy_annotation/zorphy_annotation.dart'
         ZorphyStateBase,
         ZorphyWireMode;
 export 'package:zuraffa_core/durable.dart';
+export 'package:zuraffa_core/io.dart' show ZfaLink;
 export 'package:zuraffa_core/runtime.dart'
     hide
         ZfaCapabilityDescriptor,

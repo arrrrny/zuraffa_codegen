@@ -93,9 +93,13 @@ void main() {
       reason: 'the emitted entity must carry its part directive (#121)',
     );
     expect(
-      _importsPackage(entity, 'zorphy_annotation'),
+      _importsPackage(entity, 'zorphy_annotation') ||
+          _importsPackage(entity, 'package:zuraffa_core'),
       isTrue,
-      reason: 'the entity must import zorphy_annotation (#121)',
+      reason:
+          'the entity must import the zorphy annotation surface — directly '
+          'from zorphy_annotation or through the zuraffa_core umbrella, '
+          'which re-exports it (#121)',
     );
     expect(
       _declaresClass(repository, 'ProductRepository'),

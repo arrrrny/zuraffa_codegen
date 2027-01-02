@@ -39,7 +39,10 @@ void main() {
   group('ZfaLayerSpec', () {
     test('groups the show and hide surfaces by library', () {
       const spec = ZfaLayerSpec.fromTrusted();
-      expect(spec.publicExports.keys, <String>[SpecUrls.zorphyAnnotation]);
+      expect(spec.publicExports.keys.toList()..sort(), <String>[
+        SpecUrls.zorphyAnnotation,
+        'package:zuraffa_core/io.dart',
+      ]);
       expect(spec.hiddenExports.keys.toList()..sort(), <String>[
         'package:zuraffa_core/durable.dart',
         'package:zuraffa_core/runtime.dart',
@@ -350,7 +353,7 @@ void main() {
     test('toString names both surfaces', () {
       expect(
         const ZfaLayerSpec.fromTrusted().toString(),
-        'ZfaLayerSpec.fromTrusted(1 shown libraries, 2 hidden libraries)',
+        'ZfaLayerSpec.fromTrusted(2 shown libraries, 2 hidden libraries)',
       );
     });
   });

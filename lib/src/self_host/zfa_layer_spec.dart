@@ -58,6 +58,13 @@ final class ZfaLayerSpec {
   /// it), not compiler-only surface, so it stays visible.
   static const Map<String, List<String>> _kPublicExports =
       <String, List<String>>{
+        // The link tier's `ZfaLink` interface lives on the `io.dart` barrel;
+        // the facade emits `InProcessZfaLink` / `IsolateZfaLinkAdapter` /
+        // `SocketZfaLinkAdapter` that implement `core.ZfaLink<T>`, so the
+        // interface must be nameable through the facade barrel (API closure,
+        // issue #553). A bare `io.dart` export would collide with the
+        // facade's own persistence and DI types, so only `ZfaLink` is shown.
+        'package:zuraffa_core/io.dart': <String>['ZfaLink'],
         SpecUrls.zorphyAnnotation: <String>[
           // The patch-wire surface a generated `@ZorphyState` part names for
           // a `ZorphyPatch<Entity>` field (zuraffa_codegen#643): the part
