@@ -110,7 +110,7 @@ if (record is ZfaTaskRecord) {
     return false;
   }
   // A non-due waiting task is not acquireable before its retry schedule allows:
-  // stealing it early would run the task before its next attempt is due and
+  // stealing it early would run the task before its retry schedule allows and
   // defeat the backoff, and a lease-released (parked) record is still non-due,
   // so the non-due check does not gate on lease expiry (issue #680). A DUE
   // task with an expired lease is reclaimable and stays acquirable. A recovery
@@ -306,8 +306,8 @@ final doomed = _db
     .select(
       'SELECT id FROM durable_idempotency '
       "WHERE json_extract(wire, '\$.status') = 'committed' "
-      "AND (json_extract(wire, '\$.completedAtMillis') IS NULL "
-      "OR CAST(json_extract(wire, '\$.completedAtMillis') AS INTEGER) < ?)",
+      "AND json_extract(wire, '\$.completedAtMillis') IS NOT NULL "
+      "AND CAST(json_extract(wire, '\$.completedAtMillis') AS INTEGER) < ?",
       <Object?>[beforeMillis],
     )
     .map((r) => r['id']! as String)
@@ -321,8 +321,8 @@ final doomed = <String>[];
 for (final entry in _idempotency.entries) {
   final record = entry.value;
   if (record.status == ZfaIdempotencyStatus.committed &&
-      (record.completedAtMillis == null ||
-       record.completedAtMillis! < beforeMillis)) {
+      record.completedAtMillis != null &&
+      record.completedAtMillis! < beforeMillis) {
     doomed.add(entry.key);
   }
 }
