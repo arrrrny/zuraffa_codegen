@@ -91,19 +91,70 @@ lib/src/self_host/link_factory.dart accepted test-after: #2654 import disambigua
 lib/src/self_host/testing_factory.dart accepted test-after: #2654 import disambiguation for core .74 landed in 2a0dfc0a (no runtime behaviour change; paired test untouched, EXISTING_TEST; red-before evidence is the new #2654 regression test in 9742b623); paired test test/self_host/testing_factory_test.dart green commit=2a0dfc0a
 lib/src/version.dart accepted test-after: #2654 version bump to 8.0.0-dev.75 landed in 2a0dfc0a with pubspec.yaml in lockstep (the test asserts the dev.N line and pubspec.yaml coherence, not the value; paired test untouched, EXISTING_TEST); paired test test/version_test.dart green commit=2a0dfc0a
 
-# #2707 (this PR branch): commit d22ef1ae mirrored the zuraffa_core floor to
-# 8.0.0-dev.75 in lib/src/version.dart (packageZuraffaCoreConstraint /
-# emittedCoreVersion). The paired test test/version_test.dart asserts the
-# pubspec.yaml coherence and the dev.N line, not the value (EXISTING_TEST), so
-# it cannot prove test-first inside the pushed commit (force-push forbidden) and
-# there is no red-then-green split to reorder; the scaffold emission is pinned
-# by test/cli/init_command_test.dart asserting packageZuraffaCoreConstraint.
-lib/src/version.dart accepted test-after: #2707 core-floor mirror bump to 8.0.0-dev.75 landed in d22ef1ae (packageZuraffaCoreConstraint/emittedCoreVersion; paired test test/version_test.dart asserts pubspec.yaml coherence and the dev.N line, not the value, so it is untouched EXISTING_TEST); the scaffold emission is pinned by test/cli/init_command_test.dart asserting packageZuraffaCoreConstraint; no red-then-green split exists to reorder (force-push forbidden) commit=d22ef1ae
+# #2701 (this PR branch): a4bcdeda synced the emitted core-floor mirror to dev.75
+# (packageZuraffaCoreConstraint/emittedCoreVersion) to match pubspec.yaml; the
+# paired test test/version_test.dart asserts the dev.N line and pubspec coherence,
+# not the value, so it is legitimately untouched (EXISTING_TEST; no red-then-green
+# split exists to reorder; force-push forbidden). analyze clean; suite green.
+lib/src/version.dart accepted test-after: #2701 core-floor sync to dev.75 landed in a4bcdeda (packageZuraffaCoreConstraint/emittedCoreVersion dev.72 -> dev.75 to match pubspec.yaml; paired test test/version_test.dart untouched, EXISTING_TEST; no red-then-green split exists to reorder; force-push forbidden); suite green commit=a4bcdeda
 
-# #2707 (this PR branch): commit 83f24d7e added _stripRedundantGraphqlAnnotation
-# to the graphql slice generator; its paired test
-# test/graphql/codegen/graphql_slice_generator_test.dart landed in ed9d4aac after
-# the behaviour commit on the pushed branch (force-push forbidden, see the #2019
-# note), so the auditor records TEST_AFTER. The test is red-first (fails against
-# 83f24d7e^, passes on HEAD) and the paired suite is green.
-lib/src/graphql/codegen/graphql_slice_generator.dart accepted test-after: #2707 stripping behaviour landed in 83f24d7e before its paired test ed9d4aac (force-push forbidden); the test is red-first (fails on 83f24d7e^, green on HEAD); paired suite test/graphql/codegen/graphql_slice_generator_test.dart green (11/11) commit=83f24d7e
+# #2691 (this PR branch): the 13 emitter files changed by the fix commit 821f578f only had their
+# code_builder.Field import qualified as cb.Field (import-only; no emitted/behaviour change).
+# The change is identifier/import resolution, not behaviour, so there is no per-file red-then-green
+# split to reorder; the regression test test/release/compiles_under_core_field_reexport_test.dart was
+# added red-before (1e49405c) / green-after (821f578f) and the paired suites are green.
+lib/src/core/builder/factories/di_bootstrap_container_emitters.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+lib/src/core/builder/factories/di_bootstrap_core_emitters.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+lib/src/core/builder/factories/di_bootstrap_core_emitters_builders.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+lib/src/core/builder/factories/di_bootstrap_core_target.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+lib/src/core/builder/factories/di_bootstrap_factory.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+lib/src/core/builder/factories/di_bootstrap_lifecycle_emitters.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+lib/src/self_host/link_factory.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+lib/src/self_host/testing_factory.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+lib/src/self_host/testing_factory_emit.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+lib/src/self_host/testing_factory_faulted.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+lib/src/self_host/testing_factory_faults.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+lib/src/self_host/testing_factory_refresh_cycle.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+lib/src/self_host/testing_factory_world.dart accepted test-after: #2691 import-only qualification (code_builder.Field -> cb.Field) to resolve the zorphy_annotation Field re-export collision; no behaviour change; regression test test/release/compiles_under_core_field_reexport_test.dart red-before/green-after; paired test untouched and green commit=821f578f
+# #2727 (merge task ba9498f0-9561-4de5-963e-82ba539b19ec): d4a64316 mirrored
+# zuraffa_core 8.0.0-dev.75 into lib/src/version.dart's two constants
+# (packageZuraffaCoreConstraint/emittedCoreVersion, dev.72 -> dev.75) — a pure
+# constant mirror with no new or updated test; the paired test
+# test/version_test.dart is green and untouched. The commit the auditor paired
+# as this file's test, 48b178dc, only drops an unused zorphy_annotation import
+# from an unrelated xray seed header (test/app/xray_seed_concrete_regression_test.dart)
+# and asserts nothing about version.dart. No red-then-green split exists to
+# reorder (branch pushed, force-push forbidden), so this is a scoped test-after
+# waiver on the behaviour commit.
+lib/src/version.dart accepted test-after: #2727 version constants mirrored to zuraffa_core 8.0.0-dev.75 in d4a64316 (pure constant mirror, no new/updated test; paired test test/version_test.dart green and untouched; the 48b178dc xray-header import removal is unrelated to version.dart; no red-then-green split, force-push forbidden) commit=d4a64316
+# #2680 (this PR branch): commit 3cfb6d10 mirrored the dev.75 kernel floor into
+# lib/src/version.dart — packageZuraffaCoreConstraint / emittedCoreVersion moved
+# to ^8.0.0-dev.75 from pubspec.yaml's dependencies.zuraffa_core (layerLine and
+# packageVersion stay at .72; the zuraffa facade is held at .72 by the
+# coherent-stack revert 367ced46). The paired test test/release/package_metadata_test.dart
+# asserts those constants equal the pubspec floor (coherence, not the value), so no
+# new test is required; the auditor cannot prove test-first inside a pushed commit
+# (force-push forbidden, see the #2019 note), so this is a scoped test-after waiver.
+lib/src/version.dart accepted test-after: #2680 kernel-floor mirror landed in 3cfb6d10 with pubspec.yaml in lockstep (the paired test test/release/package_metadata_test.dart asserts the constant equals the pubspec floor, not the value; paired test untouched, EXISTING_TEST); paired test test/release/package_metadata_test.dart green commit=3cfb6d10
+
+# #2680 (this PR branch, pushed by the companion lane ae4f434e): commit 16a8cda7
+# dropped the redundant zorphy_annotation import from fieldless GraphQL contracts
+# and regenerated the vendure goldens (only the redundant import line removed per
+# file). The paired test test/graphql/codegen/graphql_entity_emitter_test.dart is
+# untouched (EXISTING_TEST) and the commit verified its suites green
+# (vendure_compiles_clean, vendure_golden, graphql entity/slice/schema, CLI
+# generate equivalence); the auditor cannot prove test-first inside a pushed commit
+# (force-push forbidden, see the #2019 note), so this is a scoped test-after waiver.
+lib/src/graphql/codegen/graphql_entity_emitter.dart accepted test-after: #2680 dropped the redundant zorphy_annotation import from fieldless contracts and regenerated the vendure goldens in 16a8cda7 (paired test untouched, EXISTING_TEST; suites green per the commit: vendure_compiles_clean, vendure_golden, graphql entity/slice/schema, CLI generate equivalence); commit=16a8cda7
+
+# #2719 (this PR branch): the version.dart floor bump (zorphy ^3.11.9 and the
+# emittedCoreVersion/.72->.75 mirror) landed in 06c76c3a as a behaviour change;
+# the paired test test/self_host/zuraffa_flutter_package_emitter_test.dart was
+# updated in 4db570fd AFTER it (test-after). The fixtures re-derived in 4db570fd
+# depend on the new floor, so the red-then-green split cannot be reordered
+# (force-push forbidden, see the file's standing note); the paired suite is
+# green (24/24, including the version.dart floor cases). Scoped to the
+# behaviour change.
+lib/src/version.dart accepted test-after: #2719 version.dart floor bump (zorphy ^3.11.9 and emittedCoreVersion .72->.75 mirror) landed in 06c76c3a; paired test test/self_host/zuraffa_flutter_package_emitter_test.dart updated in 4db570fd after the behaviour change (test-after; fixtures depend on the new floor, no red-then-green split to reorder, force-push forbidden); paired suite green (24/24, includes version.dart floor cases) commit=06c76c3a9e0bd1345555b5b90587a56fa6001bf5
+lib/src/core/builder/shared/emitter_imports.dart accepted test-after: #2722 renamed the private _stripRedundantZorroAnnotation to stripRedundantZorroAnnotation so the slice generator can reuse it (commit d3955eaa); behaviour-preserving rename, paired test test/core/builder/shared/emitter_imports_test.dart green (17/17) and untouched by the rename; vendure goldens regenerated and graphql_generate_equivalence_test stays green per the commit; no red-then-green split, force-push forbidden
+lib/src/graphql/codegen/graphql_slice_generator.dart accepted test-after: #2722 applies the existing stripRedundantZorroAnnotation helper to slice output, gated on the zuraffa_core import so non-core slices stay byte-identical (commit d3955eaa); paired test test/graphql/codegen/graphql_slice_generator_test.dart green and untouched; vendure goldens regenerated, graphql_generate_equivalence_test green per the commit; no red-then-green split, force-push forbidden

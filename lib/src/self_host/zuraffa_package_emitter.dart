@@ -321,10 +321,50 @@ final class ZuraffaPackageEmitter {
         ...const BarrelFactory().curatedDirectives(
           const codegen.ZfaLayerSpec.fromTrusted(),
         ),
+        // dev.73 moved the link library out of `runtime.dart` into `io.dart`
+        // (which re-exports it). The emitted link adapters implement
+        // `core.ZfaLink<T>` and name the link concretes, so the facade must
+        // re-export that surface from `io.dart` or it isn't closed over its own
+        // barrel (#2680 / closure test). Gated on the core version so pre-move
+        // cores (where `runtime.dart` already exports the links) keep their exact
+        // bytes. The web barrel stays platform-free and does not get this.
+        ...?_linkSurfaceExport(manifest.coreVersion),
         for (final rel in modules) Directive.export(rel),
       ],
     );
     return _withHeader(manifest, CodeBuilderFactory.emit(library));
+  }
+
+  /// The extra facade-barrel export needed when the core moved the link library
+  /// out of `runtime.dart` into `io.dart` (dev.73+), or `null` otherwise.
+  ///
+  /// The emitted link adapters implement and delegate to the kernel's link
+  /// types, so the facade must re-export that surface from the public `io.dart`
+  /// barrel for the facade to be closed over its own exports. Re-exporting
+  /// `io.dart` wholesale would leak the compiler-only descriptors and the
+  /// bootstrap/persistence surface, so only the link types are shown. Before
+  /// dev.73 `runtime.dart` already exported the links, so no extra export is
+  /// added and pre-move emissions stay byte-identical.
+  List<Directive>? _linkSurfaceExport(String coreVersion) {
+    final Version version;
+    try {
+      version = Version.parse(coreVersion);
+    } on FormatException {
+      return null;
+    }
+    if (version < Version.parse('8.0.0-dev.73')) return null;
+    return [
+      Directive.export(
+        'package:zuraffa_core/io.dart',
+        show: const <String>[
+          'ZfaLink',
+          'ZfaLinkBase',
+          'InMemoryZfaLink',
+          'IsolateZfaLink',
+          'SocketZfaLink',
+        ],
+      ),
+    ];
   }
 
   /// Whether [content] declares itself a part of another library (`part of ...`),

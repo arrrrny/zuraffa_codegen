@@ -1,7 +1,7 @@
 import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
-import 'package:pub_semver/pub_semver.dart';
 
+import '../../core/builder/shared/emitter_imports.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/transaction/source_formatter.dart';
 import '../../plugins/emitter_support.dart';
@@ -131,15 +131,7 @@ final class GraphqlSliceGenerator {
         _ => null,
       };
       if (library != null) {
-        files.add(
-          GraphqlGeneratedFile(
-            path,
-            _stripRedundantGraphqlAnnotation(
-              _render(library),
-              config.coreVersion,
-            ),
-          ),
-        );
+        files.add(GraphqlGeneratedFile(path, _render(library)));
       }
     }
 
@@ -218,35 +210,21 @@ final class GraphqlSliceGenerator {
       }
     }
 
-    return files;
-  }
-
-  /// Strips the redundant `zorphy_annotation` import from a generated type file
-  /// when `zuraffa_core` supplies the archetypes the file uses.
-  ///
-  /// Precedent: the axis emitters' `_stripRedundantZorroAnnotation` (#2004),
-  /// which the graphql slice never routed through. The umbrella re-exports the
-  /// zorphy surface (entity/value/union) from dev.68 but withholds `Field` from
-  /// dev.72, so below dev.72 the whole annotation import is redundant once the
-  /// kernel barrel is imported; from dev.72 the import is still required for
-  /// `ZorphyField` and only the non-`ZorphyField` files are stripped.
-  static String _stripRedundantGraphqlAnnotation(
-    String emitted,
-    String? coreVersion,
-  ) {
-    if (coreVersion == null) return emitted;
-    if (!emitted.contains("import 'package:zuraffa_core/zuraffa_core.dart';")) {
-      return emitted;
-    }
-    const zorroImport =
-        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
-    if (!emitted.contains(zorroImport)) return emitted;
-    final version = Version.parse(coreVersion.trim());
-    if (version >= Version(8, 0, 0, pre: 'dev.72') &&
-        emitted.contains('ZorphyField(')) {
-      return emitted; // `Field` is withheld from the umbrella; the import is required.
-    }
-    return emitted.replaceAll(zorroImport, '');
+    // Drop the redundant direct zorphy_annotation import from any generated
+    // file that also imports zuraffa_core — the umbrella re-exports the whole
+    // annotation library, so the direct import is an `unnecessary_import` the
+    // compiling-clean gates reject under --fatal-infos (#2722, same class the
+    // xray seed fixture was fixed for). Gated on the zuraffa_core import so a
+    // slice that does not pull the core barrel — e.g. the CLI's
+    // `Money: double` generate — stays byte-identical.
+    final stripped = [
+      for (final file in files)
+        GraphqlGeneratedFile(
+          file.path,
+          stripRedundantZorroAnnotation(file.content, config.coreVersion),
+        ),
+    ];
+    return stripped;
   }
 
   /// Every generated type when `typeNames` is null (the documented

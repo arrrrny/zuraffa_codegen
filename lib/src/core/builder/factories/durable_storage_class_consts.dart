@@ -25,6 +25,7 @@ const Set<String> _jsonlTopLevelStaticMethodNames = <String>{
   '_encodeEnvelope',
   'checkpointKey',
   '_acquireOwner',
+  '_ownerClaimRetryAfter',
   '_ownerAnswers',
   '_releaseOwner',
 };

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
 
@@ -94,5 +96,101 @@ void main() {
       expect(source, contains('owner.close();'));
       expect(source, isNot(contains('_ownerSocket')));
     });
+
+    // #2690: the equal-mtime (`age == 0`) tie branch is not deterministically
+    // reachable through the public API — claim-token mtimes are OS-assigned
+    // and Dart offers no way to plant an equal mtime on a token the arbiter
+    // creates — so the tie policy is extracted into an emitted
+    // `_ownerClaimRetryAfter` seam (private, so the generated public API is
+    // unchanged) that a test drives with controlled timestamps. Both the
+    // single-file and the split JSONL emissions must carry the seam and route
+    // the tie through it.
+    test('the acquireOwner tie branch routes through the testable seam', () {
+      final single = const DurableStorageFactory().emitJsonlDurableStorage();
+      // The seam is emitted as a static helper on the container class.
+      expect(single, contains('static Duration? _ownerClaimRetryAfter('));
+      // The tie policy: equal timestamps retry, anything else does not.
+      expect(single, contains('rivalCreated.compareTo(claimCreated) != 0'));
+      expect(single, contains('milliseconds: (3 + port % 17) * (attempt + 1)'));
+      // The tie branch calls the seam instead of inlining the jitter.
+      expect(single, contains('_ownerClaimRetryAfter('));
+      expect(single, contains('retryAfter = tieRetry;'));
+
+      // The split JSONL emission renders the same seam as a library-level
+      // function (a mixin cannot hold `static`) and routes the tie through it.
+      final split = const DurableStorageFactory()
+          .emitJsonlDurableStorageFiles();
+      final splitSource = split.values.join('\n');
+      expect(splitSource, contains('Duration? _ownerClaimRetryAfter('));
+      expect(
+        splitSource,
+        contains('milliseconds: (3 + port % 17) * (attempt + 1)'),
+      );
+      expect(splitSource, contains('_ownerClaimRetryAfter('));
+    });
+
+    // #2690: the seam is deterministic — drive the EMITTED helper with
+    // controlled timestamps (no sockets, no real race): an equal-mtime tie
+    // returns the exact port-jittered, attempt-growing pause, and a
+    // non-tie returns null so the caller keeps the refuse/proceed decision.
+    test(
+      'the emitted tie seam is deterministic under controlled mtimes',
+      () async {
+        String extractMethod(String source, String signature) {
+          final start = source.indexOf(signature);
+          expect(
+            start,
+            greaterThan(0),
+            reason: 'seam method not emitted: $signature',
+          );
+          final brace = source.indexOf('{', start);
+          expect(brace, greaterThan(start));
+          var depth = 0;
+          for (var i = brace; i < source.length; i++) {
+            if (source[i] == '{') depth++;
+            if (source[i] == '}') {
+              depth--;
+              if (depth == 0) return source.substring(start, i + 1);
+            }
+          }
+          throw StateError('unbalanced braces extracting $signature');
+        }
+
+        final source = const DurableStorageFactory().emitJsonlDurableStorage();
+        final method = extractMethod(
+          source,
+          'static Duration? _ownerClaimRetryAfter(',
+        );
+        final harness =
+            '''
+class Seam {
+  $method
+}
+
+void main() {
+  final tie = Seam._ownerClaimRetryAfter(
+      DateTime.utc(2027, 1, 1, 12, 0, 0), DateTime.utc(2027, 1, 1, 12, 0, 0), 5, 2);
+  final newer = Seam._ownerClaimRetryAfter(
+      DateTime.utc(2027, 1, 1, 12, 0, 1), DateTime.utc(2027, 1, 1, 12, 0, 0), 5, 2);
+  print('tie=\$tie');
+  print('newer=\$newer');
+}
+''';
+        final dir = await Directory.systemTemp.createTemp('seam2690_');
+        final file = File('${dir.path}/seam.dart');
+        await file.writeAsString(harness);
+        try {
+          final result = await Process.run(Platform.resolvedExecutable, [
+            file.path,
+          ]);
+          expect(result.exitCode, 0, reason: '${result.stderr}');
+          // port 5, attempt 2: (3 + 5 % 17) * (2 + 1) = 8 * 3 = 24 ms.
+          expect('${result.stdout}', contains('tie=0:00:00.024000'));
+          expect('${result.stdout}', contains('newer=null'));
+        } finally {
+          await dir.delete(recursive: true);
+        }
+      },
+    );
   });
 }

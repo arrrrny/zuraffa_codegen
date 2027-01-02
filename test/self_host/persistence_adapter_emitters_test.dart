@@ -437,4 +437,114 @@ void main() {
       );
     },
   );
+
+  test('row-seam keys the canonical principal-key text, not the re-keyed digest (#2714)', () {
+    // The core persists every row under the principal key and buckets by the
+    // canonical text; the re-keyed digest is the in-memory identity form
+    // (_serialized barrier) and the #2219 reconcile-mirror membership set —
+    // never the row-storage key. Emitting the adapter must mirror that: no
+    // _rows.put/erase may take the digest as its key, and the canonical
+    // principal-key text must appear where the core writes
+    // (zuraffa_core 8.0.0-dev.75 store_internals.dart: _persist L204,
+    // _flush L211/216, _reconcilePatch L118; root delete erase L275).
+    final files = factory.emitPersistentAdapterFiles('9.9.9');
+    const part =
+        'lib/src/persistence/persistent_store_adapter/store_internals.dart';
+    const root = 'lib/src/persistence/persistent_store_adapter.dart';
+    final p = _squash(files[part]!);
+    final r = _squash(files[root]!);
+
+    // Bans: the digest-as-row-key forms (present pre-fix, absent after).
+    expect(
+      p,
+      isNot(contains('await_rows.put(_descriptor.typeName,keyDigest,')),
+    );
+    expect(
+      p,
+      isNot(contains('await_rows.erase(entry.typeName,zfaPrincipalKeyDigest')),
+    );
+    expect(
+      p,
+      isNot(contains('await_rows.put(entry.typeName,zfaPrincipalKeyDigest')),
+    );
+    expect(
+      p,
+      isNot(contains('await_rows.erase(typeName,zfaPrincipalKeyDigest')),
+    );
+    expect(p, isNot(contains('await_rows.put(typeName,zfaPrincipalKeyDigest')));
+    expect(
+      p,
+      isNot(
+        contains('await_rows.erase(_descriptor.typeName,zfaPrincipalKeyDigest'),
+      ),
+    );
+    expect(
+      r,
+      isNot(
+        contains(
+          'finalkeyDigest=zfaPrincipalKeyDigest(_descriptor,key);'
+          'await_rows.erase(_descriptor.typeName,keyDigest)',
+        ),
+      ),
+    );
+
+    // Positives: the canonical principal-key text the core stores under
+    // (absent pre-fix, present after) — never the re-keyed digest. Substrings
+    // stop at the key expression so code_builder's trailing commas in the
+    // formatted multi-line calls don't affect the match.
+    expect(
+      p,
+      contains(
+        'finalstorageKey=zfaCanonicalKeyText(zfaEncodePrincipalKey(_descriptor,key)',
+      ),
+    );
+    expect(p, contains('await_rows.put(_descriptor.typeName,storageKey,'));
+    expect(
+      p,
+      contains(
+        'await_rows.erase(entry.typeName,zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor,entry.key)',
+      ),
+    );
+    expect(
+      p,
+      contains(
+        'await_rows.put(entry.typeName,zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor,entry.key)',
+      ),
+    );
+    expect(
+      p,
+      contains(
+        'await_rows.erase(typeName,zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor,key)',
+      ),
+    );
+    expect(
+      p,
+      contains(
+        'zfaCanonicalKeyText(zfaEncodePrincipalKey(descriptor,keyed.key)',
+      ),
+    );
+    expect(
+      p,
+      contains(
+        'await_rows.erase(_descriptor.typeName,zfaCanonicalKeyText(zfaEncodePrincipalKey(_descriptor,_descriptor.zfaPrincipalKeyOf(written)',
+      ),
+    );
+    expect(
+      RegExp(r'await_rows\.erase\(_descriptor\.typeName,storageKey[,)]\)?')
+          .hasMatch(r),
+      isTrue,
+    );
+
+    // Negative controls: the legitimate digests stay (_serialized barrier +
+    // the #2219 reconcile-mirror membership) — out of scope, not removed.
+    expect(p, contains('identity=zfaPrincipalKeyDigest(_descriptor,key)'));
+    expect(
+      p,
+      contains(
+        'zfaPrincipalKeyDigest(descriptor,descriptor.zfaPrincipalKeyOf(value)',
+      ),
+    );
+  });
 }
+
+String _squash(String src) => src.replaceAll(RegExp(r'\s+'), '');

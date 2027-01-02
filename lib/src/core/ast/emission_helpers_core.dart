@@ -260,11 +260,13 @@ class _EmissionCorePatterns {
               .property('erase')
               .call([
                 refer('_descriptor').property('typeName'),
-                refer('zfaPrincipalKeyDigest').call([
-                  refer('_descriptor'),
-                  refer('_descriptor')
-                      .property('zfaPrincipalKeyOf')
-                      .call([refer('written')]),
+                refer('zfaCanonicalKeyText').call([
+                  refer('zfaEncodePrincipalKey').call([
+                    refer('_descriptor'),
+                    refer('_descriptor')
+                        .property('zfaPrincipalKeyOf')
+                        .call([refer('written')]),
+                  ]),
                 ]),
               ])
               .awaited
