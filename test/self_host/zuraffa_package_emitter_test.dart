@@ -1213,35 +1213,40 @@ void _durableSmokeAcceptance(Manifest manifest) {
       expect(smoke, contains('ZfaTaskStatus.completed'));
     });
 
-    test('the emitted kill-resume assertion matches the dev.73+ typed runtime', () {
-      // The kill is injected at the commit phase's pending checkpoint save.
-      // Before dev.73 the public ZfaTaskRunner.runOrResume let that boundary
-      // throw escape, so the emitted expectation was a StateError throw;
-      // dev.73+ converts it into an AppFailure Err in the public runOrResume
-      // `on Object` catch (AppFailure.from), so the expectation must be the
-      // typed failure from dev.73 on (issue #2743).
-      Manifest manifestAt(String coreVersion) => Manifest(
-        coreVersion: coreVersion,
-        publicSurface: manifest.publicSurface,
-        capabilities: manifest.capabilities,
-        bridges: manifest.bridges,
-      );
-      String smokeFor(String coreVersion) => {
-        for (final op in ZuraffaPackageEmitter().emit(manifestAt(coreVersion)))
-          op.path: op.content!,
-      }['test/smoke_test.dart']!;
+    test(
+      'the emitted kill-resume assertion matches the dev.73+ typed runtime',
+      () {
+        // The kill is injected at the commit phase's pending checkpoint save.
+        // Before dev.73 the public ZfaTaskRunner.runOrResume let that boundary
+        // throw escape, so the emitted expectation was a StateError throw;
+        // dev.73+ converts it into an AppFailure Err in the public runOrResume
+        // `on Object` catch (AppFailure.from), so the expectation must be the
+        // typed failure from dev.73 on (issue #2743).
+        Manifest manifestAt(String coreVersion) => Manifest(
+          coreVersion: coreVersion,
+          publicSurface: manifest.publicSurface,
+          capabilities: manifest.capabilities,
+          bridges: manifest.bridges,
+        );
+        String smokeFor(String coreVersion) => {
+          for (final op in ZuraffaPackageEmitter().emit(
+            manifestAt(coreVersion),
+          ))
+            op.path: op.content!,
+        }['test/smoke_test.dart']!;
 
-      final modern = smokeFor('8.0.0-dev.75');
-      expect(modern, isNot(contains('throwsA(isA<StateError>())')));
-      expect(modern, contains('isA<UnexpectedFailure>'));
-      expect(modern, contains('simulated process kill'));
+        final modern = smokeFor('8.0.0-dev.75');
+        expect(modern, isNot(contains('throwsA(isA<StateError>())')));
+        expect(modern, contains('isA<UnexpectedFailure>'));
+        expect(modern, contains('simulated process kill'));
 
-      // Negative control: below dev.73 the smoke template follows PR #2763
-      // (`firstRun.isErr`), matching `full_emission.smoke_test.txt`.
-      final legacy = smokeFor('8.0.0-dev.72');
-      expect(legacy, contains('expect(firstRun.isErr, isTrue);'));
-      expect(legacy, isNot(contains('isA<UnexpectedFailure>')));
-    });
+        // Negative control: below dev.73 the smoke template follows PR #2763
+        // (`firstRun.isErr`), matching `full_emission.smoke_test.txt`.
+        final legacy = smokeFor('8.0.0-dev.72');
+        expect(legacy, contains('expect(firstRun.isErr, isTrue);'));
+        expect(legacy, isNot(contains('isA<UnexpectedFailure>')));
+      },
+    );
 
     test(
       'the smoke test proves a retryable failure retries only that phase',

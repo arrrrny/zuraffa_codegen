@@ -199,7 +199,8 @@ const String _kKillResumeAssertionModern =
 /// The pre-dev.73 kill-resume assertion: the public runner let the boundary
 /// throw escape, so the kill surfaced as a `StateError`. Byte-identical to the
 /// assertion inside [_kDurableTests] that the dev.73+ replacement swaps in.
-const String _kKillResumeAssertionLegacy = r'''      final firstRun = await ZfaTaskRunner(
+const String _kKillResumeAssertionLegacy =
+    r'''      final firstRun = await ZfaTaskRunner(
         storage: storage,
         registry: registry,
         ownerId: 'lane-a',
