@@ -13,6 +13,15 @@ export PATH
 : "${ZURAFFA_CI_VERSION:=^1.5.15}"
 export ZURAFFA_CI_VERSION
 
+# The engine defaults one step to 45m (2700s) and kills a longer step
+# mid-run, leaving the gate with no verdict (issue #2663). Pass the
+# committed gate budget (the gate-timeout header above) as the step
+# ceiling; a hung step is still caught by the engine's idle watchdog
+# (default 15m of silence, exit 4). An explicit caller flag wins.
+if [[ " $* " != *" --step-timeout "* && " $* " != *" --timeout "* ]]; then
+    set -- --step-timeout 21600 "$@"
+fi
+
 if [ -n "${ZURAFFA_CI_PACKAGE:-}" ]; then
     case "$ZURAFFA_CI_PACKAGE" in
         /*) PACKAGE_DIR="$ZURAFFA_CI_PACKAGE" ;;
