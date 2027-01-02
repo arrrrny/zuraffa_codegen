@@ -206,120 +206,6 @@ AgentToolPackSpec _agentToolPack(MakeStep step) {
   );
 }
 
-UseCaseSpec _useCaseSpec(MakeStep step) {
-  final target = _requireTarget(step);
-  final spec = _mergeDefaults(step);
-  final kindName = _optionalString(step, 'kind', spec['kind']) ?? 'use';
-  final kind = UseCaseKind.values.firstWhere(
-    (k) => k.name == kindName,
-    orElse: () => throw CliUsageException(
-      'unknown use case kind "$kindName" '
-      '(expected use|watch|sync|background|plain)',
-    ),
-  );
-  final dependencies = <String>[
-    for (final dep in _listOrEmpty(step, 'dependencies', spec['dependencies']))
-      if (dep is String && dep.trim().isNotEmpty) dep.trim(),
-  ];
-
-  // A use case is durable when the spec asks for it, or when it carries the
-  // durable structure (identityFields or phases). Without either it is the
-  // ephemeral archetype subclass (zuraffa_codegen#486). Either half alone is
-  // still durable intent: the guards below then name the missing half, so the
-  // operator gets exit 2 and a fix line instead of a silently downgraded
-  // artifact. The grammar — not the plugin — reports an incomplete durable
-  // spec, so no stack trace comes from deep inside planning.
-  //
-  // An explicit `durable: false` may still declare ONE phase: the ephemeral
-  // archetype has no checkpoint graph, but the phase names the port call its
-  // `execute` body wires (zuraffa_codegen#574). More than one phase is a
-  // durable task, and identity fields have no ephemeral meaning.
-  final identityFields = <String>[
-    for (final field in _listOrEmpty(
-      step,
-      'identityFields',
-      spec['identityFields'],
-    ))
-      if (field is String && field.isNotEmpty) field,
-  ];
-  final phases = <DurablePhase>[
-    for (final raw in _listOrEmpty(step, 'phases', spec['phases']))
-      if (raw is Map) _durablePhase(raw, step),
-  ];
-  final requestedDurable = spec['durable'];
-  if (requestedDurable != null && requestedDurable is! bool) {
-    throw CliUsageException(
-      'usecase "${step.label}" has a non-boolean "durable" '
-      '(${requestedDurable.runtimeType}): expected true or false',
-    );
-  }
-  final hasDurableStructure = identityFields.isNotEmpty || phases.isNotEmpty;
-  if (requestedDurable == false && identityFields.isNotEmpty) {
-    throw CliUsageException(
-      'usecase "${step.label}" sets "durable": false but declares '
-      '"identityFields"; drop the identity fields or the flag',
-    );
-  }
-  final durable = requestedDurable is bool
-      ? requestedDurable
-      : hasDurableStructure;
-  if (durable && identityFields.isEmpty) {
-    throw CliUsageException(
-      'usecase "${step.label}" needs non-empty "identityFields"',
-    );
-  }
-  if (durable && phases.isEmpty) {
-    throw CliUsageException(
-      'usecase "${step.label}" needs at least one phase in "phases"',
-    );
-  }
-  final outputType = _trimmed(spec['outputType']) ?? target;
-  final intentType = _trimmed(spec['intentType']) ?? 'Update$target';
-  // A step that names no dependencies keeps the legacy repository default,
-  // but an EXPLICIT empty list means exactly that: a pure-CPU use case with no
-  // injected port (#1304). Only a list opts out of the default: an absent key
-  // and an explicit null both keep it, because `containsKey` cannot tell null
-  // from a deliberate empty list.
-  final resolvedDependencies =
-      dependencies.isEmpty && spec['dependencies'] is! List
-      ? ['${target}Repository']
-      : dependencies;
-  if (!durable && phases.isNotEmpty) {
-    _checkEphemeralPhase(step, phases, kind, intentType, outputType);
-  }
-  final streaming = _streamingSpec(
-    step,
-    spec['streaming'],
-    dependencies: resolvedDependencies,
-  );
-  final storeFreshness = _storeFreshnessSpec(
-    step,
-    spec['storeFreshness'],
-    dependencies: resolvedDependencies,
-  );
-  final durableGuard = _durableGuardSpec(step, spec['durableGuard']);
-
-  return UseCaseSpec(
-    outputPath: _useCasePath(step, spec, 'outputPath', requireDart: true),
-    testRoot: _useCasePath(step, spec, 'testRoot'),
-    testRunner: _useCaseTestRunner(step, spec['testRunner']),
-    bodyExtension: _useCaseBool(step, spec, 'bodyExtension'),
-    name: _trimmed(spec['name']) ?? target,
-    outputType: outputType,
-    intentType: intentType,
-    kind: kind,
-    dependencies: resolvedDependencies,
-    durable: durable,
-    version: _useCaseVersion(step, spec['version']),
-    identityFields: identityFields,
-    phases: phases,
-    streaming: streaming,
-    durableGuard: durableGuard,
-    storeFreshness: storeFreshness,
-    shell: _useCaseShell(step, spec['shell']),
-  );
-}
-
 /// A path-shaped use-case option (`outputPath`, `testRoot`), or `null`.
 ///
 /// The value is joined into a filesystem path, so it goes through the shared
@@ -346,6 +232,22 @@ String? _useCasePath(
     );
   }
   return path;
+}
+
+/// The use case's output library path: an explicit `outputPath` wins, else a
+/// `--domain` value nests the usecase under `lib/src/domain/<domain>/usecases/`,
+/// else the default (`lib/src/domain/usecases/<task>.dart`, from
+/// [UseCaseSpec.resolvedOutputPath]). #2758.
+String? _usecaseOutputPath(MakeStep step, Map<String, Object?> spec) {
+  final explicit = _useCasePath(step, spec, 'outputPath', requireDart: true);
+  if (explicit != null) return explicit;
+  final domain = _trimmed(spec['domain']);
+  if (domain == null) return null;
+  final name = _trimmed(spec['name']) ?? _requireTarget(step);
+  final stem = snakeCase(useCaseTaskName(name));
+  final path =
+      'lib/src/domain/${_relativePath(step, 'domain', domain)}/usecases/$stem.dart';
+  return _relativePath(step, 'outputPath', path);
 }
 
 /// The harness the paired test imports; absent means follow the package.

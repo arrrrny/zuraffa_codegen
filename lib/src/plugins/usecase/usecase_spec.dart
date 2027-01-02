@@ -121,6 +121,13 @@ class UseCaseSpec {
   /// beyond "constructor dependencies + execute" (zuraffa_codegen#1326).
   final UseCaseShellSpec? shell;
 
+  /// A generated input intent for the `--params` field-declaration form
+  /// (`"Type name"` pairs), emitted beside the use case (issue #2758).
+  final String? inputIntentName;
+
+  /// The fields of [inputIntentName], in declaration order.
+  final List<({String name, String type})>? inputIntentFields;
+
   /// Creates a use-case spec.
   const UseCaseSpec({
     required this.name,
@@ -140,6 +147,8 @@ class UseCaseSpec {
     this.testRunner = UseCaseTestRunner.auto,
     this.bodyExtension = false,
     this.shell,
+    this.inputIntentName,
+    this.inputIntentFields,
   });
 
   /// The emitted class name: [name] with exactly one `UseCase` suffix.

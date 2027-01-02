@@ -31,6 +31,47 @@ class MakeStep {
   String toString() => 'MakeStep($label)';
 }
 
+/// The plugin ids a `zfa make` step may name.
+///
+/// The canonical spelling is `plugin:Target`. Consumers also document the
+/// inverse positional spelling `Target plugin` (e.g.
+/// `zfa make ResolveSellerForPriceCheck usecase`), so the CLI folds a bare
+/// target with the following known plugin into one step. Kept in sync with the
+/// dispatch in `plugin_from_step_wiring.dart`.
+const kMakePluginIds = <String>{
+  'entity',
+  'repository',
+  'usecase',
+  'agent_tools',
+  'browser_rpc',
+  'state',
+  'di',
+  'package',
+  'module',
+  'platform',
+  'datasource',
+  'service',
+  'provider',
+  'mock',
+  'cache',
+  'sync',
+  'sqlite',
+  'strategy',
+  'skeleton',
+  'i18n',
+  'route',
+  'controller',
+  'presenter',
+  'view',
+  'dynamic_ui',
+  'test',
+  'form',
+  'skin',
+  'theme',
+  'tui',
+  'dda.durable',
+};
+
 /// Parses a `plugin[:target]` token.
 ///
 /// A token with more than one `:` is a grammar error, not something to guess

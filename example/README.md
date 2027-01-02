@@ -60,7 +60,7 @@ validate`).
 ## Resolved Gaps & Workarounds
 
 - **CLOSED — [arrrrny/zuraffa_codegen#1960](https://github.com/arrrrny/zuraffa_codegen/issues/1960)** (`REQ-08`): the public barrel now exports `ResolvedField` (and the other symbols), and `SyncPlugin.plan()` raises a typed `ZfaMisuseError` with a `fixHint` instead of raw `StateError` on empty `EntityDescriptor.fields`. Workaround deleted; `bin/scenarios/req_06_10.dart` asserts the fixed behavior via the public barrel.
-- **CLOSED — [arrrrny/zuraffa_codegen#1961](https://github.com/arrrrny/zuraffa_codegen/issues/1961)** (`REQ-13`): `ZuraffaPackagePubspecEmitter._pubspec` emits `zuraffa_ci` once (`^1.5.9`), so strict `loadYaml()` parses cleanly. Workaround deleted; `bin/scenarios/req_11_15.dart` asserts the single constraint.
+- **CLOSED — [arrrrny/zuraffa_codegen#1961](https://github.com/arrrrny/zuraffa_codegen/issues/1961)** (`REQ-13`): `ZuraffaPackagePubspecEmitter._pubspec` emits `zuraffa_ci` once (`^1.5.16`), so strict `loadYaml()` parses cleanly. Workaround deleted; `bin/scenarios/req_11_15.dart` asserts the single constraint.
 
 ## Layout
 
