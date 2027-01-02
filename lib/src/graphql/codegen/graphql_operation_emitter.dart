@@ -87,7 +87,9 @@ class GraphqlOperationEmitter {
 
     return Library(
       (b) => b
-        ..directives.add(Directive.import(zorphyAnnotationSurfaceUri(coreVersion)))
+        ..directives.add(
+          Directive.import(zorphyAnnotationSurfaceUri(coreVersion)),
+        )
         ..directives.addAll([
           for (final uri in typeMapper.packageImportsFor(memberTypes))
             Directive.import(uri),
