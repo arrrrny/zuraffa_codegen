@@ -26,3 +26,14 @@ lib/src/core/builder/code_builder_factory.dart accepted test-after: #2004 render
 lib/src/plugins/emitter_support.dart accepted test-after: #2004 thread optional coreVersion through generatedFile; regression test 3/3 green
 lib/src/plugins/repository/repository_plugin.dart accepted test-after: #2004 thread locked core version into repository emission; regression test 3/3 green
 lib/src/core/builder/shared/spec_library.dart accepted test-after: #2149 additive dartStringLiteral helper only (no existing function altered); paired test/core/builder/shared/spec_library_test.dart green 14/14; escaping covered by the 10 #2149 emitter regression tests
+
+# Test-after waivers for `zfa tdd verify --branch` (PR #2785 / issue #2772).
+#
+# #2772: the :hang/resetFaults emitter fix (8d834967) landed after the
+# fixtures/expectations were updated test-first in ca2e5fa7, but the paired
+# _test.dart itself was not re-touched, so the row is waived test-after with
+# green paired evidence. The 55e0e498 format-only commit (CI format gate)
+# changed zuraffa_package_emitter.dart with no behaviour change; waived
+# accordingly with the paired test green.
+lib/src/self_host/testing_factory_faults.dart accepted test-after: #2772 fixtures/expectations (fault_injecting_*_storage.txt) updated test-first in ca2e5fa7 before the behaviour commit 8d834967; paired test/self_host/testing_factory_faults_test.dart green (1/1)
+lib/src/self_host/zuraffa_package_emitter.dart accepted test-after: 55e0e498 formatting-only (CI format gate, no behaviour change); analyzer clean; paired test/self_host/zuraffa_package_emitter_test.dart green (37/37)

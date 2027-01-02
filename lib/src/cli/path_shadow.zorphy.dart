@@ -210,7 +210,11 @@ final class ShadowFinding
 }
 
 abstract interface class ShadowFindingCopyWith {
-  ShadowFinding call({String? path, String? package, String? version});
+  ShadowFinding call({
+    String? path,
+    Object? package = _sentinel,
+    Object? version = _sentinel,
+  });
 }
 
 final class _ShadowFindingCopyWith implements ShadowFindingCopyWith {
