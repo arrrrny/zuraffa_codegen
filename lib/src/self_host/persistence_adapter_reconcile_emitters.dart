@@ -154,8 +154,9 @@ extension PersistenceAdapterReconcileEmitters on PersistenceFactoryTarget {
   /// Restores every bucket in [snapshot] to its captured durable rows: erases
   /// the rows the failed flush wrote that the snapshot did not hold and
   /// re-writes the captured rows, so the buckets return to their pre-batch
-  /// state (zuraffa_codegen#2279). Best effort; the caller reconciles the
-  /// mirror from the restored durable regardless.
+  /// state (zuraffa_codegen#2279). Best effort; reports whether the restore
+  /// fully succeeded so the caller gates the mirror reconcile on the restore
+  /// result (zuraffa_codegen#2713): a failed restore is not reconciled.
   Method restoreDurableSnapshotMethod() => Method(
     (m) => m
       ..name = '_restoreDurableSnapshot'
