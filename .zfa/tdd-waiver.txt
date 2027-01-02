@@ -99,3 +99,11 @@ lib/src/version.dart accepted test-after: #2654 version bump to 8.0.0-dev.75 lan
 # there is no red-then-green split to reorder; the scaffold emission is pinned
 # by test/cli/init_command_test.dart asserting packageZuraffaCoreConstraint.
 lib/src/version.dart accepted test-after: #2707 core-floor mirror bump to 8.0.0-dev.75 landed in d22ef1ae (packageZuraffaCoreConstraint/emittedCoreVersion; paired test test/version_test.dart asserts pubspec.yaml coherence and the dev.N line, not the value, so it is untouched EXISTING_TEST); the scaffold emission is pinned by test/cli/init_command_test.dart asserting packageZuraffaCoreConstraint; no red-then-green split exists to reorder (force-push forbidden) commit=d22ef1ae
+
+# #2707 (this PR branch): commit 83f24d7e added _stripRedundantGraphqlAnnotation
+# to the graphql slice generator; its paired test
+# test/graphql/codegen/graphql_slice_generator_test.dart landed in ed9d4aac after
+# the behaviour commit on the pushed branch (force-push forbidden, see the #2019
+# note), so the auditor records TEST_AFTER. The test is red-first (fails against
+# 83f24d7e^, passes on HEAD) and the paired suite is green.
+lib/src/graphql/codegen/graphql_slice_generator.dart accepted test-after: #2707 stripping behaviour landed in 83f24d7e before its paired test ed9d4aac (force-push forbidden); the test is red-first (fails on 83f24d7e^, green on HEAD); paired suite test/graphql/codegen/graphql_slice_generator_test.dart green (11/11) commit=83f24d7e
