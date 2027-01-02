@@ -26,27 +26,27 @@ void main() {
     // advanced, and return UTC DateTime. These assert the fixed emission; the
     // old test pinned the buggy one (final _nowMs, const ctor, local-time
     // now, instant Future.value() sleep, no advance).
-    test('virtualClock: _nowMs is mutable and the constructor is non-const', () {
+    test('virtualClock: _nowUs is mutable and the constructor is non-const', () {
       final source = emit((b) => b.configureVirtualClock());
-      // #2184: _nowMs must be MUTABLE so advance() can move it, which makes the
+      // #2184: _nowUs must be MUTABLE so advance() can move it, which makes the
       // constructor non-const (a const constructor requires final fields).
-      expect(source, contains('int _nowMs;'));
-      expect(source, isNot(contains('final int _nowMs;')));
-      expect(source, contains(': _nowMs = nowMs'));
+      // #2711: the clock is stored exact in MICROseconds (_nowUs = nowMs * 1000)
+      // so a sub-millisecond advance is not truncated.
+      expect(source, contains('int _nowUs;'));
+      expect(source, isNot(contains('final int _nowUs;')));
+      expect(source, contains(': _nowUs = nowMs * 1000'));
       expect(source, isNot(contains('const Probe(int nowMs)')));
     });
 
-    test('virtualClock: now() is UTC from _nowMs', () {
+    test('virtualClock: now() is UTC from _nowUs', () {
       final source = emit((b) => b.configureVirtualClock());
       // #2184: now() is UTC — it used to be local-timezone (no isUtc: true).
+      // #2711: now() reads the microsecond base, not a millisecond one.
       expect(
         source,
-        contains('DateTime.fromMillisecondsSinceEpoch(_nowMs, isUtc: true)'),
+        contains('DateTime.fromMicrosecondsSinceEpoch(_nowUs, isUtc: true)'),
       );
-      expect(
-        source,
-        isNot(contains('DateTime.fromMillisecondsSinceEpoch(_nowMs);')),
-      );
+      expect(source, isNot(contains('fromMillisecondsSinceEpoch')));
     });
 
     test('virtualClock: sleep suspends through a completer (zero/negative complete at once)', () {
@@ -56,17 +56,23 @@ void main() {
       expect(source, contains('Completer<void>'));
       // #2406 review fix: a duplicate target must not drop the first completer,
       // so sleep appends per target instead of assigning the map slot.
-      expect(source, contains('_sleepers.putIfAbsent(targetMs'));
+      // #2711: the sleeper target is in microseconds (exact sub-millisecond sleeps).
+      expect(source, contains('_sleepers.putIfAbsent(targetUs'));
       expect(source, contains('if (duration <= Duration.zero)'));
       expect(source, contains('return completer.future'));
     });
 
-    test('virtualClock: advance() moves _nowMs and completes due sleepers chronologically', () {
+    test('virtualClock: advance() moves _nowUs in microseconds, clamps a negative delta, and completes due sleepers chronologically', () {
       final source = emit((b) => b.configureVirtualClock());
-      // #2184: advance() exists, moves _nowMs, and completes due sleepers in
-      // chronological order from the pending-sleeper map.
+      // #2184: advance() exists and completes due sleepers in chronological
+      // order from the pending-sleeper map.
       expect(source, contains('void advance(Duration delta)'));
-      expect(source, contains('_nowMs += delta.inMilliseconds'));
+      // #2711: advance() moves the MICROSECOND base exactly (no
+      // .inMilliseconds truncation) and CLAMPS a non-positive delta to zero
+      // movement instead of rewinding (core contract: time never runs backward).
+      expect(source, contains('_nowUs += delta.inMicroseconds'));
+      expect(source, contains('if (delta <= Duration.zero)'));
+      expect(source, isNot(contains('_nowUs += delta.inMilliseconds')));
       expect(source, contains('_sleepers.remove(target)'));
       expect(source, contains('.sort()'));
       // #2406 review fix: advance completes EVERY completer for a due target

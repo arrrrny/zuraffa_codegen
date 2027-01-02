@@ -132,4 +132,19 @@ void main() {
     expect(emitted, contains('return false;'));
     expect(emitted, contains('return true;'));
   });
+
+  test(
+    'the restore emitter reports success so the caller can gate the reconcile '
+    '(#2713)',
+    () {
+      final emitted = CodeBuilderFactory.emit(
+        factory.restoreDurableSnapshotMethod(),
+      );
+      // #2713: the restore must report whether it fully succeeded so the batch
+      // can gate the reconcile on it; a void restore cannot.
+      expect(emitted, contains('Future<bool>'));
+      expect(emitted, contains('return true;'));
+      expect(emitted, contains('return false;'));
+    },
+  );
 }
