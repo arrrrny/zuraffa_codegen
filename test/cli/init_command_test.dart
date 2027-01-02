@@ -59,7 +59,8 @@ void main() {
       expect(
         pubspecSource,
         contains('zuraffa_core: $packageZuraffaCoreConstraint'),
-        reason: 'a generated app must consume hosted zuraffa_core at the package floor (#2216), never git/path',
+        reason:
+            'a generated app must consume hosted zuraffa_core, never git/path',
       );
       expect(pubspecSource, isNot(contains('git:')));
       expect(pubspecSource, isNot(contains('path: zuraffa_core')));

@@ -132,16 +132,16 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// Layer 3 `VirtualClockProvider` capability provider (ZCG-011).
 final class VirtualClockProvider implements ClockService {
-  VirtualClockProvider(int nowMs) : _nowMs = nowMs;
+  VirtualClockProvider(int nowMs) : _nowUs = nowMs * 1000;
 
-  int _nowMs;
+  int _nowUs;
 
   final Map<int, List<Completer<void>>> _sleepers =
       <int, List<Completer<void>>>{};
 
   @override
   DateTime now() {
-    return DateTime.fromMillisecondsSinceEpoch(_nowMs, isUtc: true);
+    return DateTime.fromMicrosecondsSinceEpoch(_nowUs, isUtc: true);
   }
 
   @override
@@ -149,15 +149,18 @@ final class VirtualClockProvider implements ClockService {
     if (duration <= Duration.zero) {
       return Future<void>.value();
     }
-    final targetMs = _nowMs + duration.inMilliseconds;
+    final targetUs = _nowUs + duration.inMicroseconds;
     final completer = Completer<void>();
-    _sleepers.putIfAbsent(targetMs, () => <Completer<void>>[]).add(completer);
+    _sleepers.putIfAbsent(targetUs, () => <Completer<void>>[]).add(completer);
     return completer.future;
   }
 
   void advance(Duration delta) {
-    _nowMs += delta.inMilliseconds;
-    final due = _sleepers.keys.where((target) => target <= _nowMs).toList()
+    if (delta <= Duration.zero) {
+      return; // virtual time never runs backward (non-positive clamped to zero)
+    }
+    _nowUs += delta.inMicroseconds;
+    final due = _sleepers.keys.where((target) => target <= _nowUs).toList()
       ..sort();
     for (final target in due) {
       final completers = _sleepers.remove(target) ?? const <Completer<void>>[];
@@ -318,7 +321,7 @@ final class MapI18nProvider implements I18nService {
   String _interpolate(String template, Map<String, Object?>? params) {
     final resolved = params ?? const <String, Object?>{};
     return template.replaceAllMapped(
-      RegExp(r'\{([^}]+)\}'),
+      RegExp(r'\{([^{}]+)\}'),
       (m) => resolved.containsKey(m[1]) ? '${resolved[m[1]]}' : m[0]!,
     );
   }
