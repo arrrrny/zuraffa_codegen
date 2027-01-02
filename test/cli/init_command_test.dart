@@ -60,7 +60,7 @@ void main() {
         pubspecSource,
         contains('zuraffa_core: $packageZuraffaCoreConstraint'),
         reason:
-            'a generated app must consume hosted zuraffa_core, never git/path',
+            'a generated app must consume hosted zuraffa_core at the package floor (#2216), never git/path',
       );
       expect(pubspecSource, isNot(contains('git:')));
       expect(pubspecSource, isNot(contains('path: zuraffa_core')));
@@ -124,10 +124,7 @@ void main() {
         final pubspec = File('${appDir.path}/pubspec.yaml').readAsStringSync();
         expect(pubspec, contains('flutter:'));
         expect(pubspec, contains('sdk: flutter'));
-        expect(
-          pubspec,
-          contains('zuraffa_core: $packageZuraffaCoreConstraint'),
-        );
+        expect(pubspec, contains('zuraffa_core: $packageZuraffaCoreConstraint'));
         expect(pubspec, isNot(contains('git:')));
         expect(pubspec, isNot(contains('path: zuraffa_core')));
         expect(
