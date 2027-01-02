@@ -79,6 +79,34 @@ void main() {
       );
     },
   );
+
+  test('a seed that adds keys without removing any keeps the pre-seed cursor '
+      'reconstructable', () async {
+    final result = await _runInMemorySuite(_nonRemovingSeedKeepsPreSeedCursor);
+    expect(
+      result.exitCode,
+      0,
+      reason:
+          'emitted in-memory module must accept a pre-seed cursor after a '
+          'non-removing seed (the seed is in _history, so v0 reconstructs the '
+          'current state):\n'
+          '${result.stdout}\n${result.stderr}',
+    );
+  });
+
+  test('a non-removing seed on a non-empty remote keeps earlier cursors '
+      'reconstructable', () async {
+    final result =
+        await _runInMemorySuite(_nonRemovingSeedOnNonEmptyKeepsCursors);
+    expect(
+      result.exitCode,
+      0,
+      reason:
+          'emitted in-memory module must keep earlier cursors reconstructable '
+          'after a non-removing seed:\n'
+          '${result.stdout}\n${result.stderr}',
+    );
+  });
 }
 
 /// Runs [suite] in a throwaway package holding the CURRENTLY EMITTED
@@ -354,6 +382,142 @@ void main() {
       delta.valueOrNull!.patches.keys.toList(),
       <String>['k4'],
       reason: 'a post-seed cursor must compute the exact delta after the seed',
+    );
+  });
+}
+''';
+
+/// A seed that only ADDS keys (empty remote -> one key) leaves the pre-seed
+/// v0 cursor reconstructable: the seed is in _history, so the v0 delta is the
+/// seed batch == the current state. This is the zuaffa#2740 regression: the
+/// old _baseVersion rejected v0 even though it was reconstructable.
+const String _nonRemovingSeedKeepsPreSeedCursor = r'''
+import 'package:test/test.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:l3_in_memory_behavior/src/sync/in_memory_sync_transport.dart';
+
+final class Doc implements ZorphyEntityBase<String> {
+  const Doc({required this.id});
+  final String id;
+  @override
+  bool operator ==(Object other) => other is Doc && other.id == id;
+  @override
+  int get hashCode => id.hashCode;
+  @override
+  String toString() => 'Doc($id)';
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+}
+
+final class DocPatch implements ZorphyPatch<Doc> {
+  const DocPatch(this.changes);
+  final Map<String, Object?> changes;
+  @override
+  bool get isEmpty => changes.isEmpty;
+  @override
+  bool get isNotEmpty => !isEmpty;
+  Doc apply(Doc target) => Doc(id: changes['id'] as String? ?? target.id);
+  @override
+  ZorphyPatch<Doc> compose(covariant ZorphyPatch<Doc> next) => this;
+  @override
+  ZorphyPatch<Doc> invert(Doc before) => const DocPatch(<String, Object?>{});
+  @override
+  Map<String, Object?> toWire() => changes;
+  @override
+  Set<String> get changedPaths =>
+      changes.keys.map((key) => '/$key').toSet();
+}
+
+void main() {
+  test('a non-removing seed leaves the pre-seed v0 reconstructable', () async {
+    final transport = InMemorySyncTransport<Doc, String>();
+    transport.seed(<String, DocPatch>{'k1': const DocPatch({'id': 'a'})});
+    final v0 = await transport.remotePatches(cursor: 'v0');
+    expect(
+      v0.isOk,
+      isTrue,
+      reason: 'a seed that adds keys without removing any must not reject v0',
+    );
+    expect(
+      v0.valueOrNull!.patches.keys.toList(),
+      <String>['k1'],
+      reason: 'the v0 delta is the seed batch == the current state',
+    );
+  });
+}
+''';
+
+/// A seed that adds k3 and overwrites k1/k2 but removes NO key must not advance
+/// the reconstructable floor, so the earlier v1 cursor stays reconstructable and
+/// its delta still carries the newly added k3.
+const String _nonRemovingSeedOnNonEmptyKeepsCursors = r'''
+import 'package:test/test.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:l3_in_memory_behavior/src/sync/in_memory_sync_transport.dart';
+
+final class Doc implements ZorphyEntityBase<String> {
+  const Doc({required this.id});
+  final String id;
+  @override
+  bool operator ==(Object other) => other is Doc && other.id == id;
+  @override
+  int get hashCode => id.hashCode;
+  @override
+  String toString() => 'Doc($id)';
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+}
+
+final class DocPatch implements ZorphyPatch<Doc> {
+  const DocPatch(this.changes);
+  final Map<String, Object?> changes;
+  @override
+  bool get isEmpty => changes.isEmpty;
+  @override
+  bool get isNotEmpty => !isEmpty;
+  Doc apply(Doc target) => Doc(id: changes['id'] as String? ?? target.id);
+  @override
+  ZorphyPatch<Doc> compose(covariant ZorphyPatch<Doc> next) => this;
+  @override
+  ZorphyPatch<Doc> invert(Doc before) => const DocPatch(<String, Object?>{});
+  @override
+  Map<String, Object?> toWire() => changes;
+  @override
+  Set<String> get changedPaths =>
+      changes.keys.map((key) => '/$key').toSet();
+}
+
+void main() {
+  test('a non-removing seed keeps the earlier v1 cursor reconstructable', () async {
+    final transport = InMemorySyncTransport<Doc, String>();
+    await transport.push(
+      <String, DocPatch>{'k1': const DocPatch({'id': 'a'})},
+      idempotencyKey: 'k1',
+    );
+    await transport.push(
+      <String, DocPatch>{'k2': const DocPatch({'id': 'b'})},
+      idempotencyKey: 'k2',
+    );
+    // non-removing seed: adds k3, overwrites k1/k2 values, removes no key.
+    transport.seed(<String, DocPatch>{
+      'k1': const DocPatch({'id': 'a2'}),
+      'k2': const DocPatch({'id': 'b2'}),
+      'k3': const DocPatch({'id': 'c'}),
+    });
+    final v1 = await transport.remotePatches(cursor: 'v1');
+    expect(
+      v1.isOk,
+      isTrue,
+      reason: 'a non-removing seed must not reject the earlier v1 cursor',
+    );
+    expect(
+      v1.valueOrNull!.patches.keys,
+      contains('k3'),
+      reason: 'the v1 delta must still carry the newly added k3',
     );
   });
 }
