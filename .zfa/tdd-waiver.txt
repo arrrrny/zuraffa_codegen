@@ -158,31 +158,3 @@ lib/src/graphql/codegen/graphql_entity_emitter.dart accepted test-after: #2680 d
 lib/src/version.dart accepted test-after: #2719 version.dart floor bump (zorphy ^3.11.9 and emittedCoreVersion .72->.75 mirror) landed in 06c76c3a; paired test test/self_host/zuraffa_flutter_package_emitter_test.dart updated in 4db570fd after the behaviour change (test-after; fixtures depend on the new floor, no red-then-green split to reorder, force-push forbidden); paired suite green (24/24, includes version.dart floor cases) commit=06c76c3a9e0bd1345555b5b90587a56fa6001bf5
 lib/src/core/builder/shared/emitter_imports.dart accepted test-after: #2722 renamed the private _stripRedundantZorroAnnotation to stripRedundantZorroAnnotation so the slice generator can reuse it (commit d3955eaa); behaviour-preserving rename, paired test test/core/builder/shared/emitter_imports_test.dart green (17/17) and untouched by the rename; vendure goldens regenerated and graphql_generate_equivalence_test stays green per the commit; no red-then-green split, force-push forbidden
 lib/src/graphql/codegen/graphql_slice_generator.dart accepted test-after: #2722 applies the existing stripRedundantZorroAnnotation helper to slice output, gated on the zuraffa_core import so non-core slices stay byte-identical (commit d3955eaa); paired test test/graphql/codegen/graphql_slice_generator_test.dart green and untouched; vendure goldens regenerated, graphql_generate_equivalence_test green per the commit; no red-then-green split, force-push forbidden
-
-# #2687 (this PR branch, rebased dev.75 kernel realignment): commit fdc54590
-# changed lib/ import lines — hiding the zuraffa_core re-exported `Field` that
-# collides with code_builder's `Field` under core dev.75 (and restoring the
-# package:meta import for the unqualified `immutable` annotation in
-# di_bootstrap_factory.dart) — plus the version.dart packageVersion constant to
-# 8.0.0-dev.76. Mechanical alignment: no behaviour change, no test added; the
-# paired suites are green and untouched. The branch is pushed (force-push
-# forbidden), so these are scoped test-after waivers for the commit that landed
-# the change.
-lib/src/core/builder/factories/di_bootstrap_factory.dart accepted test-after: #2687 fdc54590 hide zuraffa_core re-exported Field (collides with code_builder's Field under core dev.75) + restore meta import for unqualified `immutable` (import-only, no behaviour change); paired test test/core/builder/factories/di_bootstrap_container_behavior_test.dart green commit=65dd92ea
-lib/src/self_host/link_factory.dart accepted test-after: #2687 fdc54590 hide zuraffa_core re-exported Field collision with code_builder's Field under core dev.75 (import-only, no behaviour change); paired test test/self_host/link_factory_test.dart green commit=65dd92ea
-lib/src/self_host/testing_factory.dart accepted test-after: #2687 fdc54590 hide zuraffa_core re-exported Field collision with code_builder's Field under core dev.75 (import-only, no behaviour change); paired test test/self_host/testing_factory_test.dart green commit=65dd92ea
-lib/src/version.dart accepted test-after: #2687 fdc54590 packageVersion constant bump to 8.0.0-dev.76 (version constant only, no behaviour change); paired test test/cli/init_command_test.dart green commit=65dd92ea
-
-# #2687 (this PR branch, head): commit 84bb6f56 switched the five graphql
-# emitters from the zorphy root annotation URI to the umbrella annotation
-# surface URI (zorphyAnnotationSurfaceUri) so generated contracts import the
-# umbrella annotations, and regenerated the vendure golden fixtures. The
-# emitted behaviour is verified green by the paired suites named below (all
-# green in one run: 63 tests across the five paired files). The branch is
-# pushed (force-push forbidden, see the #2019 note above), so these are
-# scoped test-after waivers for the commit that landed the change.
-lib/src/graphql/codegen/graphql_custom_fields_emitter.dart accepted test-after: #2687 84bb6f56 emit umbrella annotation imports via zorphyAnnotationSurfaceUri for generated contracts (regress #2687); paired test test/graphql/codegen/graphql_custom_fields_emitter_test.dart green commit=ff8562f8
-lib/src/graphql/codegen/graphql_entity_emitter.dart accepted test-after: #2687 84bb6f56 emit umbrella annotation imports via zorphyAnnotationSurfaceUri for generated contracts (regress #2687); paired test test/graphql/codegen/graphql_entity_emitter_test.dart green commit=ff8562f8
-lib/src/graphql/codegen/graphql_operation_dart_types.dart accepted test-after: #2687 84bb6f56 emit umbrella annotation imports via zorphyAnnotationSurfaceUri for generated contracts (regress #2687); paired test test/graphql/codegen/graphql_operation_dart_types_test.dart green commit=ff8562f8
-lib/src/graphql/codegen/graphql_operation_emitter.dart accepted test-after: #2687 84bb6f56 emit umbrella annotation imports via zorphyAnnotationSurfaceUri for generated contracts (regress #2687); paired test test/graphql/codegen/graphql_operation_emitter_test.dart green commit=ff8562f8
-lib/src/graphql/codegen/graphql_union_emitter.dart accepted test-after: #2687 84bb6f56 emit umbrella annotation imports via zorphyAnnotationSurfaceUri for generated contracts (regress #2687); paired test test/graphql/codegen/graphql_union_emitter_test.dart green commit=ff8562f8
